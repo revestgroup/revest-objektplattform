@@ -14,6 +14,7 @@ import type { Aufgabe, Aufgabenart, Aufgabenstatus, Quellart } from "../aufgaben
 import type { Backofficekarte, Kartenart, Kartenquelle, Spalte, Uebergabe } from "../backoffice";
 import { zustaendigKarte } from "../cockpit";
 import { gesellschaftAusAltwert } from "../gesellschaften";
+import { aufgabeAlsKarte } from "../boardAufgaben";
 import type { Json, Tables, TablesInsert } from "./datenbank";
 
 export type AufgabeZeile = TablesInsert<"aufgaben">;
@@ -247,4 +248,16 @@ export function zeilenZuKarte(
     verlauf: (a.verlauf as unknown as Backofficekarte["verlauf"]) ?? [],
     archiviertAm: a.archiviert_am,
   };
+}
+
+/**
+ * Seit V6: eine Aufgabe → Zeilen. Board-Karten (mit Kartenteil) werden zu
+ * `aufgaben` + `scan_belege`, alle anderen zu einer Zeile in `aufgaben`.
+ */
+export function aufgabeZuZeilen(a: Aufgabe): {
+  aufgabe: AufgabeZeile;
+  beleg: ScanbelegZeile | null;
+} {
+  if (a.karte) return karteZuZeilen(aufgabeAlsKarte(a));
+  return { aufgabe: aufgabeZuZeile(a), beleg: null };
 }

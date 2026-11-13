@@ -116,13 +116,14 @@ export function montagVon(d: Date): Date {
 /* Gedanken, Fragen, Sprint-Punkte                                      */
 /* ------------------------------------------------------------------ */
 
-export type Gedankenziel = "aufgabe" | "backoffice" | "idee" | "verworfen";
+export type Gedankenziel = "aufgabe" | "backoffice" | "idee" | "verworfen" | "objekt";
 
 export const GEDANKENZIELE: Record<Gedankenziel, string> = {
   aufgabe: "→ Aufgabe (GF)",
   backoffice: "→ Backoffice",
   idee: "→ Ideen",
   verworfen: "verworfen",
+  objekt: "→ Objekt",
 };
 
 export interface Gedanke {
@@ -209,7 +210,7 @@ export function sprintfenster(ansicht: Sprintansicht, tag: Date): Sprintfenster 
     const achse = [];
     for (let h = TAG_VON; h <= TAG_BIS; h++)
       achse.push({ text: zwei(h), lage: (h - TAG_VON) / (TAG_BIS - TAG_VON) });
-    const titel = b.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+    const titel = `${b.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })} · KW ${kalenderwoche(b)}`;
     return { von, bis, titel, achse };
   }
   if (ansicht === "woche") {

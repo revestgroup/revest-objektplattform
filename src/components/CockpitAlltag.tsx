@@ -6,31 +6,29 @@
  * den vorhandenen Daten; nichts aus dem Layout-Entwurf.
  */
 import { Link, useNavigate } from "@tanstack/react-router";
-import { CalendarDays, Plus, X } from "lucide-react";
-import { useMemo, useState, type ReactNode } from "react";
+import { CalendarDays, Plus } from "lucide-react";
+import { useMemo, useRef, useState, type ReactNode } from "react";
 
-import { useAngebotUebernehmen } from "./Eingang";
+import { EingangKarte } from "./EingangKarte";
 import { fristText, lokalerZeitpunkt, tageBis, uhrzeitVonBis, type Aufgabe } from "../lib/aufgaben";
 import { useAufgaben } from "../lib/aufgabenStore";
 import { WEITERLEITUNGEN, haengtFest } from "../lib/backoffice";
 import { useBackoffice } from "../lib/backofficeStore";
 import {
-  GEDANKENZIELE,
   googleTerminAdresse,
   jetztLage,
   kennzahlen,
   montagVon,
-  sichtbareGedanken,
   sprintEintraege,
   sprintfenster,
   sprintZeilen,
   tagIso,
   tagesbeginn,
   uhrzeitAm,
+  uhrzeitText,
   vermerkGilt,
   zeileSichtbar,
   type Frage,
-  type Gedanke,
   type Sprintansicht,
   type Sprintbalken,
   type Sprinteintrag,
@@ -38,15 +36,16 @@ import {
   type Tischwahl,
 } from "../lib/cockpit";
 import { useCockpit } from "../lib/cockpitStore";
-import { EINGANGSQUELLEN, profilAbweichungen, type Angebotseingang } from "../lib/eingang";
+import { profilAbweichungen } from "../lib/eingang";
 import { useEingang } from "../lib/eingangStore";
 import { useEinstellungen } from "../lib/einstellungenStore";
 import { offeneKaeuferanteile } from "../lib/nachberechnung";
-import { OBJEKTARTEN, f, type Objekt } from "../lib/objekte";
+import { f, type Objekt } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
 import { terminText } from "../lib/aktivitaeten";
 import { UMMELDEARTEN, ueberfaelligeUmmeldungen } from "../lib/ummeldungen";
 import { cn } from "../lib/utils";
+import { alsZeitraum, griffAn, gezogen, neuerBlock, type Griff } from "../lib/zeitleiste";
 
 /* ------------------------------------------------------------------ */
 /* Farben                                                               */
@@ -149,7 +148,8 @@ export function CockpitAlltag() {
       {/* Links das, was entschieden werden will; rechts Kalender und Postfächer. */}
       <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
         <div className="flex min-w-0 flex-col gap-3">
-          <Gedankeneingang />
+          {/* Ein Eingang (V6): Angebote · Mails · Gedanken, je drei Wege. */}
+          <EingangKarte />
           <Entscheidungen />
           <Tisch />
         </div>
@@ -238,6 +238,24 @@ function Sprint() {
   const [ansicht, setAnsicht] = useState<Sprintansicht>("tag");
   const [tag, setTag] = useState(() => tagesbeginn(new Date()));
   const [formular, setFormular] = useState<Sprintpunkt | "neu" | null>(null);
+  const { aendern: aufgabeAendern } = useAufgaben();
+  const { sprintpunktSpeichern } = useCockpit();
+  // Ziehen (nur Maus): Vorschau während der Bewegung, gespeichert beim Loslassen.
+  const [ziehen, setZiehen] = useState<{
+    schluessel: string;
+    balken: Sprintbalken;
+    griff: Griff;
+    x0: number;
+    breite: number;
+    start: number;
+    ende: number;
+    bereich: string;
+    bewegt: boolean;
+  } | null>(null);
+  const perMaus = useRef(false);
+  // Klick in eine freie Stelle: neuer Block mit Titelfeld.
+  const [neu, setNeu] = useState<{ bereich: string; start: number; ende: number } | null>(null);
+  const [neuTitel, setNeuTitel] = useState("");
 
   const fenster = sprintfenster(ansicht, tag);
   const zeilen = useMemo(() => {
@@ -252,6 +270,97 @@ function Sprint() {
     { length: 14 },
     (_, i) => new Date(montag.getFullYear(), montag.getMonth(), montag.getDate() + i),
   );
+
+  const spanne = fenster.bis - fenster.von;
+  const schluesselVon = (b: Sprintbalken) => `${b.ziel.art}-${b.ziel.id}`;
+
+  function ziehenStart(e: React.PointerEvent<HTMLButtonElement>, b: Sprintbalken) {
+    if (e.pointerType !== "mouse" || b.ganztag || e.button !== 0) return;
+    const zeile = e.currentTarget.parentElement!.getBoundingClientRect();
+    const knopf = e.currentTarget.getBoundingClientRect();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    perMaus.current = true;
+    setZiehen({
+      schluessel: schluesselVon(b),
+      balken: b,
+      griff: griffAn(e.clientX - knopf.left, knopf.width),
+      x0: e.clientX,
+      breite: zeile.width,
+      start: b.start,
+      ende: b.ende,
+      bereich: b.bereich,
+      bewegt: false,
+    });
+  }
+
+  function ziehenBewegen(e: React.PointerEvent) {
+    if (!ziehen) return;
+    const dx = e.clientX - ziehen.x0;
+    const z = gezogen(
+      ziehen.balken.start,
+      ziehen.balken.ende,
+      ziehen.griff,
+      dx / ziehen.breite,
+      fenster,
+      ansicht,
+    );
+    const zeile = (
+      document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null
+    )?.closest<HTMLElement>("[data-bereich]");
+    setZiehen({
+      ...ziehen,
+      ...z,
+      bereich:
+        ziehen.griff === "mitte" ? (zeile?.dataset.bereich ?? ziehen.bereich) : ziehen.bereich,
+      bewegt: ziehen.bewegt || Math.abs(dx) > 3,
+    });
+  }
+
+  function ziehenEnde() {
+    if (!ziehen) return;
+    const z = ziehen;
+    setZiehen(null);
+    if (!z.bewegt) {
+      oeffnen(z.balken);
+      return;
+    }
+    const zeitraum = alsZeitraum(z);
+    if (z.balken.ziel.art === "sprint") {
+      sprintpunktSpeichern({
+        id: z.balken.ziel.id,
+        bereich: z.bereich,
+        titel: z.balken.titel,
+        von: zeitraum.beginn,
+        bis: zeitraum.ende,
+      });
+    } else {
+      // Aufgabe mit Uhrzeit: Frist wandert mit dem Tag. Später schreibt Google Kalender hier zurück.
+      aufgabeAendern(z.balken.ziel.id, {
+        ...zeitraum,
+        faelligAm: tagesbeginn(new Date(z.start)).toISOString(),
+        bereich: z.bereich,
+      });
+    }
+  }
+
+  function freiGeklickt(e: React.MouseEvent<HTMLDivElement>, bereich: string) {
+    if (e.target !== e.currentTarget) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setNeu({ bereich, ...neuerBlock((e.clientX - r.left) / r.width, fenster, ansicht) });
+    setNeuTitel("");
+  }
+
+  function neuSpeichern() {
+    if (!neu || !neuTitel.trim()) return setNeu(null);
+    const z = alsZeitraum(neu);
+    sprintpunktSpeichern({
+      bereich: neu.bereich,
+      titel: neuTitel.trim(),
+      von: z.beginn,
+      bis: z.ende,
+    });
+    setNeu(null);
+  }
 
   function oeffnen(b: Sprintbalken) {
     if (b.ziel.art === "sprint") {
@@ -367,39 +476,9 @@ function Sprint() {
               </span>
             </div>
           )}
-          {zeilen.map((z) => (
-            <div
-              key={z.bereich}
-              className="grid items-center border-t border-dashed border-linie"
-              style={{ gridTemplateColumns: `${LABEL_BREITE} minmax(0,1fr)` }}
-            >
-              <span className="truncate pr-2 text-[0.72rem] font-medium text-grau-stark">
-                {z.bereich}
-              </span>
-              <div className="relative" style={{ height: `${0.4 + z.spuren * 2.85}rem` }}>
-                {z.balken.map((b, i) => (
-                  <button
-                    key={i}
-                    type="button"
-                    onClick={() => oeffnen(b)}
-                    title={`${b.titel} · ${b.unter}`}
-                    className="druckbar absolute flex h-[2.45rem] min-w-1.5 flex-col justify-center overflow-hidden rounded-xl px-2.5 text-left text-grund"
-                    style={{
-                      top: `${0.4 + b.spur * 2.85}rem`,
-                      left: `${b.links * 100}%`,
-                      width: `${b.breite * 100}%`,
-                      background: BALKEN[b.farbe],
-                    }}
-                  >
-                    <span className="truncate text-[0.7rem] font-semibold">{b.titel}</span>
-                    <span className="zahl truncate text-[0.58rem] opacity-75">{b.unter}</span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ))}
+          {/* Stundenleiste oben (V6), direkt unter den Tag-Kreisen. */}
           <div
-            className="grid border-t border-linie pt-1.5"
+            className="grid pb-1.5"
             style={{ gridTemplateColumns: `${LABEL_BREITE} minmax(0,1fr)` }}
           >
             <span />
@@ -419,9 +498,129 @@ function Sprint() {
               ))}
             </div>
           </div>
+          {zeilen.map((z) => (
+            <div
+              key={z.bereich}
+              className="grid items-center border-t border-dashed border-linie"
+              style={{ gridTemplateColumns: `${LABEL_BREITE} minmax(0,1fr)` }}
+            >
+              <span className="truncate pr-2 text-[0.72rem] font-medium text-grau-stark">
+                {z.bereich}
+              </span>
+              <div
+                data-bereich={z.bereich}
+                onClick={(e) => freiGeklickt(e, z.bereich)}
+                title="Klick in eine freie Stelle legt einen Block an"
+                className="relative cursor-copy"
+                style={{ height: `${0.4 + z.spuren * 2.85}rem` }}
+              >
+                {z.balken.map((b, i) => {
+                  const zieht = ziehen?.schluessel === schluesselVon(b) && ziehen.bewegt;
+                  return (
+                    <button
+                      key={i}
+                      type="button"
+                      onPointerDown={(e) => ziehenStart(e, b)}
+                      onPointerMove={ziehenBewegen}
+                      onPointerUp={ziehenEnde}
+                      onPointerCancel={() => setZiehen(null)}
+                      onClick={() => {
+                        // Maus läuft über pointerup; Tippen am Telefon öffnet hier.
+                        if (perMaus.current) {
+                          perMaus.current = false;
+                          return;
+                        }
+                        oeffnen(b);
+                      }}
+                      title={
+                        b.ganztag
+                          ? `${b.titel} · ${b.unter}`
+                          : `${b.titel} · ${b.unter} — ziehen zum Verschieben, Rand zum Verlängern`
+                      }
+                      className={cn(
+                        "druckbar group/balken absolute flex h-[2.45rem] min-w-1.5 touch-pan-y flex-col justify-center overflow-hidden rounded-xl px-2.5 text-left text-grund select-none",
+                        !b.ganztag && "cursor-grab active:cursor-grabbing",
+                        zieht && "opacity-35",
+                      )}
+                      style={{
+                        top: `${0.4 + b.spur * 2.85}rem`,
+                        left: `${b.links * 100}%`,
+                        width: `${b.breite * 100}%`,
+                        background: BALKEN[b.farbe],
+                      }}
+                    >
+                      {!b.ganztag && (
+                        <>
+                          <span
+                            aria-hidden
+                            className="absolute inset-y-0 left-0 w-2 cursor-ew-resize"
+                          />
+                          <span
+                            aria-hidden
+                            className="absolute inset-y-0 right-0 w-2 cursor-ew-resize"
+                          />
+                        </>
+                      )}
+                      <span className="truncate text-[0.7rem] font-semibold">{b.titel}</span>
+                      <span className="zahl truncate text-[0.58rem] opacity-75">{b.unter}</span>
+                    </button>
+                  );
+                })}
+                {ziehen?.bewegt && ziehen.bereich === z.bereich && (
+                  <div
+                    aria-hidden
+                    className="pointer-events-none absolute flex h-[2.45rem] flex-col justify-center overflow-hidden rounded-xl border-2 border-dashed border-tinte bg-flaeche/80 px-2.5"
+                    style={{
+                      top: "0.4rem",
+                      left: `${((Math.max(ziehen.start, fenster.von) - fenster.von) / spanne) * 100}%`,
+                      width: `${((Math.min(ziehen.ende, fenster.bis) - Math.max(ziehen.start, fenster.von)) / spanne) * 100}%`,
+                    }}
+                  >
+                    <span className="truncate text-[0.7rem] font-semibold text-tinte">
+                      {ziehen.balken.titel}
+                    </span>
+                    <span className="zahl truncate text-[0.58rem] text-grau-stark">
+                      {ansicht === "tag"
+                        ? `${uhrzeitText(new Date(ziehen.start))} – ${uhrzeitText(new Date(ziehen.ende))}`
+                        : new Date(ziehen.start).toLocaleDateString("de-DE", {
+                            weekday: "short",
+                            day: "numeric",
+                            month: "numeric",
+                          })}
+                    </span>
+                  </div>
+                )}
+                {neu && neu.bereich === z.bereich && (
+                  <div
+                    className="absolute z-20 flex h-[2.45rem] items-center gap-1 rounded-xl border-2 border-tinte bg-grund px-1.5 shadow-karte"
+                    style={{
+                      top: "0.4rem",
+                      left: `${Math.min((neu.start - fenster.von) / spanne, 0.75) * 100}%`,
+                      minWidth: "11rem",
+                    }}
+                  >
+                    <input
+                      autoFocus
+                      value={neuTitel}
+                      onChange={(e) => setNeuTitel(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") neuSpeichern();
+                        if (e.key === "Escape") setNeu(null);
+                      }}
+                      onBlur={() => (neuTitel.trim() ? neuSpeichern() : setNeu(null))}
+                      placeholder={`Titel · ${ansicht === "tag" ? uhrzeitText(new Date(neu.start)) : new Date(neu.start).toLocaleDateString("de-DE", { day: "numeric", month: "numeric" })}`}
+                      aria-label="Titel des neuen Blocks"
+                      className="h-7 min-w-0 flex-1 bg-transparent text-[0.74rem] text-tinte placeholder:text-grau focus:outline-none"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
           {zeilen.every((z) => z.balken.length === 0) && (
             <p className="pt-3 text-center text-[0.72rem] text-grau">
-              Nichts geplant. Termine, Aufgaben mit Zeitblock und Sprint-Punkte erscheinen hier.
+              Nichts geplant. Klick in eine Zeile legt einen Block an; Termine und Aufgaben mit
+              Uhrzeit erscheinen hier.
             </p>
           )}
         </div>
@@ -552,218 +751,30 @@ function Sprintformular({
 /* Gedanken-Eingang                                                     */
 /* ------------------------------------------------------------------ */
 
-function Gedankeneingang() {
-  const { gedanken, gedankeErfassen, gedankeSortieren, gedankeZuruecknehmen } = useCockpit();
-  const { anlegen } = useAufgaben();
-  const { todoAnlegen } = useBackoffice();
-  const [text, setText] = useState("");
-  const sichtbar = sichtbareGedanken(gedanken);
-  const offen = gedanken.filter((g) => !g.ziel).length;
-
-  function rein() {
-    if (!text.trim()) return;
-    gedankeErfassen(text);
-    setText("");
-  }
-
-  function sortieren(g: Gedanke, ziel: keyof typeof GEDANKENZIELE) {
-    if (ziel === "aufgabe") {
-      const a = anlegen({
-        titel: g.text,
-        beschreibung: "Aus dem Gedanken-Eingang",
-        objektId: null,
-        art: "sonst",
-        dringlichkeit: "normal",
-        faelligAm: null,
-        zustaendig: "gf",
-      });
-      gedankeSortieren(g.id, ziel, a.id);
-    } else if (ziel === "backoffice") {
-      const k = todoAnlegen(g.text);
-      gedankeSortieren(g.id, ziel, k.id);
-    } else gedankeSortieren(g.id, ziel);
-  }
-
-  return (
-    <Karte titel="Gedanken-Eingang" zusatz={`${offen} unsortiert`}>
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          rein();
-        }}
-        className="flex gap-2 px-5 pb-3 md:px-6"
-      >
-        <input
-          value={text}
-          onChange={(e) => setText(e.target.value)}
-          placeholder="Einfach reinschreiben, Enter drücken"
-          aria-label="Neuer Gedanke"
-          className={feld}
-        />
-        <button
-          type="submit"
-          className="druckbar shrink-0 rounded-full bg-tinte px-3.5 text-[0.66rem] font-semibold text-grund"
-        >
-          Rein damit
-        </button>
-      </form>
-      <ul className="divide-y divide-linie border-t border-linie">
-        {sichtbar.map((g) => (
-          <li key={g.id} className="flex flex-wrap items-center gap-2 px-5 py-2.5 md:px-6">
-            <span className="min-w-0 flex-[1_1_12rem]">
-              <span
-                className={cn(
-                  "block truncate text-[0.8rem]",
-                  g.ziel ? "text-grau line-through" : "text-tinte",
-                )}
-              >
-                {g.text}
-              </span>
-              <span className="zahl mt-0.5 block text-[0.64rem] text-grau">
-                {f.datumZeit(g.angelegtAm)}
-              </span>
-            </span>
-            {g.ziel ? (
-              <>
-                <Plakette ton={g.ziel === "verworfen" ? "grau" : "gruen"}>
-                  {GEDANKENZIELE[g.ziel]}
-                </Plakette>
-                {(g.ziel === "idee" || g.ziel === "verworfen") && (
-                  <button
-                    type="button"
-                    onClick={() => gedankeZuruecknehmen(g.id)}
-                    className="druckbar text-[0.62rem] text-grau hover:text-tinte"
-                  >
-                    zurück
-                  </button>
-                )}
-              </>
-            ) : (
-              <span className="flex flex-wrap gap-1">
-                <button type="button" className={pille} onClick={() => sortieren(g, "aufgabe")}>
-                  → Aufgabe
-                </button>
-                <button type="button" className={pille} onClick={() => sortieren(g, "backoffice")}>
-                  → Backoffice
-                </button>
-                <button type="button" className={pille} onClick={() => sortieren(g, "idee")}>
-                  → Ideen
-                </button>
-                <button
-                  type="button"
-                  className={pille}
-                  aria-label="Verwerfen"
-                  title="Verwerfen"
-                  onClick={() => sortieren(g, "verworfen")}
-                >
-                  <X size={11} strokeWidth={2.25} />
-                </button>
-              </span>
-            )}
-          </li>
-        ))}
-      </ul>
-      <p className="border-t border-linie px-5 py-2.5 text-[0.64rem] text-grau md:px-6">
-        „→ Ideen“ landet im Reiter Persönlich. Vom Handy (Teilen, Sprachnotiz, Mail „Gedanke:“)
-        folgt mit Phase 2.
-      </p>
-    </Karte>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Entscheidungen                                                       */
 /* ------------------------------------------------------------------ */
 
+/** Fragen vom Backoffice an Timo — die Angebote stehen seit V6 im Eingang. */
 function Entscheidungen() {
   const { fragen, frageBeantworten } = useCockpit();
-  const { eingaenge, suchprofil, sichten } = useEingang();
   const { objekte } = useObjekte();
-  const uebernehmen = useAngebotUebernehmen();
-  const [arbeitet, setArbeitet] = useState<string | null>(null);
   const heute = tagIso(new Date());
-
   const sichtbareFragen = fragen.filter(
     (x) => !x.antwort || (x.beantwortetAm && tagIso(new Date(x.beantwortetAm)) === heute),
   );
-  const treffer = eingaenge
-    .filter((e) => e.status === "offen" && profilAbweichungen(e, suchprofil).length === 0)
-    .sort((a, b) => b.eingangAm.localeCompare(a.eingangAm));
-  const offen = sichtbareFragen.filter((x) => !x.antwort).length + treffer.length;
-
-  async function interessant(e: Angebotseingang) {
-    setArbeitet(e.id);
-    try {
-      await uebernehmen(e);
-    } finally {
-      setArbeitet(null);
-    }
-  }
-
-  const leer = sichtbareFragen.length === 0 && treffer.length === 0;
-
+  if (sichtbareFragen.length === 0) return null;
+  const offen = sichtbareFragen.filter((x) => !x.antwort).length;
   return (
-    <Karte titel="Entscheidungen" zusatz={`${offen} offen`}>
-      {leer ? (
-        <p className="mx-5 mb-4 rounded-xl border border-dashed border-linie-stark px-4 py-6 text-center text-[0.74rem] text-grau md:mx-6">
-          Keine Fragen vom Backoffice, keine Profil-Treffer im Eingang.
-        </p>
-      ) : (
-        <ul className="divide-y divide-linie border-t border-linie">
-          {sichtbareFragen.map((x) => (
-            <Fragezeile
-              key={x.id}
-              frage={x}
-              objekt={objekte.find((o) => o.id === x.objektId) ?? null}
-              antworten={(a) => frageBeantworten(x.id, a)}
-            />
-          ))}
-          {treffer.slice(0, 5).map((e) => (
-            <li key={e.id} className="flex flex-wrap items-start gap-2 px-5 py-2.5 md:px-6">
-              <Plakette ton="dunkel">Ankauf</Plakette>
-              <span className="min-w-0 flex-[1_1_14rem]">
-                <span className="block text-[0.8rem] leading-snug text-tinte">
-                  {e.strasse}
-                  {e.stadt ? `, ${e.stadt}` : ""}
-                  {e.objektart ? ` · ${OBJEKTARTEN[e.objektart]}` : ""}
-                  {e.preis ? ` · ${f.eurKurz(e.preis)}` : ""}
-                  {e.preis && e.flaeche
-                    ? ` (${Math.round(e.preis / e.flaeche).toLocaleString("de-DE")} €/m²)`
-                    : ""}
-                </span>
-                <span className="mt-0.5 block truncate text-[0.64rem] text-grau">
-                  Eingang · im Suchprofil · {e.absender ?? EINGANGSQUELLEN[e.quelle]} ·{" "}
-                  {f.datum(e.eingangAm)}
-                </span>
-              </span>
-              <span className="flex gap-1">
-                <button
-                  type="button"
-                  disabled={arbeitet === e.id}
-                  onClick={() => void interessant(e)}
-                  className="druckbar rounded-full bg-[#17935C] px-2.5 py-1 text-[0.64rem] font-semibold text-white disabled:opacity-40"
-                >
-                  Interessant
-                </button>
-                <button
-                  type="button"
-                  className={pille}
-                  onClick={() => sichten(e.id, "aussortiert", { grund: null })}
-                >
-                  Aussortieren
-                </button>
-              </span>
-            </li>
-          ))}
-          {treffer.length > 5 && (
-            <li className="px-5 py-2 text-[0.68rem] md:px-6">
-              <Link to="/ankauf" className="text-grau-stark hover:text-tinte">
-                {treffer.length - 5} weitere Treffer im Eingang
-              </Link>
-            </li>
-          )}
-        </ul>
-      )}
+    <Karte titel="Fragen vom Backoffice" zusatz={`${offen} offen`}>
+      <ul className="divide-y divide-linie border-t border-linie">
+        {sichtbareFragen.map((x) => (
+          <Fragezeile
+            key={x.id}
+            frage={x}
+            objekt={objekte.find((o) => o.id === x.objektId) ?? null}
+            antworten={(a) => frageBeantworten(x.id, a)}
+          />
+        ))}
+      </ul>
     </Karte>
   );
 }

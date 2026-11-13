@@ -56,6 +56,8 @@ export interface Angebotseingang {
   /** Das Objekt, das aus dem Angebot wurde oder an dem es wiedererkannt wurde. */
   objektId: string | null;
   gesichtetAm: string | null;
+  /** Seit V6: zur Prüfung als Aufgabe angelegt (Weg „wird Aufgabe“). */
+  aufgabeId?: string | null;
 }
 
 /* ------------------------------------------------------------------ */

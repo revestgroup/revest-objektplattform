@@ -12,6 +12,7 @@
  */
 
 import type { Frage, Sprintpunkt, Zeitblock, Zustaendig } from "./cockpit";
+import type { Kartenteil } from "./boardAufgaben";
 
 export type Dringlichkeit = "hoch" | "normal" | "niedrig";
 
@@ -119,6 +120,8 @@ export interface Aufgabe {
   beantwortetAm?: string | null;
   gestelltVon?: Zustaendig | null;
   bezug?: { art: "karte" | "mail" | "frei"; id: string | null; titel: string } | null;
+  /** Seit V6: Backoffice-Karte (Board) — Datei, Übergabe, Checkliste, Verlauf. */
+  karte?: Kartenteil;
 }
 
 export type Aufgabenstatus = "offen" | "in_arbeit" | "besprechung" | "erledigt";
@@ -247,7 +250,7 @@ export function istFrage(a: Aufgabe): boolean {
 
 /** Was in der Aufgabenliste steht: ohne Sprint-Punkte und Fragen (die zeigt das Cockpit). */
 export function istListenaufgabe(a: Aufgabe): boolean {
-  return !istSprintpunkt(a) && !istFrage(a);
+  return !istSprintpunkt(a) && !istFrage(a) && !a.karte;
 }
 
 export function sprintpunktAlsAufgabe(p: Sprintpunkt, angelegtAm: string): Aufgabe {

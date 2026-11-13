@@ -23,6 +23,9 @@ import type { Mail } from "./mailToBoard";
 import { MOCK_BACKOFFICE } from "./mockBackoffice";
 
 import { gesellschaftAusAltwert } from "./gesellschaften";
+import { useAufgaben } from "./aufgabenStore";
+import { aufgabeAlsKarte, istKarte, karteAlsAufgabe } from "./boardAufgaben";
+import { dateiAblegen } from "./dateispeicher";
 
 const SPEICHER = "revest.backoffice.v1";
 
@@ -35,8 +38,11 @@ export function neueKartenId(praefix = "bo") {
 interface StoreWert {
   karten: Backofficekarte[];
   bereit: boolean;
-  /** Je Datei eine Karte im Posteingang. */
-  dateienAufnehmen: (dateien: File[]) => void;
+  /**
+   * Je Datei eine Karte im Posteingang. Mit Gesellschaft = Scan aus deren
+   * „000 Posteingang“ (bis Drive von Hand gewählt); der Inhalt landet bis S4 im Browser.
+   */
+  dateienAufnehmen: (dateien: File[], scan?: { gesellschaft: string } | null) => void;
   /** Reines To-do ohne Datei. */
   todoAnlegen: (titel: string) => Backofficekarte;
   /** Mail to Board: eine Karte im Posteingang, Anhang als Datei, Text als Notiz. */
@@ -62,45 +68,75 @@ function vermerk(k: Backofficekarte, text: string): Backofficekarte {
   return { ...k, verlauf: [...k.verlauf, { zeitpunkt: new Date().toISOString(), text }] };
 }
 
+/** Vorschauen (blob:) nur in dieser Sitzung — sie überleben keinen Reload. */
+const VORSCHAU = new Map<string, string>();
+/** Merker der einmaligen Übernahme der Karten in die Aufgaben (V6). */
+const SPEICHER_UEBERNAHME = "revest.backoffice.uebernahme.v1";
+
+/**
+ * Seit V6 liegt das Board in der Aufgabenliste (Karten = Aufgaben mit
+ * Kartenteil, wie `aufgaben` + `scan_belege` in Supabase). Dieser Speicher
+ * behält seine Funktionen; gelesen und geschrieben wird über die Aufgaben.
+ * Der alte Schlüssel `revest.backoffice.v1` bleibt unangetastet.
+ */
 export function BackofficeProvider({ children }: { children: ReactNode }) {
-  const [karten, setKarten] = useState<Backofficekarte[]>(MOCK_BACKOFFICE);
-  const [bereit, setBereit] = useState(false);
+  const { alleAufgaben, alleSetzen, bereit: aufgabenBereit } = useAufgaben();
+  const [uebernommen, setUebernommen] = useState(false);
 
   useEffect(() => {
+    if (!aufgabenBereit || uebernommen) return;
     try {
-      const roh = localStorage.getItem(SPEICHER);
-      if (roh)
-        setKarten(
-          (JSON.parse(roh) as Backofficekarte[]).map((k) => ({
-            ...k,
-            // Seit V1 IDs aus der Gesellschaftsliste; Unbekanntes bleibt als Text.
-            gesellschaft: k.gesellschaft
-              ? (gesellschaftAusAltwert(k.gesellschaft) ?? k.gesellschaft)
-              : null,
-          })),
-        );
+      if (!localStorage.getItem(SPEICHER_UEBERNAHME)) {
+        const roh = localStorage.getItem(SPEICHER);
+        const alt = roh ? (JSON.parse(roh) as Backofficekarte[]) : MOCK_BACKOFFICE;
+        const karten = alt.map((k) => ({
+          ...k,
+          // Seit V1 IDs aus der Gesellschaftsliste; Unbekanntes bleibt als Text.
+          gesellschaft: k.gesellschaft
+            ? (gesellschaftAusAltwert(k.gesellschaft) ?? k.gesellschaft)
+            : null,
+        }));
+        alleSetzen((alle) => {
+          const ids = new Set(alle.map((a) => a.id));
+          return [...alle, ...karten.filter((k) => !ids.has(k.id)).map(karteAlsAufgabe)];
+        });
+        localStorage.setItem(SPEICHER_UEBERNAHME, new Date().toISOString());
+      }
     } catch {
-      // Beschädigter Stand: mit den Beispielkarten weiterarbeiten.
+      // Beschädigter alter Stand: ohne Übernahme weiter.
     }
-    setBereit(true);
-  }, []);
+    setUebernommen(true);
+  }, [aufgabenBereit, uebernommen, alleSetzen]);
 
-  useEffect(() => {
-    if (!bereit) return;
-    try {
-      const ohneVorschau = karten.map((k) =>
-        k.datei ? { ...k, datei: { ...k.datei, vorschau: null } } : k,
-      );
-      localStorage.setItem(SPEICHER, JSON.stringify(ohneVorschau));
-    } catch {
-      // Speicher voll oder gesperrt — die Sitzung läuft trotzdem weiter.
-    }
-  }, [karten, bereit]);
+  const bereit = aufgabenBereit && uebernommen;
+  const karten = useMemo(
+    () => alleAufgaben.filter(istKarte).map((a) => aufgabeAlsKarte(a, VORSCHAU.get(a.id))),
+    [alleAufgaben],
+  );
+
+  /** Wie früher `setKarten`, nur auf den Karten innerhalb der Aufgaben. */
+  const setKarten = useCallback(
+    (bauen: (alt: Backofficekarte[]) => Backofficekarte[]) =>
+      alleSetzen((alle) => {
+        const vorher = alle.filter(istKarte).map((a) => aufgabeAlsKarte(a, VORSCHAU.get(a.id)));
+        const nachher = bauen(vorher);
+        for (const k of nachher) if (k.datei?.vorschau) VORSCHAU.set(k.id, k.datei.vorschau);
+        const neu = new Map(nachher.map((k) => [k.id, karteAlsAufgabe(k)]));
+        const ohneKarten = alle.filter((a) => !istKarte(a));
+        // Bestehende Karten an ihrer Stelle, neue vorn (wie bisher im Board).
+        const bleiben = alle.filter((a) => istKarte(a) && neu.has(a.id)).map((a) => neu.get(a.id)!);
+        const dazu = nachher
+          .filter((k) => !alle.some((a) => a.id === k.id))
+          .map((k) => neu.get(k.id)!);
+        return [...dazu, ...ohneKarten, ...bleiben];
+      }),
+    [alleSetzen],
+  );
 
   const mutieren = useCallback(
     (id: string, bauen: (k: Backofficekarte) => Backofficekarte) =>
       setKarten((alt) => alt.map((k) => (k.id === id ? bauen(k) : k))),
-    [],
+    [setKarten],
   );
 
   const wert = useMemo<StoreWert>(
@@ -108,14 +144,14 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
       karten,
       bereit,
 
-      dateienAufnehmen: (dateien) => {
+      dateienAufnehmen: (dateien, scan) => {
         const jetzt = new Date().toISOString();
         const neu = dateien.map((d): Backofficekarte => ({
           id: neueKartenId(),
           titel: titelAusName(d.name),
           spalte: "posteingang",
           art: artAusName(d.name),
-          quelle: "upload",
+          quelle: scan ? "scan" : "upload",
           eingangAm: jetzt,
           datei: {
             name: d.name,
@@ -124,14 +160,18 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
             vorschau: URL.createObjectURL(d),
           },
           objektId: null,
-          gesellschaft: null,
+          // Gesellschaft ergibt sich aus dem Posteingang, in den gescannt wurde.
+          gesellschaft: scan?.gesellschaft ?? null,
           faelligAm: null,
           notizen: null,
           checkliste: [],
           zugewiesen: null,
           uebergabe: null,
-          verlauf: [{ zeitpunkt: jetzt, text: `Hochgeladen: ${d.name}` }],
+          verlauf: [
+            { zeitpunkt: jetzt, text: scan ? `Gescannt: ${d.name}` : `Hochgeladen: ${d.name}` },
+          ],
         }));
+        neu.forEach((k, i) => void dateiAblegen(`karte:${k.id}`, dateien[i]));
         setKarten((alt) => [...neu, ...alt]);
       },
 
@@ -233,7 +273,7 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
 
       loeschen: (id) => setKarten((alt) => alt.filter((k) => k.id !== id)),
     }),
-    [karten, bereit, mutieren],
+    [karten, bereit, mutieren, setKarten],
   );
 
   return <Kontext.Provider value={wert}>{children}</Kontext.Provider>;

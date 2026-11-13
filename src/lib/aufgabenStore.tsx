@@ -32,8 +32,10 @@ const SPEICHER_UEBERNAHME = "revest.aufgaben.uebernahme.v1";
 interface StoreWert {
   /** Die Aufgabenliste — ohne Sprint-Punkte und Fragen. */
   aufgaben: Aufgabe[];
-  /** Alles, auch Sprint-Punkte und Fragen (für die Datenschicht). */
+  /** Alles, auch Sprint-Punkte, Fragen und Board-Karten (für die Datenschicht). */
   alleAufgaben: Aufgabe[];
+  /** Rohzugriff für das Backoffice-Board (V6) — es führt Karten als Aufgaben. */
+  alleSetzen: (bauen: (alle: Aufgabe[]) => Aufgabe[]) => void;
   /** Sicht für Sprint und „Frage an Timo“ — beides sind Aufgaben. */
   sprintpunkte: Sprintpunkt[];
   fragen: Frage[];
@@ -101,6 +103,7 @@ export function AufgabenProvider({ children }: { children: ReactNode }) {
     () => ({
       aufgaben: aufgaben.filter(istListenaufgabe),
       alleAufgaben: aufgaben,
+      alleSetzen: (bauen) => setAufgaben(bauen),
       sprintpunkte: aufgaben.filter(istSprintpunkt).map(aufgabeAlsSprintpunkt),
       fragen: aufgaben.filter(istFrage).map(aufgabeAlsFrage),
       bereit,

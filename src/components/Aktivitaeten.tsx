@@ -22,7 +22,6 @@ import {
   AKTIVITAETSFILTER,
   MAILVORLAGEN,
   TERMINARTEN_AKTIVITAET,
-  anredeFuer,
   antwortBetreff,
   fremdesKuerzel,
   kategorieVon,

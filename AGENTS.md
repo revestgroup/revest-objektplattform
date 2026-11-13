@@ -119,6 +119,21 @@ aktuelle Phase (`projektphase` in `lib/projekt.ts`) bekommt einen Punkt. Migrati
 - Adresse: `components/AdressFeld.tsx` mit `adressVorschlaege` und `gebaeudeHistorie` (`lib/gebaeude.ts`); hier
   docken später Google Places/Photon an.
 
+## Cockpit und Backoffice (Vereinfachung V6)
+
+- Zeitleiste: Logik `lib/zeitleiste.ts` (Viertelstunden-Raster, Ziehen/Verlängern, Woche/Monat in Tagesschritten mit
+  Uhrzeit), Tests. Im Cockpit Stundenleiste oben, KW im Kopf; Blöcke mit Maus ziehen (auch in einen anderen
+  Bereich), Klick in eine freie Stelle legt einen Sprint-Block an. Google-Kalender-Rückschreiben folgt mit der Anbindung.
+- Ein Eingang: `components/EingangKarte.tsx` (Reiter Angebote · Mails · Gedanken), Logik `lib/eingangEinheit.ts`.
+  Je Eintrag zum Objekt · Aufgabe · erledigt, Sonderwege im „…“-Menü. Mail-Übernahme über `useMailUebernehmen`
+  aus `CockpitBackoffice.tsx`. „Fragen vom Backoffice“ bleibt eigener Block.
+- Backoffice-Board liest/schreibt Aufgaben mit `karte` (`lib/boardAufgaben.ts`, `istKarte`); einmalige Übernahme aus
+  `revest.backoffice.v1` (Merker `revest.backoffice.uebernahme.v1`, alter Schlüssel bleibt). Abbildung auf
+  `aufgaben` + `scan_belege` über `aufgabeZuZeilen`.
+- Scan: Posteingang wählen → Gesellschaft steht fest. Ablage mit Ordnerliste aus `ABLAGE_ORDNER` (bis Drive für alle
+  Gesellschaften gleich), Vorauswahl über gelernte Regeln (`revest.ablageregeln.v1`), Dateiname
+  `JJJJ-MM-TT_Absender_Stichwort.pdf` (`lib/scan.ts`). Mit Drive kommt der echte Baum live.
+
 ## Design-Regeln
 
 - **Hell und freundlich.** Grund hell, Flächen leicht abgesetzt. Tokens in `src/styles.css`.

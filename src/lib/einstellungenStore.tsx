@@ -16,6 +16,7 @@ import {
   STANDARD_GESELLSCHAFTEN,
   STANDARD_SPERREN,
   gesellschaftName,
+  type Ablageregel,
   type Firmenunterlage,
   type Gesellschaft,
   type Ordnersperre,
@@ -32,6 +33,8 @@ const SPEICHER_ZIELE = "revest.ziele.v1";
 const SPEICHER_KALENDER = "revest.kalender.v1";
 /** Gesellschaften, Firmenunterlagen (nur GF) und Sperrliste Ordner. */
 const SPEICHER_GESELLSCHAFTEN = "revest.gesellschaften.v1";
+/** Gelernte Ablage-Regeln (Absender/Stichwort → Ordner) je Gesellschaft — V6. */
+const SPEICHER_ABLAGEREGELN = "revest.ablageregeln.v1";
 /** Standardwerte der MFH-Kalkulation (V4). */
 const SPEICHER_MFH = "revest.kalkulationsvorgaben.mfh.v1";
 /** Vorlage Übergabeprotokoll — seit V2 zentral statt je Objekt. */
@@ -94,6 +97,8 @@ interface StoreWert {
   sperren: Ordnersperre[];
   sperreSpeichern: (s: Omit<Ordnersperre, "id"> & { id?: string }) => void;
   sperreEntfernen: (id: string) => void;
+  ablageRegeln: Ablageregel[];
+  ablageRegelnSetzen: (bauen: (alt: Ablageregel[]) => Ablageregel[]) => void;
   mfhVorgaben: MfhVorgaben;
   mfhVorgabenSetzen: (teil: Partial<MfhVorgaben>) => void;
   mfhVorgabenZuruecksetzen: () => void;
@@ -113,12 +118,15 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
   const [ges, setGes] = useState<Gesellschaftsstand>(GESELLSCHAFTEN_START);
   const [vorlage, setVorlage] = useState<Vorlagendatei | null>(null);
   const [mfh, setMfh] = useState<MfhVorgaben>(STANDARD_MFH_VORGABEN);
+  const [ablageRegeln, setAblageRegeln] = useState<Ablageregel[]>([]);
 
   useEffect(() => {
     try {
       const roh = localStorage.getItem(SPEICHER);
       if (roh) setEinstellungen({ ...STANDARD, ...(JSON.parse(roh) as Partial<Einstellungen>) });
       setKalenderId(localStorage.getItem(SPEICHER_KALENDER) ?? "");
+      const rohRegeln = localStorage.getItem(SPEICHER_ABLAGEREGELN);
+      if (rohRegeln) setAblageRegeln(JSON.parse(rohRegeln) as Ablageregel[]);
       const rohMfh = localStorage.getItem(SPEICHER_MFH);
       if (rohMfh)
         setMfh({ ...STANDARD_MFH_VORGABEN, ...(JSON.parse(rohMfh) as Partial<MfhVorgaben>) });
@@ -156,10 +164,11 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(SPEICHER_GESELLSCHAFTEN, JSON.stringify(ges));
       localStorage.setItem(SPEICHER_VORLAGE, JSON.stringify(vorlage));
       localStorage.setItem(SPEICHER_MFH, JSON.stringify(mfh));
+      localStorage.setItem(SPEICHER_ABLAGEREGELN, JSON.stringify(ablageRegeln));
     } catch {
       // siehe unten
     }
-  }, [vorgaben, bank, ziele, kalenderId, ges, vorlage, mfh, bereit]);
+  }, [vorgaben, bank, ziele, kalenderId, ges, vorlage, mfh, ablageRegeln, bereit]);
 
   useEffect(() => {
     if (!bereit) return;
@@ -231,6 +240,8 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
             };
           return { ...alt, sperren: [...alt.sperren, { ...sp, id: neueId("sperre") }] };
         }),
+      ablageRegeln,
+      ablageRegelnSetzen: (bauen) => setAblageRegeln(bauen),
       mfhVorgaben: mfh,
       mfhVorgabenSetzen: (teil) => setMfh((alt) => ({ ...alt, ...teil })),
       mfhVorgabenZuruecksetzen: () => setMfh(STANDARD_MFH_VORGABEN),
@@ -239,7 +250,19 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
       sperreEntfernen: (id) =>
         setGes((alt) => ({ ...alt, sperren: alt.sperren.filter((x) => x.id !== id) })),
     }),
-    [einstellungen, vorgaben, bank, ziele, kalenderId, ges, vorlage, mfh, bereit, setzen],
+    [
+      einstellungen,
+      vorgaben,
+      bank,
+      ziele,
+      kalenderId,
+      ges,
+      vorlage,
+      mfh,
+      ablageRegeln,
+      bereit,
+      setzen,
+    ],
   );
 
   return <Kontext.Provider value={wert}>{children}</Kontext.Provider>;

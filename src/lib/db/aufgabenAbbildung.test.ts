@@ -160,3 +160,13 @@ describe("Aufgabe ↔ aufgaben", () => {
     ]);
   });
 });
+
+describe("Seit V6: Board-Karte als Aufgabe → aufgaben + scan_belege", () => {
+  test("gleiche Zeilen wie direkt aus der Karte", async () => {
+    const { karteAlsAufgabe } = await import("../boardAufgaben");
+    const { aufgabeZuZeilen } = await import("./aufgabenAbbildung");
+    const z = aufgabeZuZeilen(karteAlsAufgabe(karte));
+    const direkt = karteZuZeilen({ ...karte, datei: { ...karte.datei!, vorschau: null } });
+    expect(z).toEqual(direkt);
+  });
+});

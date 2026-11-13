@@ -15,6 +15,7 @@ import {
   CalendarClock,
   CheckSquare,
   FileText,
+  FolderOpen,
   ListPlus,
   Mail as MailZeichen,
   Plus,
@@ -32,13 +33,11 @@ import { useSeitlichScroll } from "../components/SeitlichScroll";
 import { useAufgaben } from "../lib/aufgabenStore";
 import { useAuth } from "../lib/auth";
 import {
-  ABLAGE_ORDNER,
   KARTENARTEN,
   KARTENQUELLEN,
   SPALTEN,
   UEBERGABESTATUS,
   WEITERLEITUNGEN,
-  ablageOrdnerVorschlag,
   haengtFest,
   istUeberfaellig,
   ortVon,
@@ -58,6 +57,15 @@ import { cn } from "../lib/utils";
 import { GesellschaftName, GesellschaftOptionen } from "../components/GesellschaftFeld";
 import { useEinstellungen } from "../lib/einstellungenStore";
 import { STANDARD_GESELLSCHAFT_ID } from "../lib/gesellschaften";
+import { useCockpit } from "../lib/cockpitStore";
+import {
+  ablageBaum,
+  ablageRegelMerken,
+  absenderVon,
+  dateinameVorschlag,
+  endungVon,
+  ordnerVorauswahl,
+} from "../lib/scan";
 
 export const Route = createFileRoute("/backoffice")({
   validateSearch: (such: Record<string, unknown>): { karte?: string } =>
@@ -96,6 +104,9 @@ function BackofficeSeite() {
   const [weiter, setWeiter] = useState<{ id: string; ziel: Weiterleitung } | null>(null);
   const [neuerTitel, setNeuerTitel] = useState<string | null>(null);
   const dateiRef = useRef<HTMLInputElement>(null);
+  // Scan-Eingang (V6): in welchen „000 Posteingang“ gescannt wurde — daraus die Gesellschaft.
+  const [scanVon, setScanVon] = useState("");
+  const { gesellschaften } = useEinstellungen();
   // Mail to Board: offen mit optional schon gelesener .eml.
   const [mailDialog, setMailDialog] = useState<{ vorab: Mail | null } | null>(null);
   // Board oder Archiv. Ins Archiv kommt erst, was bestätigt ist.
@@ -131,7 +142,7 @@ function BackofficeSeite() {
       // Eine .eml ist eine Mail, keine Datei: sie geht durch Mail to Board.
       const mails = dateien.filter(istEml);
       const rest = dateien.filter((d) => !istEml(d));
-      if (rest.length) dateienAufnehmen(rest);
+      if (rest.length) dateienAufnehmen(rest, scanVon ? { gesellschaft: scanVon } : null);
       if (mails[0]) void emlDateiLesen(mails[0]).then((m) => setMailDialog({ vorab: m }));
       return;
     }
@@ -159,15 +170,34 @@ function BackofficeSeite() {
       <Seitenkopf
         titel="Backoffice"
         aktion={
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => dateiRef.current?.click()}
-              className="druckbar flex items-center gap-2 rounded-full border border-linie-stark px-4 py-2.5 text-[0.7rem] font-semibold tracking-[0.1em] uppercase text-tinte"
-            >
-              <Upload size={14} strokeWidth={2} />
-              Dateien
-            </button>
+          <div className="flex flex-wrap gap-2">
+            <span className="flex items-center rounded-full border border-linie-stark">
+              <select
+                value={scanVon}
+                onChange={(e) => setScanVon(e.target.value)}
+                aria-label="Posteingang"
+                title="Gescannt in den Posteingang einer Gesellschaft — die Gesellschaft steht dann fest"
+                className="h-full max-w-[13rem] truncate rounded-l-full bg-transparent pr-1 pl-3.5 text-[0.68rem] text-grau-stark focus:outline-none"
+              >
+                <option value="">Upload</option>
+                {gesellschaften
+                  .filter((g) => g.aktiv)
+                  .sort((a, b) => a.reihenfolge - b.reihenfolge)
+                  .map((g) => (
+                    <option key={g.id} value={g.id}>
+                      Scan · {g.kuerzel} 000 Posteingang
+                    </option>
+                  ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => dateiRef.current?.click()}
+                className="druckbar flex items-center gap-2 rounded-full bg-flaeche px-4 py-2.5 text-[0.7rem] font-semibold tracking-[0.1em] uppercase text-tinte"
+              >
+                <Upload size={14} strokeWidth={2} />
+                {scanVon ? "Scan" : "Dateien"}
+              </button>
+            </span>
             <button
               type="button"
               onClick={() => setMailDialog({ vorab: null })}
@@ -190,7 +220,11 @@ function BackofficeSeite() {
               multiple
               className="hidden"
               onChange={(e) => {
-                if (e.target.files?.length) dateienAufnehmen(Array.from(e.target.files));
+                if (e.target.files?.length)
+                  dateienAufnehmen(
+                    Array.from(e.target.files),
+                    scanVon ? { gesellschaft: scanVon } : null,
+                  );
                 e.target.value = "";
               }}
             />
@@ -583,7 +617,9 @@ function Weiterleitendialog({
 }) {
   const { karten, weiterleiten, aendern } = useBackoffice();
   const { objekte, dokumenteAnhaengen } = useObjekte();
-  const { gesellschaftName } = useEinstellungen();
+  const { gesellschaftName, gesellschaften, sperren, ablageRegeln, ablageRegelnSetzen } =
+    useEinstellungen();
+  const { rolle } = useCockpit();
   const k = karten.find((x) => x.id === id)!;
   const w = WEITERLEITUNGEN.find((x) => x.id === ziel)!;
 
@@ -593,7 +629,17 @@ function Weiterleitendialog({
   const dateiname = k.datei?.name ?? `${k.titel}.pdf`;
   const [ordner, setOrdner] = useState(() => ordnerVorschlag(dateiname));
   const [gesellschaft, setGesellschaft] = useState(k.gesellschaft ?? STANDARD_GESELLSCHAFT_ID);
-  const [ablageOrdner, setAblageOrdner] = useState<string>(ablageOrdnerVorschlag(k.art));
+  // Ablage (V6): Baum der Gesellschaft ohne gesperrte Ordner, Vorauswahl aus gelernten Regeln.
+  const baum = ablageBaum(gesellschaft, sperren, rolle === "gf");
+  const vorauswahl = ordnerVorauswahl(k, gesellschaft, ablageRegeln, baum);
+  const [ablageOrdner, setAblageOrdner] = useState<string | null>(null);
+  const ordnerAblage =
+    ablageOrdner && baum.includes(ablageOrdner) ? ablageOrdner : vorauswahl.ordner;
+  const absender = absenderVon(k);
+  const [zielname, setZielname] = useState(() =>
+    dateinameVorschlag(k.eingangAm, absender, k.titel, endungVon(k.datei?.name)),
+  );
+  const ges = gesellschaften.find((g) => g.id === (k.gesellschaft ?? gesellschaft));
 
   const treffer = objekte.filter((o) =>
     objektTitel(o).toLowerCase().includes(suche.trim().toLowerCase()),
@@ -617,7 +663,25 @@ function Weiterleitendialog({
       weiterleiten(id, "projekt", `${objektTitel(objekt)} / ${ordnerTitel}`);
     } else {
       aendern(id, { gesellschaft });
-      weiterleiten(id, "ablage", `${gesellschaftName(gesellschaft)} / ${ablageOrdner}`);
+      weiterleiten(
+        id,
+        "ablage",
+        `${gesellschaftName(gesellschaft)} / ${ordnerAblage} / ${zielname}`,
+      );
+      // Lernt: Absender (sonst erstes Stichwort des Titels) → Ordner, je Gesellschaft.
+      const merkmal = absender ?? k.titel.split(/\s+/)[0] ?? "";
+      ablageRegelnSetzen((alt) =>
+        ablageRegelMerken(
+          alt,
+          {
+            gesellschaftId: gesellschaft,
+            merkmalArt: absender ? "absender" : "stichwort",
+            merkmal,
+            ordnerPfad: ordnerAblage,
+          },
+          () => `ar-${Date.now().toString(36)}`,
+        ),
+      );
     }
     schliessen();
   }
@@ -628,8 +692,9 @@ function Weiterleitendialog({
         {ziel === "qonto" && (
           <>
             <p className="text-[0.76rem] leading-relaxed text-grau-stark">
-              Die Rechnung geht als Beleg an Qonto. Bis Phase 2 wird das nur vermerkt — die Karte
-              zeigt „wartet auf Übergabe“.
+              Die Rechnung geht als Beleg an Qonto
+              {ges?.qontoBelegEmail ? ` (${ges.name}: ${ges.qontoBelegEmail})` : ""}. Bis zur
+              Anbindung wird das nur vermerkt — die Karte zeigt „wartet auf Übergabe“.
             </p>
             <label className="flex flex-col gap-1.5">
               <span className="mini-label">Objektkürzel als Label (optional)</span>
@@ -702,30 +767,63 @@ function Weiterleitendialog({
         )}
 
         {ziel === "ablage" && (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1.5">
-              <span className="mini-label">Gesellschaft</span>
+              <span className="mini-label">
+                Gesellschaft{k.quelle === "scan" && k.gesellschaft ? " · aus dem Posteingang" : ""}
+              </span>
               <select
                 value={gesellschaft}
-                onChange={(e) => setGesellschaft(e.target.value)}
+                onChange={(e) => {
+                  setGesellschaft(e.target.value);
+                  setAblageOrdner(null);
+                }}
                 className={feld}
               >
                 <GesellschaftOptionen />
               </select>
             </label>
-            <label className="flex flex-col gap-1.5">
-              <span className="mini-label">Ordner</span>
-              <select
-                value={ablageOrdner}
-                onChange={(e) => setAblageOrdner(e.target.value)}
-                className={feld}
-              >
-                {ABLAGE_ORDNER.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
+            <div className="flex flex-col gap-1.5">
+              <span className="mini-label">
+                Ordner
+                {vorauswahl.regel && ordnerAblage === vorauswahl.ordner && (
+                  <span className="ml-2 tracking-normal normal-case text-[#0C5E3A]">
+                    vorausgewählt · gelernt von „{vorauswahl.regel.merkmal}“
+                  </span>
+                )}
+              </span>
+              <ul className="max-h-56 overflow-y-auto rounded-xl border border-linie bg-flaeche">
+                {baum.map((o) => (
+                  <li key={o}>
+                    <button
+                      type="button"
+                      onClick={() => setAblageOrdner(o)}
+                      aria-pressed={ordnerAblage === o}
+                      className={cn(
+                        "druckbar flex w-full items-center gap-2 px-3 py-1.5 text-left text-[0.76rem]",
+                        ordnerAblage === o
+                          ? "bg-tinte text-grund"
+                          : "text-grau-stark hover:bg-flaeche-hoch",
+                      )}
+                    >
+                      <FolderOpen size={13} className="shrink-0 opacity-70" />
+                      {o}
+                    </button>
+                  </li>
                 ))}
-              </select>
+              </ul>
+              <span className="text-[0.62rem] text-grau">
+                Bis zur Drive-Anbindung der Ablagebaum der Plattform; danach der echte Baum der
+                Gesellschaft. Gesperrte Ordner erscheinen nicht.
+              </span>
+            </div>
+            <label className="flex flex-col gap-1.5">
+              <span className="mini-label">Dateiname</span>
+              <input
+                value={zielname}
+                onChange={(e) => setZielname(e.target.value)}
+                className={feld}
+              />
             </label>
           </div>
         )}
