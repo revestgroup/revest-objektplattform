@@ -17,7 +17,6 @@ import { useMemo, useState } from "react";
 
 import {
   BUNDESLAND_NAMEN,
-  GESELLSCHAFTEN,
   GRUNDERWERBSTEUER,
   KUERZEL_MUSTER,
   OBJEKTARTEN,
@@ -39,6 +38,7 @@ import {
 import { stadtteilAnPunkt, stadtteileDerStadt } from "../lib/stadtteile";
 import { useObjekte, type ObjektEntwurf } from "../lib/objekteStore";
 import { cn } from "../lib/utils";
+import { GesellschaftFeld } from "./GesellschaftFeld";
 import { AnlegeEinstieg } from "./AnlegeEinstieg";
 import { Bilderfeld } from "./Bilder";
 import { Dokumentenfeld, type NeuesDokument } from "./Dokumente";
@@ -796,15 +796,10 @@ export function ObjektFormular({
                 : "Schlüssel für Drive-Dateinamen und Qonto-Label. Pflicht ab „Gekauft“."
             }
           />
-          <Auswahlfeld
+          <GesellschaftFeld
             id="gesellschaft"
-            label="Gesellschaft"
             wert={v.gesellschaft}
             setWert={(x) => setze("gesellschaft", x)}
-            optionen={Object.entries(GESELLSCHAFTEN).map(([wert, titel]) => ({
-              wert: wert as Gesellschaft,
-              titel,
-            }))}
           />
           <Textfeld
             id="driveOrdnerUrl"

@@ -280,7 +280,9 @@ interface AufgabeFuerSprint {
   objektId: string | null;
   faelligAm: string | null;
   erledigtAm: string | null;
-  zeitblock?: Zeitblock | null;
+  /** Zeitraum (lokal „JJJJ-MM-TTTHH:MM“) — seit V1 statt Zeitblock. */
+  beginn?: string | null;
+  ende?: string | null;
   bereich?: string | null;
   zustaendig?: Zustaendig | null;
 }
@@ -315,7 +317,7 @@ export function farbeFuer(bereich: string): Sprinteintrag["farbe"] {
   return FARBE_JE_BEREICH[bereich] ?? "grau";
 }
 
-/** Termine, Aufgaben mit Zeitblock und eigene Sprint-Punkte als Einträge. */
+/** Termine, Aufgaben mit Zeitraum und eigene Sprint-Punkte als Einträge. */
 export function sprintEintraege(
   aufgaben: AufgabeFuerSprint[],
   punkte: Sprintpunkt[],
@@ -324,13 +326,14 @@ export function sprintEintraege(
   const liste: Sprinteintrag[] = [];
   for (const a of aufgaben) {
     if (a.erledigtAm || !a.faelligAm) continue;
-    if (!a.zeitblock && !terminart(a.art)) continue;
+    const zeitraum = Boolean(a.beginn && a.ende);
+    if (!zeitraum && !terminart(a.art)) continue;
     const tag = tagesbeginn(new Date(a.faelligAm));
     if (Number.isNaN(tag.getTime())) continue;
     const bereich = bereichFuer(a, objektStufe);
     const ziel: Sprintziel = { art: "aufgabe", id: a.id, objektId: a.objektId };
-    const s = a.zeitblock ? uhrzeitAm(tag, a.zeitblock.von) : null;
-    const e = a.zeitblock ? uhrzeitAm(tag, a.zeitblock.bis) : null;
+    const s = zeitraum ? new Date(a.beginn!) : null;
+    const e = zeitraum ? new Date(a.ende!) : null;
     if (s && e && e > s) {
       liste.push({
         bereich,

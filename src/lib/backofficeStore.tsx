@@ -22,6 +22,8 @@ import {
 import type { Mail } from "./mailToBoard";
 import { MOCK_BACKOFFICE } from "./mockBackoffice";
 
+import { gesellschaftAusAltwert } from "./gesellschaften";
+
 const SPEICHER = "revest.backoffice.v1";
 
 let zaehler = Date.now();
@@ -67,7 +69,16 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     try {
       const roh = localStorage.getItem(SPEICHER);
-      if (roh) setKarten(JSON.parse(roh) as Backofficekarte[]);
+      if (roh)
+        setKarten(
+          (JSON.parse(roh) as Backofficekarte[]).map((k) => ({
+            ...k,
+            // Seit V1 IDs aus der Gesellschaftsliste; Unbekanntes bleibt als Text.
+            gesellschaft: k.gesellschaft
+              ? (gesellschaftAusAltwert(k.gesellschaft) ?? k.gesellschaft)
+              : null,
+          })),
+        );
     } catch {
       // Beschädigter Stand: mit den Beispielkarten weiterarbeiten.
     }

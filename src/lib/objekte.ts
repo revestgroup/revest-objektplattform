@@ -11,6 +11,7 @@ import type { Pruefung } from "./pruefung";
 import type { Ummeldung } from "./ummeldungen";
 import type { Nachberechnungszeile } from "./nachberechnung";
 import type { Nachkalkulation } from "./projektabschluss";
+import { STANDARD_GESELLSCHAFT_ID } from "./gesellschaften";
 
 export type Ankaufsstufe =
   | "neu"
@@ -233,6 +234,16 @@ export const BUNDESLAND_NAMEN: Record<string, string> = {
   RP: "Rheinland-Pfalz",
 };
 
+/** Verkaufsstand der Einheit — getrennt von `status` (Bauphase). */
+export type Verkaufsstatus = "frei" | "reserviert" | "beurkundet" | "uebergeben";
+
+export const VERKAUFSSTATUS: Record<Verkaufsstatus, string> = {
+  frei: "frei",
+  reserviert: "reserviert",
+  beurkundet: "beurkundet",
+  uebergeben: "übergeben",
+};
+
 export interface Einheit {
   id: string;
   bezeichnung: string;
@@ -255,6 +266,19 @@ export interface Einheit {
   verkaufspreis: number | null;
   /** Tag der Beurkundung. Startpunkt jeder Frist, die am Verkauf hängt. */
   verkauftAm: string | null;
+
+  /* ----- seit V1 (MFH-Kalkulation, Zahlen je Einheit); optional ----- */
+  /** Nettokaltmiete heute (€/Monat). Ältere Stände: `kaltmiete`. */
+  nkmIst?: number | null;
+  /** Nettokaltmiete nach Neuvermietung (€/Monat). */
+  nkmNeu?: number | null;
+  /** Verkaufspreis €/m² (Kalkulation). */
+  vkQm?: number | null;
+  /** Sanierung dieser Einheit (€). */
+  sanierung?: number | null;
+  verkaufsstatus?: Verkaufsstatus;
+  /** Tatsächlicher Verkaufspreis; `verkaufspreis` ist der Soll-Abgabepreis. */
+  verkaufspreisIst?: number | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -966,6 +990,15 @@ export interface Objekt {
    * ein zweites Mal — und dann ist die alte Begründung die erste Frage.
    */
   absagegrund?: string | null;
+  /** Seit V1 Pflicht bei „No Deal“ (Auswahl); `absagegrund` bleibt die Notiz dazu. */
+  absagegrundArt?: Absagegrund | null;
+  /** Jedes laufende Objekt hat genau einen nächsten Schritt mit Datum — ohne steht es rot. */
+  naechsterSchritt?: string | null;
+  naechsterSchrittAm?: string | null;
+  /** Verkauf nach Teilung je Einheit oder als ganzes Haus. Steuert die Übergabe (V2). */
+  verkaufsart?: Verkaufsart | null;
+  /** Kalkulationsstände: „ankauf“ eingefroren beim Deal, „aktuell“ anpassbar. */
+  kalkulationStaende?: Kalkulationsstand[];
   /**
    * Die Aufteilung in Wohnungseigentum. Null heißt: nicht angestoßen. Dann
    * bleibt der Reiter im Objekt grau, statt eine leere Ablage anzubieten.
@@ -1029,15 +1062,13 @@ export interface Objekt {
 /* Gesellschaft und Kürzel                                              */
 /* ------------------------------------------------------------------ */
 
-export type Gesellschaft = "revest_projekt" | "revest_asset" | "gt_projekt";
+/**
+ * ID aus der Gesellschaftsliste (Einstellungen, `gesellschaften.ts`).
+ * Ältere Stände tragen dieselben IDs; unbekannte Werte bleiben als Text stehen.
+ */
+export type Gesellschaft = string;
 
-export const GESELLSCHAFTEN: Record<Gesellschaft, string> = {
-  revest_projekt: "Revest Projekt GmbH",
-  revest_asset: "Revest Asset GmbH",
-  gt_projekt: "GT Projekt GmbH",
-};
-
-export const STANDARD_GESELLSCHAFT: Gesellschaft = "revest_projekt";
+export const STANDARD_GESELLSCHAFT: Gesellschaft = STANDARD_GESELLSCHAFT_ID;
 
 /** Erlaubte Form: Großbuchstaben und Ziffern, 2 bis 12 Zeichen. */
 export const KUERZEL_MUSTER = /^[A-Z0-9]{2,12}$/;
@@ -1608,4 +1639,95 @@ export function umrissAusMitte(
   });
 
   return [...gedreht, gedreht[0]];
+}
+
+/* ------------------------------------------------------------------ */
+/* Absage, nächster Schritt, Verkaufsart, Kalkulationsstände (V1)       */
+/* ------------------------------------------------------------------ */
+
+export type Absagegrund =
+  | "zu_teuer"
+  | "lage"
+  | "zustand"
+  | "rendite"
+  | "anderweitig_verkauft"
+  | "verkaeufer_abgesprungen"
+  | "finanzierung"
+  | "rechtliches"
+  | "sonst"
+  | "unbekannt";
+
+/** Auswahl im Absage-Dialog. „unbekannt“ gibt es nur für Altbestände. */
+export const ABSAGEGRUENDE: Record<Exclude<Absagegrund, "unbekannt">, string> = {
+  zu_teuer: "Preis über unserem Limit",
+  zustand: "Substanz zu schlecht",
+  verkaeufer_abgesprungen: "Verkäufer hat abgebrochen",
+  anderweitig_verkauft: "Anderweitig verkauft",
+  lage: "Lage passt nicht",
+  rendite: "Rendite reicht nicht",
+  finanzierung: "Finanzierung",
+  rechtliches: "Rechtliches (Erbbau, Baulast …)",
+  sonst: "Sonstiges",
+};
+
+export function absagegrundTitel(a: Absagegrund | null | undefined): string | null {
+  if (!a) return null;
+  if (a === "unbekannt") return "Grund nicht erfasst";
+  return ABSAGEGRUENDE[a];
+}
+
+export type Verkaufsart = "einzeln" | "global";
+
+export const VERKAUFSARTEN: Record<Verkaufsart, string> = {
+  einzeln: "Einzeln (nach Teilung)",
+  global: "Global (ganzes Haus)",
+};
+
+export interface Kalkulationsstand {
+  art: "ankauf" | "aktuell";
+  /** Kopie der Rechenstände zum Zeitpunkt (ETW-Kalkulation, Verkaufsplan, Kaufpreis). */
+  daten: {
+    kaufpreis: number | null;
+    kalkulationEtw: EtwKalkulation | null;
+    verkaufsplan: Verkaufsplan | null;
+  };
+  /** Gesetzt = nicht mehr änderbar. */
+  eingefrorenAm: string | null;
+}
+
+/** Stand „Ankauf“ aus dem aktuellen Objekt — wird beim Deal eingefroren. */
+export function ankaufsstandEinfrieren(o: Objekt, jetzt: Date = new Date()): Kalkulationsstand[] {
+  const vorhanden = o.kalkulationStaende ?? [];
+  if (vorhanden.some((s) => s.art === "ankauf" && s.eingefrorenAm)) return vorhanden;
+  const daten = {
+    kaufpreis: o.kaufpreis,
+    kalkulationEtw: o.kalkulationEtw ? structuredClone(o.kalkulationEtw) : null,
+    verkaufsplan: o.verkaufsplan ? structuredClone(o.verkaufsplan) : null,
+  };
+  return [
+    ...vorhanden.filter((s) => s.art !== "ankauf"),
+    { art: "ankauf", daten, eingefrorenAm: jetzt.toISOString() },
+  ];
+}
+
+export type Schrittstand = "fehlt" | "ueberfaellig" | "heute" | "geplant";
+
+/**
+ * Stand des nächsten Schritts. Null für Objekte in der Ablage (Watchlist,
+ * Unqualifiziert, No Deal) — dort wird nichts mehr erwartet.
+ */
+export function naechsterSchrittStand(o: Objekt, jetzt: Date = new Date()): Schrittstand | null {
+  if (STUFEN[o.stufe].bereich === "ablage") return null;
+  if (!o.naechsterSchritt?.trim() || !o.naechsterSchrittAm) return "fehlt";
+  const heute = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, "0")}-${String(jetzt.getDate()).padStart(2, "0")}`;
+  const tag = o.naechsterSchrittAm.slice(0, 10);
+  if (tag < heute) return "ueberfaellig";
+  if (tag === heute) return "heute";
+  return "geplant";
+}
+
+/** Rot in Liste und Pipeline: kein nächster Schritt oder überfällig. */
+export function schrittRot(o: Objekt, jetzt: Date = new Date()): boolean {
+  const s = naechsterSchrittStand(o, jetzt);
+  return s === "fehlt" || s === "ueberfaellig";
 }

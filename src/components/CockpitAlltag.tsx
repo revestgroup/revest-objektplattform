@@ -10,7 +10,7 @@ import { CalendarDays, Plus, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 
 import { useAngebotUebernehmen } from "./Eingang";
-import { fristText, tageBis, type Aufgabe } from "../lib/aufgaben";
+import { fristText, lokalerZeitpunkt, tageBis, uhrzeitVonBis, type Aufgabe } from "../lib/aufgaben";
 import { useAufgaben } from "../lib/aufgabenStore";
 import { WEITERLEITUNGEN, haengtFest } from "../lib/backoffice";
 import { useBackoffice } from "../lib/backofficeStore";
@@ -1047,7 +1047,7 @@ function KalenderHeute() {
         a.faelligAm &&
         tagIso(new Date(a.faelligAm)) === heute,
     )
-    .sort((a, b) => (a.zeitblock?.von ?? "").localeCompare(b.zeitblock?.von ?? ""));
+    .sort((a, b) => (a.beginn ?? "").localeCompare(b.beginn ?? ""));
 
   return (
     <Karte
@@ -1098,7 +1098,7 @@ function Terminzeile({ aufgabe: a, objekt }: { aufgabe: Aufgabe; objekt: Objekt 
   return (
     <li className="flex items-center gap-3 px-5 py-2.5 md:px-6">
       <span className="zahl w-11 shrink-0 text-[0.78rem] font-semibold text-tinte">
-        {a.zeitblock?.von ?? "ganzt."}
+        {uhrzeitVonBis(a)?.von ?? "ganzt."}
       </span>
       <span
         aria-hidden
@@ -1117,7 +1117,10 @@ function Terminzeile({ aufgabe: a, objekt }: { aufgabe: Aufgabe; objekt: Objekt 
           <span className="block truncate text-[0.8rem] text-tinte">{a.titel}</span>
         )}
         <span className="mt-0.5 block truncate text-[0.64rem] text-grau">
-          {[a.zeitblock ? `bis ${a.zeitblock.bis}` : null, objekt ? objektName(objekt) : null]
+          {[
+            uhrzeitVonBis(a) ? `bis ${uhrzeitVonBis(a)!.bis}` : null,
+            objekt ? objektName(objekt) : null,
+          ]
             .filter(Boolean)
             .join(" · ") || "ohne Objekt"}
         </span>
@@ -1168,6 +1171,7 @@ function Terminformular({ schliessen }: { schliessen: () => void }) {
       von: start.toTimeString().slice(0, 5),
       bis: ende.toTimeString().slice(0, 5),
     };
+    const zeitraum = { beginn: lokalerZeitpunkt(start), ende: lokalerZeitpunkt(ende) };
     anlegen({
       titel: voll,
       beschreibung: null,
@@ -1175,7 +1179,7 @@ function Terminformular({ schliessen }: { schliessen: () => void }) {
       art: "termin",
       dringlichkeit: "normal",
       faelligAm: new Date(datum).toISOString(),
-      zeitblock,
+      ...zeitraum,
       zustaendig: "gf",
     });
     if (o) {

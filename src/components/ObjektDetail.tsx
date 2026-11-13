@@ -30,7 +30,6 @@ import {
   ANGEBOTSARTEN,
   ANGEBOTSERGEBNISSE,
   BUNDESLAND_NAMEN,
-  GESELLSCHAFTEN,
   ankaufsOrdner,
   driveOrdnerId,
   driveOrdnerName,
@@ -42,7 +41,9 @@ import {
   OBJEKTARTEN,
   STUFEN,
   STUFEN_REIHENFOLGE,
+  VERKAUFSARTEN,
   ZUSTAENDE,
+  absagegrundTitel,
   adresse,
   aufteilungText,
   NUTZUNGEN,
@@ -59,6 +60,7 @@ import {
   type Kontakt,
   type Objekt,
   type Sanierungsposten,
+  type Verkaufsart,
 } from "../lib/objekte";
 import { useAufgaben } from "../lib/aufgabenStore";
 import { useEinstellungen } from "../lib/einstellungenStore";
@@ -83,6 +85,7 @@ import { Verkaufsplanung } from "./Verkaufsplanung";
 import { KalkulationEtwBlatt } from "./KalkulationEtw";
 import { Pruefblatt, Pruefzeichen } from "./Pruefung";
 import { Stufenleiste } from "./Stufenleiste";
+import { NaechsterSchrittLeiste, SchrittMarke } from "./NaechsterSchritt";
 import { Ummeldungsblatt } from "./Ummeldungen";
 
 type Reiter =
@@ -327,9 +330,12 @@ export function ObjektDetail({
 
           {/* Eine Absage ohne Begründung ist in zwei Jahren wertlos — hier steht
             sie dort, wo sie gelesen wird, und nicht nur im Verlauf. */}
-          {objekt.stufe === "abgesagt" && objekt.absagegrund && (
+          {objekt.stufe === "abgesagt" && (objekt.absagegrund || objekt.absagegrundArt) && (
             <p className="mt-3 rounded-xl border border-[#E3BDB9] bg-[#F8DEDC] px-3.5 py-2 text-[0.72rem] leading-relaxed text-[#8A2822]">
-              No Deal: {objekt.absagegrund}
+              No Deal:{" "}
+              {[absagegrundTitel(objekt.absagegrundArt), objekt.absagegrund]
+                .filter(Boolean)
+                .join(" — ")}
             </p>
           )}
         </div>
@@ -507,6 +513,7 @@ function Uebersicht({
 }) {
   return (
     <div className="divide-y divide-linie">
+      <NaechsterSchrittLeiste key={objekt.id} objekt={objekt} />
       <div className="grid gap-px bg-linie lg:grid-cols-3">
         <KontaktSpalte objekt={objekt} />
         <AktivitaetenSpalte objekt={objekt} alleAnzeigen={() => zuReiter("verlauf")} />
@@ -580,7 +587,8 @@ function SteckbriefSpalte({
 }) {
   const k = kennzahlen;
   const plan = berechneVerkaufsplan(objekt, k);
-  const { vorgaben } = useEinstellungen();
+  const { vorgaben, gesellschaftName } = useEinstellungen();
+  const { aendern } = useObjekte();
   // Bei ETW die Excel-Kalkulation, sobald sie gerechnet werden kann.
   const etw =
     objekt.objektart === "etw" && objekt.stufe !== "angekauft"
@@ -705,7 +713,9 @@ function SteckbriefSpalte({
             <Reihe titel="Kürzel" wert={objekt.kuerzel ?? "—"} stark />
             <Reihe
               titel="Gesellschaft"
-              wert={objekt.gesellschaft ? GESELLSCHAFTEN[objekt.gesellschaft] : "nicht hinterlegt"}
+              wert={
+                objekt.gesellschaft ? gesellschaftName(objekt.gesellschaft) : "nicht hinterlegt"
+              }
             />
             <Reihe
               titel="Beurkundet"
@@ -715,6 +725,30 @@ function SteckbriefSpalte({
               titel="Besitzübergang"
               wert={objekt.besitzuebergangAm ? f.datum(objekt.besitzuebergangAm) : "offen"}
             />
+            {objekt.objektart !== "etw" && objekt.objektart !== "grundstueck" && (
+              <div className="flex items-baseline justify-between gap-4 py-2">
+                <dt className="text-[0.76rem] text-grau">Verkaufsart</dt>
+                <dd>
+                  <select
+                    value={objekt.verkaufsart ?? ""}
+                    onChange={(e) =>
+                      aendern(objekt.id, {
+                        verkaufsart: (e.target.value || null) as Verkaufsart | null,
+                      })
+                    }
+                    aria-label="Verkaufsart"
+                    className="h-8 rounded-xl border border-linie bg-flaeche px-2.5 text-[0.78rem] text-tinte"
+                  >
+                    <option value="">noch offen</option>
+                    {(Object.keys(VERKAUFSARTEN) as Verkaufsart[]).map((v) => (
+                      <option key={v} value={v}>
+                        {VERKAUFSARTEN[v]}
+                      </option>
+                    ))}
+                  </select>
+                </dd>
+              </div>
+            )}
             <div className="flex items-baseline justify-between gap-4 py-2">
               <dt className="text-[0.76rem] text-grau">Drive-Ordner</dt>
               <dd className="text-[0.82rem]">
@@ -1783,7 +1817,10 @@ export function ObjektKachel({
           <span className="mt-1 block truncate text-[0.7rem] text-grau">
             {objekt.plz} {objekt.stadt} · {objekt.stadtteil} · {OBJEKTARTEN[objekt.objektart]}
           </span>
-          {objekt.stufe !== "angekauft" && <Pruefzeichen objekt={objekt} className="mt-2.5" />}
+          <span className="mt-2.5 flex flex-wrap items-center gap-1.5 empty:hidden">
+            {objekt.stufe !== "angekauft" && <Pruefzeichen objekt={objekt} />}
+            <SchrittMarke objekt={objekt} />
+          </span>
         </span>
 
         {/* ----- Die drei Zahlen, die den Vergleich erlauben ----- */}

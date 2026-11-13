@@ -31,6 +31,7 @@ import { DOKUMENT_ORDNER, BUNDESLAND_NAMEN, GRUNDERWERBSTEUER, f } from "../lib/
 import { useObjekte } from "../lib/objekteStore";
 import { STADTTEIL_NAMEN } from "../lib/stadtteile";
 import { RoutinenPflegen } from "../components/RoutinenPflegen";
+import { GesellschaftenPflegen } from "../components/GesellschaftenPflegen";
 import { cn } from "../lib/utils";
 import { useVermietung } from "../lib/vermietungStore";
 
@@ -112,6 +113,16 @@ function EinstellungenSeite() {
             </div>
           </section>
         ))}
+
+        {/* ----- Gesellschaften ----- */}
+        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+          <h2 className="mini-label">Gesellschaften</h2>
+          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+            Eine Liste für Deal, Objekt, Backoffice, Bankpaket und Qonto. Entfernt wird nichts —
+            „aktiv“ aus nimmt eine Gesellschaft aus den Auswahllisten.
+          </p>
+          <GesellschaftenPflegen />
+        </section>
 
         {/* ----- Kontakte ----- */}
         <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">

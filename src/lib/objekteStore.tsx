@@ -25,8 +25,11 @@ import type {
   Teilungserklaerung,
   Verkaufsplan,
   Verlaufseintrag,
+  Absagegrund,
 } from "./objekte";
 import {
+  absagegrundTitel,
+  ankaufsstandEinfrieren,
   STUFEN,
   TEILUNGSSTATUS,
   andereKuerzel,
@@ -43,6 +46,7 @@ import {
   kopienAktualisieren,
   neueKontaktId,
   neuerDatensatz,
+  namensfelderErgaenzen,
   registerAbgleichen,
   type Kategorie,
   type Kontaktdatensatz,
@@ -156,7 +160,8 @@ interface StoreWert {
   /** Der Deal. Macht aus einem Ankaufsobjekt ein Projekt. */
   dealAbschliessen: (id: string, abschluss: Dealabschluss) => void;
   /** Kein Deal — mit Grund, weil die Frage in zwei Jahren wiederkommt. */
-  absagen: (id: string, grund: string) => void;
+  /** No Deal: Grund aus der Auswahl ist Pflicht, die Notiz frei. */
+  absagen: (id: string, art: Absagegrund, notiz: string) => void;
   /** Teilungserklärung nachträglich anstoßen oder ändern. */
   teilungSetzen: (id: string, teilung: Teilungserklaerung | null) => void;
   notizAnhaengen: (id: string, text: string) => void;
@@ -243,7 +248,8 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
       const reg = rohR ? (JSON.parse(rohR) as Kontaktdatensatz[]) : MOCK_KONTAKTE;
       const abgeglichen = registerAbgleichen(obj, reg);
       setObjekte(abgeglichen.objekte);
-      setRegister(abgeglichen.register);
+      // Seit V1: Anrede, Titel, Vor- und Nachname — nur sicher Erkanntes, Rest „prüfen“.
+      setRegister(abgeglichen.register.map(namensfelderErgaenzen));
       if (rohK) setKategorien(JSON.parse(rohK) as Kategorie[]);
     } catch {
       // Beschädigter Stand: lieber mit den Mock-Daten weiterarbeiten.
@@ -373,6 +379,9 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
             // Die Frist war die Zusage an den Verkäufer. Sie ist eingelöst.
             fristBis: null,
             absagegrund: null,
+            absagegrundArt: null,
+            // „Stand Ankauf“ einfrieren: daran wird im Projekt alles gemessen.
+            kalkulationStaende: ankaufsstandEinfrieren({ ...o, kaufpreis: preis }),
             vertriebsweg: a.vertriebsweg,
             wgZimmer: a.wgZimmer,
             aufteilung: a.aufteilung,
@@ -409,17 +418,21 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
           };
         }),
 
-      absagen: (id, grund) =>
-        mutieren(id, (o) => ({
-          ...o,
-          stufe: "abgesagt",
-          fristBis: null,
-          absagegrund: grund.trim() || null,
-          verlauf: [
-            ...o.verlauf,
-            eintrag("status", grund.trim() ? `Kein Deal: ${grund.trim()}` : "Kein Deal"),
-          ],
-        })),
+      absagen: (id, art, notiz) =>
+        mutieren(id, (o) => {
+          const text = [absagegrundTitel(art), notiz.trim()].filter(Boolean).join(" — ");
+          return {
+            ...o,
+            stufe: "abgesagt",
+            fristBis: null,
+            absagegrundArt: art,
+            absagegrund: notiz.trim() || null,
+            verlauf: [
+              ...o.verlauf,
+              { ...eintrag("status", `Kein Deal: ${text}`), stufe: "abgesagt" as const },
+            ],
+          };
+        }),
 
       teilungSetzen: (id, teilung) =>
         mutieren(id, (o) => {
@@ -605,7 +618,8 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
       register,
       kategorien,
 
-      kontaktSpeichern: (k) => {
+      kontaktSpeichern: (eingabe) => {
+        const k = namensfelderErgaenzen(eingabe);
         const neu = register.some((r) => r.id === k.id)
           ? register.map((r) => (r.id === k.id ? k : r))
           : [...register, k];

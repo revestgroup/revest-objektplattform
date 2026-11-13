@@ -57,16 +57,7 @@ export const KARTENQUELLEN: Record<Kartenquelle, string> = {
   hand: "von Hand",
 };
 
-/** Die Gesellschaften der Ablage — breiter als die Ankaufs-Gesellschaften am Objekt. */
-export const ABLAGE_GESELLSCHAFTEN = [
-  "Revest Projekt",
-  "Revest Asset",
-  "Sanero",
-  "IMPERA",
-  "AUVERO",
-  "GT Projekt",
-  "Privat",
-] as const;
+/* Die Gesellschaften der Ablage stehen seit V1 in den Einstellungen (`gesellschaften.ts`). */
 
 /** Ordner je Gesellschaft. Entsteht in Phase 2 genau so im Drive. */
 export const ABLAGE_ORDNER = [

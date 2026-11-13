@@ -56,6 +56,30 @@ Data API erreichbar. Antworten auf `fragen` darf nur die GF (Trigger). Nach jede
 prüfen: `supabase db query --remote --read-only` auf Tabellen ohne RLS/Regeln, `anon`-Rechte
 und Lösch-Rechte (alles muss leer sein), dazu `supabase db advisors --remote`.
 
+Vereinfachung V1 (`2026111310001{0..3}_*.sql`, auf revest-test): `gesellschaften` (sprechende IDs,
+`firma_gf`), `gesellschaft_unterlagen` (`nur_gf`, Bucket `vertraulich`), `ablage_regeln`, `ordner_sperren`,
+`kalkulation_staende` (eingefroren = per Trigger unveränderbar), `kosten_buchungen`, `kosten_regeln`,
+`scan_belege` (1:1 zu `aufgaben`). `sprintpunkte`, `fragen`, `backoffice_karten` und
+`aufgaben.zeitblock_*` sind entfernt (Freigabe Timo 13.11.2026): Sprint-Punkte, Fragen und
+Backoffice-Karten sind Aufgaben (`beginn`/`ende`, `art = frage`, `status`), private Aufgaben sieht nur
+der Besitzer. `objekte.gesellschaft` und `einheiten.kaltmiete` sind veraltet, bleiben stehen.
+
+## Vereinfachung V1 (App, Modus local)
+
+- Gesellschaften: `lib/gesellschaften.ts`, gepflegt in den Einstellungen (`revest.gesellschaften.v1`),
+  Auswahl immer über `GesellschaftFeld`/`GesellschaftOptionen`; Altwerte über `gesellschaftAusAltwert`.
+  Am Objekt steht die ID in `gesellschaft`.
+- Aufgaben: Sprint-Punkte (Zeitraum ohne Frist) und Fragen (`art: "frage"`) liegen in
+  `revest.aufgaben.v2`; `useAufgaben().aufgaben` ist die Liste ohne beides. Zeitblock heißt jetzt
+  `beginn`/`ende` (lokal „JJJJ-MM-TTTHH:MM“). Übernahme aus `revest.cockpit.v1` einmalig
+  (`revest.aufgaben.uebernahme.v1`), der alte Schlüssel bleibt. Board-Karten ↔ DB:
+  `lib/db/aufgabenAbbildung.ts`, das Board selbst folgt in V6.
+- Kontakte: `typ`, Anrede, Titel, Vor-/Nachname, Sie/Du, Einwilligung Mailing; `namenVorschlag`
+  teilt nur sicher auf, sonst `namePruefen`; Briefanrede über `briefanrede`.
+- Objekt: nächster Schritt mit Datum (`NaechsterSchritt.tsx`, rot ohne/überfällig), No Deal nur mit
+  `absagegrundArt` (`AbsageDialog`, auch per Ziehen über `useStufenwechsel`), Verkaufsart, beim Deal
+  friert `ankaufsstandEinfrieren` den Stand „Ankauf“ ein. Ist-Kosten: Typen in `lib/kosten.ts`.
+
 ## Design-Regeln
 
 - **Hell und freundlich.** Grund hell, Flächen leicht abgesetzt. Tokens in `src/styles.css`.

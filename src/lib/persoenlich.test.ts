@@ -54,7 +54,8 @@ describe("Persönlich: Heute zählt", () => {
           art: "anruf",
           faelligAm: tag(11),
           erledigtAm: null,
-          zeitblock: { von: "09:00", bis: "10:00" },
+          beginn: "2026-11-11T09:00",
+          ende: "2026-11-11T10:00",
         },
         { art: "anruf", faelligAm: tag(11), erledigtAm: null }, // kein Sprint-Eintrag
         { art: "termin", faelligAm: tag(16), erledigtAm: null }, // nächste Woche

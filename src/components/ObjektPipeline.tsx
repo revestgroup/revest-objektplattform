@@ -39,6 +39,7 @@ import { useObjekte } from "../lib/objekteStore";
 import { cn } from "../lib/utils";
 import { Bildflaeche } from "./Bilder";
 import { useStufenwechsel } from "./Pruefung";
+import { SchrittMarke } from "./NaechsterSchritt";
 import { useSeitlichScroll } from "./SeitlichScroll";
 
 export function ObjektPipeline({
@@ -293,7 +294,7 @@ function Pipelinekarte({
             title={titel}
             className="line-clamp-2 block text-[0.74rem] leading-snug font-semibold break-words text-tinte"
           >
-            {titel}
+            <SchrittMarke objekt={objekt} kurz /> {titel}
           </span>
           <span className="mt-0.5 block truncate text-[0.62rem] text-grau">
             {objekt.paket && (

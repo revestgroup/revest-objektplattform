@@ -1,8 +1,7 @@
 /**
  * Cockpit im Browser — gleiche Bauart wie die übrigen Speicher.
  *
- * Die Rolle steht unter eigenem Schlüssel. Gedanken, Fragen an Timo,
- * Sprint-Punkte, Bereiche und die Vermerke von „Heute auf dem Tisch“ liegen
+ * Die Rolle steht unter eigenem Schlüssel. Gedanken, Bereiche und die Vermerke von „Heute auf dem Tisch“ liegen
  * zusammen unter `revest.cockpit.v1`, ebenso Backoffice-Routinen, ihre Haken
  * (zugleich Zeiterfassung) und die von Hand angelegten Mails des Posteingangs.
  * Persönliches liegt getrennt in `persoenlichStore.tsx`.
@@ -10,8 +9,8 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
+import { useAufgaben } from "./aufgabenStore";
 import {
-  ANTWORTEN_STANDARD,
   STANDARD_BEREICHE,
   rolleLesen,
   tagIso,
@@ -57,7 +56,14 @@ const LEER: Stand = {
   mails: [],
 };
 
-interface StoreWert extends Stand {
+/**
+ * Fragen an Timo und Sprint-Punkte sind seit V1 Aufgaben (`aufgabenStore`).
+ * Der Cockpit-Speicher behält die alten Listen unangetastet; gelesen und
+ * geschrieben wird über die Aufgaben.
+ */
+interface StoreWert extends Omit<Stand, "fragen" | "sprintpunkte"> {
+  fragen: Frage[];
+  sprintpunkte: Sprintpunkt[];
   rolle: Rolle;
   bereit: boolean;
   rolleSetzen: (r: Rolle) => void;
@@ -127,10 +133,18 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
     }
   }, [rolle, stand, bereit]);
 
+  const auf = useAufgaben();
+
   const wert = useMemo<StoreWert>(() => {
     const aendern = (bauen: (s: Stand) => Stand) => setStand(bauen);
     return {
       ...stand,
+      fragen: auf.fragen,
+      sprintpunkte: auf.sprintpunkte,
+      frageStellen: auf.frageStellen,
+      frageBeantworten: auf.frageBeantworten,
+      sprintpunktSpeichern: auf.sprintpunktSpeichern,
+      sprintpunktLoeschen: auf.sprintpunktLoeschen,
       rolle,
       bereit,
       rolleSetzen: setRolle,
@@ -177,41 +191,6 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
           ),
         })),
 
-      frageStellen: (f) => {
-        const neu: Frage = {
-          ...f,
-          antworten: f.antworten ?? ANTWORTEN_STANDARD,
-          id: neueId("frg"),
-          gestelltAm: new Date().toISOString(),
-          antwort: null,
-          beantwortetAm: null,
-        };
-        aendern((s) => ({ ...s, fragen: [neu, ...s.fragen] }));
-        return neu;
-      },
-      frageBeantworten: (id, antwort) =>
-        aendern((s) => ({
-          ...s,
-          fragen: s.fragen.map((f) =>
-            f.id === id
-              ? { ...f, antwort, beantwortetAm: antwort ? new Date().toISOString() : null }
-              : f,
-          ),
-        })),
-
-      sprintpunktSpeichern: (p) =>
-        aendern((s) => {
-          if (p.id && s.sprintpunkte.some((x) => x.id === p.id))
-            return {
-              ...s,
-              sprintpunkte: s.sprintpunkte.map((x) =>
-                x.id === p.id ? { ...x, ...p, id: x.id } : x,
-              ),
-            };
-          return { ...s, sprintpunkte: [...s.sprintpunkte, { ...p, id: neueId("spr") }] };
-        }),
-      sprintpunktLoeschen: (id) =>
-        aendern((s) => ({ ...s, sprintpunkte: s.sprintpunkte.filter((x) => x.id !== id) })),
       bereichHinzufuegen: (name) => {
         const n = name.trim();
         if (!n) return;
@@ -282,7 +261,7 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
           return { ...s, tisch };
         }),
     };
-  }, [stand, rolle, bereit]);
+  }, [stand, rolle, bereit, auf]);
 
   return <Kontext.Provider value={wert}>{children}</Kontext.Provider>;
 }

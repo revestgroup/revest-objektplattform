@@ -21,7 +21,7 @@ import {
 import { useAufgaben } from "../lib/aufgabenStore";
 import { useEingang } from "../lib/eingangStore";
 import { useEinstellungen } from "../lib/einstellungenStore";
-import { GESELLSCHAFTEN, f, type Gesellschaft, type Objekt } from "../lib/objekte";
+import { f, type Objekt } from "../lib/objekte";
 import { cn } from "../lib/utils";
 
 const ARTEN: [Zeitraumart, string][] = [
@@ -37,7 +37,7 @@ const zahl = (n: number) => n.toLocaleString("de-DE", { maximumFractionDigits: 1
 export function Leadauswertung({ objekte }: { objekte: Objekt[] }) {
   const { eingaenge } = useEingang();
   const { aufgaben } = useAufgaben();
-  const { ziele, vorgaben } = useEinstellungen();
+  const { ziele, vorgaben, gesellschaftName } = useEinstellungen();
   const [art, setArt] = useState<Zeitraumart>("monat");
   const [frei, setFrei] = useState<Zeitraum>(() => zeitraumFuer("monat", new Date()));
   const z = art === "frei" ? frei : zeitraumFuer(art, new Date());
@@ -237,7 +237,7 @@ export function Leadauswertung({ objekte }: { objekte: Objekt[] }) {
           <p className="mt-3 text-[0.68rem] text-grau-stark">
             Gewinn je Gesellschaft:{" "}
             {Object.entries(g.jeGesellschaft)
-              .map(([k, v]) => `${GESELLSCHAFTEN[k as Gesellschaft] ?? k} ${f.eurKurz(v)}`)
+              .map(([k, v]) => `${gesellschaftName(k)} ${f.eurKurz(v)}`)
               .join(" · ")}
           </p>
         )}

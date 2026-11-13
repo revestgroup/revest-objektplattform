@@ -32,7 +32,6 @@ import { useSeitlichScroll } from "../components/SeitlichScroll";
 import { useAufgaben } from "../lib/aufgabenStore";
 import { useAuth } from "../lib/auth";
 import {
-  ABLAGE_GESELLSCHAFTEN,
   ABLAGE_ORDNER,
   KARTENARTEN,
   KARTENQUELLEN,
@@ -56,6 +55,9 @@ import { useObjekte } from "../lib/objekteStore";
 import { FrageAnTimo } from "../components/FrageAnTimo";
 import { ROLLEN, ROLLEN_REIHENFOLGE, zustaendigKarte, type Zustaendig } from "../lib/cockpit";
 import { cn } from "../lib/utils";
+import { GesellschaftName, GesellschaftOptionen } from "../components/GesellschaftFeld";
+import { useEinstellungen } from "../lib/einstellungenStore";
+import { STANDARD_GESELLSCHAFT_ID } from "../lib/gesellschaften";
 
 export const Route = createFileRoute("/backoffice")({
   validateSearch: (such: Record<string, unknown>): { karte?: string } =>
@@ -241,11 +243,7 @@ function BackofficeSeite() {
               className={auswahl}
             >
               <option value="">Alle Gesellschaften</option>
-              {ABLAGE_GESELLSCHAFTEN.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
+              <GesellschaftOptionen />
             </select>
             <select
               aria-label="Objekt"
@@ -528,7 +526,11 @@ function Kartenkachel({
               {objekt.kuerzel ?? objekt.strasse}
             </span>
           )}
-          {k.gesellschaft && <span className="text-[0.58rem] text-grau">{k.gesellschaft}</span>}
+          {k.gesellschaft && (
+            <span className="text-[0.58rem] text-grau">
+              <GesellschaftName id={k.gesellschaft} />
+            </span>
+          )}
           {k.faelligAm && (
             <span
               className={cn(
@@ -581,6 +583,7 @@ function Weiterleitendialog({
 }) {
   const { karten, weiterleiten, aendern } = useBackoffice();
   const { objekte, dokumenteAnhaengen } = useObjekte();
+  const { gesellschaftName } = useEinstellungen();
   const k = karten.find((x) => x.id === id)!;
   const w = WEITERLEITUNGEN.find((x) => x.id === ziel)!;
 
@@ -589,7 +592,7 @@ function Weiterleitendialog({
   const objekt = objekte.find((o) => o.id === objektId);
   const dateiname = k.datei?.name ?? `${k.titel}.pdf`;
   const [ordner, setOrdner] = useState(() => ordnerVorschlag(dateiname));
-  const [gesellschaft, setGesellschaft] = useState(k.gesellschaft ?? "Revest Projekt");
+  const [gesellschaft, setGesellschaft] = useState(k.gesellschaft ?? STANDARD_GESELLSCHAFT_ID);
   const [ablageOrdner, setAblageOrdner] = useState<string>(ablageOrdnerVorschlag(k.art));
 
   const treffer = objekte.filter((o) =>
@@ -614,7 +617,7 @@ function Weiterleitendialog({
       weiterleiten(id, "projekt", `${objektTitel(objekt)} / ${ordnerTitel}`);
     } else {
       aendern(id, { gesellschaft });
-      weiterleiten(id, "ablage", `${gesellschaft} / ${ablageOrdner}`);
+      weiterleiten(id, "ablage", `${gesellschaftName(gesellschaft)} / ${ablageOrdner}`);
     }
     schliessen();
   }
@@ -707,11 +710,7 @@ function Weiterleitendialog({
                 onChange={(e) => setGesellschaft(e.target.value)}
                 className={feld}
               >
-                {ABLAGE_GESELLSCHAFTEN.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
+                <GesellschaftOptionen />
               </select>
             </label>
             <label className="flex flex-col gap-1.5">
@@ -882,11 +881,7 @@ function Kartenfenster({
               className={feld}
             >
               <option value="">— offen —</option>
-              {ABLAGE_GESELLSCHAFTEN.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
+              <GesellschaftOptionen />
             </select>
           </label>
           <label className="flex flex-col gap-1">

@@ -14,6 +14,73 @@ export type Database = {
   }
   public: {
     Tables: {
+      ablage_regeln: {
+        Row: {
+          archiviert_am: string | null
+          erstellt_am: string
+          erstellt_von: string | null
+          geaendert_am: string
+          geaendert_von: string | null
+          gesellschaft_id: string
+          id: string
+          merkmal: string
+          merkmal_art: string
+          ordner_id: string | null
+          ordner_pfad: string
+          treffer: number
+        }
+        Insert: {
+          archiviert_am?: string | null
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          gesellschaft_id: string
+          id?: string
+          merkmal: string
+          merkmal_art: string
+          ordner_id?: string | null
+          ordner_pfad: string
+          treffer?: number
+        }
+        Update: {
+          archiviert_am?: string | null
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          gesellschaft_id?: string
+          id?: string
+          merkmal?: string
+          merkmal_art?: string
+          ordner_id?: string | null
+          ordner_pfad?: string
+          treffer?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ablage_regeln_erstellt_von_fkey"
+            columns: ["erstellt_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ablage_regeln_geaendert_von_fkey"
+            columns: ["geaendert_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ablage_regeln_gesellschaft_id_fkey"
+            columns: ["gesellschaft_id"]
+            isOneToOne: false
+            referencedRelation: "gesellschaften"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       aktivitaeten: {
         Row: {
           archiviert_am: string | null
@@ -174,7 +241,10 @@ export type Database = {
           absender: string | null
           absender_email: string | null
           archiviert_am: string | null
+          aufgabe_id: string | null
           eingang_am: string
+          eingang_erledigt_am: string | null
+          eingang_status: string
           erstellt_am: string
           erstellt_von: string | null
           expose_name: string | null
@@ -201,7 +271,10 @@ export type Database = {
           absender?: string | null
           absender_email?: string | null
           archiviert_am?: string | null
+          aufgabe_id?: string | null
           eingang_am?: string
+          eingang_erledigt_am?: string | null
+          eingang_status?: string
           erstellt_am?: string
           erstellt_von?: string | null
           expose_name?: string | null
@@ -228,7 +301,10 @@ export type Database = {
           absender?: string | null
           absender_email?: string | null
           archiviert_am?: string | null
+          aufgabe_id?: string | null
           eingang_am?: string
+          eingang_erledigt_am?: string | null
+          eingang_status?: string
           erstellt_am?: string
           erstellt_von?: string | null
           expose_name?: string | null
@@ -252,6 +328,13 @@ export type Database = {
           zimmer?: number | null
         }
         Relationships: [
+          {
+            foreignKeyName: "angebotseingang_aufgabe_id_fkey"
+            columns: ["aufgabe_id"]
+            isOneToOne: false
+            referencedRelation: "aufgaben"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "angebotseingang_erstellt_von_fkey"
             columns: ["erstellt_von"]
@@ -284,63 +367,145 @@ export type Database = {
       }
       aufgaben: {
         Row: {
+          antwort: string | null
+          antworten: string[] | null
           archiviert_am: string | null
           art: string
+          beantwortet_am: string | null
+          beantwortet_von: string | null
+          beginn: string | null
           bereich: string | null
           beschreibung: string | null
+          besitzer_id: string | null
+          bezug_aufgabe_id: string | null
+          bezug_mail_id: string | null
+          bezug_titel: string | null
+          checkliste: Json
           dringlichkeit: string
+          ende: string | null
           erledigt_am: string | null
           erstellt_am: string
           erstellt_von: string | null
           faellig_am: string | null
           geaendert_am: string
           geaendert_von: string | null
+          gesellschaft_id: string | null
+          gestellt_von: string | null
           id: string
+          minuten: number | null
           objekt_id: string | null
+          privat: boolean
+          quelle_art: string
+          quelle_id: string | null
+          status: string
           titel: string
-          zeitblock_bis: string | null
-          zeitblock_von: string | null
+          verlauf: Json
+          zugewiesen_an: string | null
           zustaendig: string
         }
         Insert: {
+          antwort?: string | null
+          antworten?: string[] | null
           archiviert_am?: string | null
           art?: string
+          beantwortet_am?: string | null
+          beantwortet_von?: string | null
+          beginn?: string | null
           bereich?: string | null
           beschreibung?: string | null
+          besitzer_id?: string | null
+          bezug_aufgabe_id?: string | null
+          bezug_mail_id?: string | null
+          bezug_titel?: string | null
+          checkliste?: Json
           dringlichkeit?: string
+          ende?: string | null
           erledigt_am?: string | null
           erstellt_am?: string
           erstellt_von?: string | null
           faellig_am?: string | null
           geaendert_am?: string
           geaendert_von?: string | null
+          gesellschaft_id?: string | null
+          gestellt_von?: string | null
           id?: string
+          minuten?: number | null
           objekt_id?: string | null
+          privat?: boolean
+          quelle_art?: string
+          quelle_id?: string | null
+          status?: string
           titel: string
-          zeitblock_bis?: string | null
-          zeitblock_von?: string | null
+          verlauf?: Json
+          zugewiesen_an?: string | null
           zustaendig?: string
         }
         Update: {
+          antwort?: string | null
+          antworten?: string[] | null
           archiviert_am?: string | null
           art?: string
+          beantwortet_am?: string | null
+          beantwortet_von?: string | null
+          beginn?: string | null
           bereich?: string | null
           beschreibung?: string | null
+          besitzer_id?: string | null
+          bezug_aufgabe_id?: string | null
+          bezug_mail_id?: string | null
+          bezug_titel?: string | null
+          checkliste?: Json
           dringlichkeit?: string
+          ende?: string | null
           erledigt_am?: string | null
           erstellt_am?: string
           erstellt_von?: string | null
           faellig_am?: string | null
           geaendert_am?: string
           geaendert_von?: string | null
+          gesellschaft_id?: string | null
+          gestellt_von?: string | null
           id?: string
+          minuten?: number | null
           objekt_id?: string | null
+          privat?: boolean
+          quelle_art?: string
+          quelle_id?: string | null
+          status?: string
           titel?: string
-          zeitblock_bis?: string | null
-          zeitblock_von?: string | null
+          verlauf?: Json
+          zugewiesen_an?: string | null
           zustaendig?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "aufgaben_beantwortet_von_fkey"
+            columns: ["beantwortet_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "aufgaben_besitzer_id_fkey"
+            columns: ["besitzer_id"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "aufgaben_bezug_aufgabe_id_fkey"
+            columns: ["bezug_aufgabe_id"]
+            isOneToOne: false
+            referencedRelation: "aufgaben"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "aufgaben_bezug_mail_id_fkey"
+            columns: ["bezug_mail_id"]
+            isOneToOne: false
+            referencedRelation: "posteingang_mails"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "aufgaben_erstellt_von_fkey"
             columns: ["erstellt_von"]
@@ -356,132 +521,21 @@ export type Database = {
             referencedColumns: ["id"]
           },
           {
+            foreignKeyName: "aufgaben_gesellschaft_id_fkey"
+            columns: ["gesellschaft_id"]
+            isOneToOne: false
+            referencedRelation: "gesellschaften"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "aufgaben_objekt_id_fkey"
             columns: ["objekt_id"]
             isOneToOne: false
             referencedRelation: "objekte"
             referencedColumns: ["id"]
           },
-        ]
-      }
-      backoffice_karten: {
-        Row: {
-          archiviert_am: string | null
-          art: string
-          checkliste: Json
-          datei_name: string | null
-          datei_typ: string | null
-          eingang_am: string
-          erstellt_am: string
-          erstellt_von: string | null
-          faellig_am: string | null
-          geaendert_am: string
-          geaendert_von: string | null
-          gesellschaft: string | null
-          id: string
-          notizen: string | null
-          objekt_id: string | null
-          quelle: string
-          spalte: string
-          titel: string
-          uebergabe_am: string | null
-          uebergabe_details: string | null
-          uebergabe_extern_id: string | null
-          uebergabe_geaendert_am: string | null
-          uebergabe_grund: string | null
-          uebergabe_link: string | null
-          uebergabe_status: string | null
-          uebergabe_ziel: string | null
-          verlauf: Json
-          zugewiesen_an: string | null
-          zustaendig: string
-        }
-        Insert: {
-          archiviert_am?: string | null
-          art?: string
-          checkliste?: Json
-          datei_name?: string | null
-          datei_typ?: string | null
-          eingang_am?: string
-          erstellt_am?: string
-          erstellt_von?: string | null
-          faellig_am?: string | null
-          geaendert_am?: string
-          geaendert_von?: string | null
-          gesellschaft?: string | null
-          id?: string
-          notizen?: string | null
-          objekt_id?: string | null
-          quelle?: string
-          spalte?: string
-          titel: string
-          uebergabe_am?: string | null
-          uebergabe_details?: string | null
-          uebergabe_extern_id?: string | null
-          uebergabe_geaendert_am?: string | null
-          uebergabe_grund?: string | null
-          uebergabe_link?: string | null
-          uebergabe_status?: string | null
-          uebergabe_ziel?: string | null
-          verlauf?: Json
-          zugewiesen_an?: string | null
-          zustaendig?: string
-        }
-        Update: {
-          archiviert_am?: string | null
-          art?: string
-          checkliste?: Json
-          datei_name?: string | null
-          datei_typ?: string | null
-          eingang_am?: string
-          erstellt_am?: string
-          erstellt_von?: string | null
-          faellig_am?: string | null
-          geaendert_am?: string
-          geaendert_von?: string | null
-          gesellschaft?: string | null
-          id?: string
-          notizen?: string | null
-          objekt_id?: string | null
-          quelle?: string
-          spalte?: string
-          titel?: string
-          uebergabe_am?: string | null
-          uebergabe_details?: string | null
-          uebergabe_extern_id?: string | null
-          uebergabe_geaendert_am?: string | null
-          uebergabe_grund?: string | null
-          uebergabe_link?: string | null
-          uebergabe_status?: string | null
-          uebergabe_ziel?: string | null
-          verlauf?: Json
-          zugewiesen_an?: string | null
-          zustaendig?: string
-        }
-        Relationships: [
           {
-            foreignKeyName: "backoffice_karten_erstellt_von_fkey"
-            columns: ["erstellt_von"]
-            isOneToOne: false
-            referencedRelation: "profile"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "backoffice_karten_geaendert_von_fkey"
-            columns: ["geaendert_von"]
-            isOneToOne: false
-            referencedRelation: "profile"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "backoffice_karten_objekt_id_fkey"
-            columns: ["objekt_id"]
-            isOneToOne: false
-            referencedRelation: "objekte"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "backoffice_karten_zugewiesen_an_fkey"
+            foreignKeyName: "aufgaben_zugewiesen_an_fkey"
             columns: ["zugewiesen_an"]
             isOneToOne: false
             referencedRelation: "profile"
@@ -592,13 +646,19 @@ export type Database = {
           kaeufer: string | null
           kaeufer_kontakt: string | null
           kaltmiete: number | null
+          nkm_ist: number | null
+          nkm_neu: number | null
           nutzung: string | null
           objekt_id: string
+          sanierung: number | null
           status: string
           stellplatz_nr: string | null
           uebergabe_am: string | null
           verkaufspreis: number | null
+          verkaufspreis_ist: number | null
+          verkaufsstatus: string
           verkauft_am: string | null
+          vk_qm: number | null
           wohnflaeche: number | null
           wohnungs_nr: string | null
           zimmer: number | null
@@ -616,13 +676,19 @@ export type Database = {
           kaeufer?: string | null
           kaeufer_kontakt?: string | null
           kaltmiete?: number | null
+          nkm_ist?: number | null
+          nkm_neu?: number | null
           nutzung?: string | null
           objekt_id: string
+          sanierung?: number | null
           status?: string
           stellplatz_nr?: string | null
           uebergabe_am?: string | null
           verkaufspreis?: number | null
+          verkaufspreis_ist?: number | null
+          verkaufsstatus?: string
           verkauft_am?: string | null
+          vk_qm?: number | null
           wohnflaeche?: number | null
           wohnungs_nr?: string | null
           zimmer?: number | null
@@ -640,13 +706,19 @@ export type Database = {
           kaeufer?: string | null
           kaeufer_kontakt?: string | null
           kaltmiete?: number | null
+          nkm_ist?: number | null
+          nkm_neu?: number | null
           nutzung?: string | null
           objekt_id?: string
+          sanierung?: number | null
           status?: string
           stellplatz_nr?: string | null
           uebergabe_am?: string | null
           verkaufspreis?: number | null
+          verkaufspreis_ist?: number | null
+          verkaufsstatus?: string
           verkauft_am?: string | null
+          vk_qm?: number | null
           wohnflaeche?: number | null
           wohnungs_nr?: string | null
           zimmer?: number | null
@@ -719,92 +791,6 @@ export type Database = {
             columns: ["geaendert_von"]
             isOneToOne: false
             referencedRelation: "profile"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      fragen: {
-        Row: {
-          antwort: string | null
-          antworten: string[]
-          archiviert_am: string | null
-          beantwortet_am: string | null
-          beantwortet_von: string | null
-          bezug_art: string | null
-          bezug_id: string | null
-          bezug_titel: string | null
-          erstellt_am: string
-          erstellt_von: string | null
-          geaendert_am: string
-          geaendert_von: string | null
-          id: string
-          objekt_id: string | null
-          text: string
-          von: string
-        }
-        Insert: {
-          antwort?: string | null
-          antworten?: string[]
-          archiviert_am?: string | null
-          beantwortet_am?: string | null
-          beantwortet_von?: string | null
-          bezug_art?: string | null
-          bezug_id?: string | null
-          bezug_titel?: string | null
-          erstellt_am?: string
-          erstellt_von?: string | null
-          geaendert_am?: string
-          geaendert_von?: string | null
-          id?: string
-          objekt_id?: string | null
-          text: string
-          von?: string
-        }
-        Update: {
-          antwort?: string | null
-          antworten?: string[]
-          archiviert_am?: string | null
-          beantwortet_am?: string | null
-          beantwortet_von?: string | null
-          bezug_art?: string | null
-          bezug_id?: string | null
-          bezug_titel?: string | null
-          erstellt_am?: string
-          erstellt_von?: string | null
-          geaendert_am?: string
-          geaendert_von?: string | null
-          id?: string
-          objekt_id?: string | null
-          text?: string
-          von?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "fragen_beantwortet_von_fkey"
-            columns: ["beantwortet_von"]
-            isOneToOne: false
-            referencedRelation: "profile"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fragen_erstellt_von_fkey"
-            columns: ["erstellt_von"]
-            isOneToOne: false
-            referencedRelation: "profile"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fragen_geaendert_von_fkey"
-            columns: ["geaendert_von"]
-            isOneToOne: false
-            referencedRelation: "profile"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "fragen_objekt_id_fkey"
-            columns: ["objekt_id"]
-            isOneToOne: false
-            referencedRelation: "objekte"
             referencedColumns: ["id"]
           },
         ]
@@ -945,7 +931,10 @@ export type Database = {
       gedanken: {
         Row: {
           archiviert_am: string | null
+          aufgabe_id: string | null
           besitzer_id: string
+          eingang_erledigt_am: string | null
+          eingang_status: string
           erstellt_am: string
           erstellt_von: string | null
           extern_id: string | null
@@ -962,7 +951,10 @@ export type Database = {
         }
         Insert: {
           archiviert_am?: string | null
+          aufgabe_id?: string | null
           besitzer_id?: string
+          eingang_erledigt_am?: string | null
+          eingang_status?: string
           erstellt_am?: string
           erstellt_von?: string | null
           extern_id?: string | null
@@ -979,7 +971,10 @@ export type Database = {
         }
         Update: {
           archiviert_am?: string | null
+          aufgabe_id?: string | null
           besitzer_id?: string
+          eingang_erledigt_am?: string | null
+          eingang_status?: string
           erstellt_am?: string
           erstellt_von?: string | null
           extern_id?: string | null
@@ -996,6 +991,13 @@ export type Database = {
         }
         Relationships: [
           {
+            foreignKeyName: "gedanken_aufgabe_id_fkey"
+            columns: ["aufgabe_id"]
+            isOneToOne: false
+            referencedRelation: "aufgaben"
+            referencedColumns: ["id"]
+          },
+          {
             foreignKeyName: "gedanken_besitzer_id_fkey"
             columns: ["besitzer_id"]
             isOneToOne: false
@@ -1011,6 +1013,142 @@ export type Database = {
           },
           {
             foreignKeyName: "gedanken_geaendert_von_fkey"
+            columns: ["geaendert_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gesellschaft_unterlagen: {
+        Row: {
+          archiviert_am: string | null
+          art: string
+          datei_name: string | null
+          erstellt_am: string
+          erstellt_von: string | null
+          geaendert_am: string
+          geaendert_von: string | null
+          gesellschaft_id: string
+          gueltig_bis: string | null
+          id: string
+          speicherpfad: string | null
+          stand_am: string | null
+          titel: string
+        }
+        Insert: {
+          archiviert_am?: string | null
+          art?: string
+          datei_name?: string | null
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          gesellschaft_id: string
+          gueltig_bis?: string | null
+          id?: string
+          speicherpfad?: string | null
+          stand_am?: string | null
+          titel?: string
+        }
+        Update: {
+          archiviert_am?: string | null
+          art?: string
+          datei_name?: string | null
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          gesellschaft_id?: string
+          gueltig_bis?: string | null
+          id?: string
+          speicherpfad?: string | null
+          stand_am?: string | null
+          titel?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gesellschaft_unterlagen_erstellt_von_fkey"
+            columns: ["erstellt_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gesellschaft_unterlagen_geaendert_von_fkey"
+            columns: ["geaendert_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gesellschaft_unterlagen_gesellschaft_id_fkey"
+            columns: ["gesellschaft_id"]
+            isOneToOne: false
+            referencedRelation: "gesellschaften"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      gesellschaften: {
+        Row: {
+          aktiv: boolean
+          archiviert_am: string | null
+          drive_ordner_id: string | null
+          erstellt_am: string
+          erstellt_von: string | null
+          farbe: string
+          geaendert_am: string
+          geaendert_von: string | null
+          id: string
+          kuerzel: string
+          name: string
+          posteingang_ordner_id: string | null
+          qonto_beleg_email: string | null
+          reihenfolge: number
+        }
+        Insert: {
+          aktiv?: boolean
+          archiviert_am?: string | null
+          drive_ordner_id?: string | null
+          erstellt_am?: string
+          erstellt_von?: string | null
+          farbe?: string
+          geaendert_am?: string
+          geaendert_von?: string | null
+          id?: string
+          kuerzel: string
+          name: string
+          posteingang_ordner_id?: string | null
+          qonto_beleg_email?: string | null
+          reihenfolge?: number
+        }
+        Update: {
+          aktiv?: boolean
+          archiviert_am?: string | null
+          drive_ordner_id?: string | null
+          erstellt_am?: string
+          erstellt_von?: string | null
+          farbe?: string
+          geaendert_am?: string
+          geaendert_von?: string | null
+          id?: string
+          kuerzel?: string
+          name?: string
+          posteingang_ordner_id?: string | null
+          qonto_beleg_email?: string | null
+          reihenfolge?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "gesellschaften_erstellt_von_fkey"
+            columns: ["erstellt_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "gesellschaften_geaendert_von_fkey"
             columns: ["geaendert_von"]
             isOneToOne: false
             referencedRelation: "profile"
@@ -1069,6 +1207,77 @@ export type Database = {
             columns: ["geaendert_von"]
             isOneToOne: false
             referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kalkulation_staende: {
+        Row: {
+          archiviert_am: string | null
+          art: string
+          daten: Json
+          eingefroren_am: string | null
+          eingefroren_von: string | null
+          erstellt_am: string
+          erstellt_von: string | null
+          geaendert_am: string
+          geaendert_von: string | null
+          id: string
+          objekt_id: string
+        }
+        Insert: {
+          archiviert_am?: string | null
+          art: string
+          daten?: Json
+          eingefroren_am?: string | null
+          eingefroren_von?: string | null
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          id?: string
+          objekt_id: string
+        }
+        Update: {
+          archiviert_am?: string | null
+          art?: string
+          daten?: Json
+          eingefroren_am?: string | null
+          eingefroren_von?: string | null
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          id?: string
+          objekt_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kalkulation_staende_eingefroren_von_fkey"
+            columns: ["eingefroren_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kalkulation_staende_erstellt_von_fkey"
+            columns: ["erstellt_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kalkulation_staende_geaendert_von_fkey"
+            columns: ["geaendert_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kalkulation_staende_objekt_id_fkey"
+            columns: ["objekt_id"]
+            isOneToOne: false
+            referencedRelation: "objekte"
             referencedColumns: ["id"]
           },
         ]
@@ -1137,8 +1346,13 @@ export type Database = {
       kontakte: {
         Row: {
           angabe_am: string | null
+          anrede: string | null
           anschrift: string | null
           archiviert_am: string | null
+          du_sie: string
+          einwilligung_am: string | null
+          einwilligung_mailing: boolean
+          einwilligung_quelle: string | null
           email: string | null
           erstellt_am: string
           erstellt_von: string | null
@@ -1152,16 +1366,26 @@ export type Database = {
           kontakt_nicht_gewuenscht: boolean
           letzter_kontakt: string | null
           mobil: string | null
+          nachname: string | null
           name: string
+          name_pruefen: boolean
           ort: string | null
           quelle: string | null
           status: string
           telefon: string | null
+          titel: string | null
+          typ: string
+          vorname: string | null
         }
         Insert: {
           angabe_am?: string | null
+          anrede?: string | null
           anschrift?: string | null
           archiviert_am?: string | null
+          du_sie?: string
+          einwilligung_am?: string | null
+          einwilligung_mailing?: boolean
+          einwilligung_quelle?: string | null
           email?: string | null
           erstellt_am?: string
           erstellt_von?: string | null
@@ -1175,16 +1399,26 @@ export type Database = {
           kontakt_nicht_gewuenscht?: boolean
           letzter_kontakt?: string | null
           mobil?: string | null
+          nachname?: string | null
           name?: string
+          name_pruefen?: boolean
           ort?: string | null
           quelle?: string | null
           status?: string
           telefon?: string | null
+          titel?: string | null
+          typ?: string
+          vorname?: string | null
         }
         Update: {
           angabe_am?: string | null
+          anrede?: string | null
           anschrift?: string | null
           archiviert_am?: string | null
+          du_sie?: string
+          einwilligung_am?: string | null
+          einwilligung_mailing?: boolean
+          einwilligung_quelle?: string | null
           email?: string | null
           erstellt_am?: string
           erstellt_von?: string | null
@@ -1198,11 +1432,16 @@ export type Database = {
           kontakt_nicht_gewuenscht?: boolean
           letzter_kontakt?: string | null
           mobil?: string | null
+          nachname?: string | null
           name?: string
+          name_pruefen?: boolean
           ort?: string | null
           quelle?: string | null
           status?: string
           telefon?: string | null
+          titel?: string | null
+          typ?: string
+          vorname?: string | null
         }
         Relationships: [
           {
@@ -1265,6 +1504,149 @@ export type Database = {
           },
           {
             foreignKeyName: "kontaktkategorien_geaendert_von_fkey"
+            columns: ["geaendert_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kosten_buchungen: {
+        Row: {
+          archiviert_am: string | null
+          beleg_link: string | null
+          betrag: number
+          datum: string
+          empfaenger: string
+          erstellt_am: string
+          erstellt_von: string | null
+          geaendert_am: string
+          geaendert_von: string | null
+          gesellschaft_id: string | null
+          herkunft: string
+          id: string
+          kalk_position: string | null
+          kostenstelle: string | null
+          objekt_id: string | null
+          qonto_id: string | null
+          verwendungszweck: string | null
+          zugeordnet_am: string | null
+        }
+        Insert: {
+          archiviert_am?: string | null
+          beleg_link?: string | null
+          betrag: number
+          datum: string
+          empfaenger?: string
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          gesellschaft_id?: string | null
+          herkunft?: string
+          id?: string
+          kalk_position?: string | null
+          kostenstelle?: string | null
+          objekt_id?: string | null
+          qonto_id?: string | null
+          verwendungszweck?: string | null
+          zugeordnet_am?: string | null
+        }
+        Update: {
+          archiviert_am?: string | null
+          beleg_link?: string | null
+          betrag?: number
+          datum?: string
+          empfaenger?: string
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          gesellschaft_id?: string | null
+          herkunft?: string
+          id?: string
+          kalk_position?: string | null
+          kostenstelle?: string | null
+          objekt_id?: string | null
+          qonto_id?: string | null
+          verwendungszweck?: string | null
+          zugeordnet_am?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kosten_buchungen_erstellt_von_fkey"
+            columns: ["erstellt_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kosten_buchungen_geaendert_von_fkey"
+            columns: ["geaendert_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kosten_buchungen_gesellschaft_id_fkey"
+            columns: ["gesellschaft_id"]
+            isOneToOne: false
+            referencedRelation: "gesellschaften"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kosten_buchungen_objekt_id_fkey"
+            columns: ["objekt_id"]
+            isOneToOne: false
+            referencedRelation: "objekte"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      kosten_regeln: {
+        Row: {
+          archiviert_am: string | null
+          empfaenger_muster: string
+          erstellt_am: string
+          erstellt_von: string | null
+          geaendert_am: string
+          geaendert_von: string | null
+          id: string
+          kalk_position: string
+          treffer: number
+        }
+        Insert: {
+          archiviert_am?: string | null
+          empfaenger_muster: string
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          id?: string
+          kalk_position: string
+          treffer?: number
+        }
+        Update: {
+          archiviert_am?: string | null
+          empfaenger_muster?: string
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          id?: string
+          kalk_position?: string
+          treffer?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "kosten_regeln_erstellt_von_fkey"
+            columns: ["erstellt_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "kosten_regeln_geaendert_von_fkey"
             columns: ["geaendert_von"]
             isOneToOne: false
             referencedRelation: "profile"
@@ -1779,6 +2161,7 @@ export type Database = {
       objekte: {
         Row: {
           absagegrund: string | null
+          absagegrund_art: string | null
           abschluss: Json | null
           angekauft_am: string | null
           ankaufslimit: number | null
@@ -1806,6 +2189,7 @@ export type Database = {
           geaendert_von: string | null
           gebaeude_id: string | null
           gesellschaft: string | null
+          gesellschaft_id: string | null
           gewerbeflaeche: number | null
           grundstuecksflaeche: number | null
           hausgeld: number | null
@@ -1823,6 +2207,8 @@ export type Database = {
           maklerprovision: number | null
           nachberechnung_stichtage: Json | null
           nachkalkulation: Json | null
+          naechster_schritt: string | null
+          naechster_schritt_am: string | null
           nicht_umlagefaehig: number | null
           notiz: string | null
           objektart: string
@@ -1840,6 +2226,7 @@ export type Database = {
           uebergabe_ankauf: Json | null
           uebergabe_vorlage: Json | null
           umriss: Json | null
+          verkaufsart: string | null
           verkaufsplan: Json | null
           vertriebsweg: string | null
           wg_zimmer: number | null
@@ -1849,6 +2236,7 @@ export type Database = {
         }
         Insert: {
           absagegrund?: string | null
+          absagegrund_art?: string | null
           abschluss?: Json | null
           angekauft_am?: string | null
           ankaufslimit?: number | null
@@ -1876,6 +2264,7 @@ export type Database = {
           geaendert_von?: string | null
           gebaeude_id?: string | null
           gesellschaft?: string | null
+          gesellschaft_id?: string | null
           gewerbeflaeche?: number | null
           grundstuecksflaeche?: number | null
           hausgeld?: number | null
@@ -1893,6 +2282,8 @@ export type Database = {
           maklerprovision?: number | null
           nachberechnung_stichtage?: Json | null
           nachkalkulation?: Json | null
+          naechster_schritt?: string | null
+          naechster_schritt_am?: string | null
           nicht_umlagefaehig?: number | null
           notiz?: string | null
           objektart: string
@@ -1910,6 +2301,7 @@ export type Database = {
           uebergabe_ankauf?: Json | null
           uebergabe_vorlage?: Json | null
           umriss?: Json | null
+          verkaufsart?: string | null
           verkaufsplan?: Json | null
           vertriebsweg?: string | null
           wg_zimmer?: number | null
@@ -1919,6 +2311,7 @@ export type Database = {
         }
         Update: {
           absagegrund?: string | null
+          absagegrund_art?: string | null
           abschluss?: Json | null
           angekauft_am?: string | null
           ankaufslimit?: number | null
@@ -1946,6 +2339,7 @@ export type Database = {
           geaendert_von?: string | null
           gebaeude_id?: string | null
           gesellschaft?: string | null
+          gesellschaft_id?: string | null
           gewerbeflaeche?: number | null
           grundstuecksflaeche?: number | null
           hausgeld?: number | null
@@ -1963,6 +2357,8 @@ export type Database = {
           maklerprovision?: number | null
           nachberechnung_stichtage?: Json | null
           nachkalkulation?: Json | null
+          naechster_schritt?: string | null
+          naechster_schritt_am?: string | null
           nicht_umlagefaehig?: number | null
           notiz?: string | null
           objektart?: string
@@ -1980,6 +2376,7 @@ export type Database = {
           uebergabe_ankauf?: Json | null
           uebergabe_vorlage?: Json | null
           umriss?: Json | null
+          verkaufsart?: string | null
           verkaufsplan?: Json | null
           vertriebsweg?: string | null
           wg_zimmer?: number | null
@@ -2007,6 +2404,71 @@ export type Database = {
             columns: ["gebaeude_id"]
             isOneToOne: false
             referencedRelation: "gebaeude"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "objekte_gesellschaft_id_fkey"
+            columns: ["gesellschaft_id"]
+            isOneToOne: false
+            referencedRelation: "gesellschaften"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ordner_sperren: {
+        Row: {
+          archiviert_am: string | null
+          erstellt_am: string
+          erstellt_von: string | null
+          geaendert_am: string
+          geaendert_von: string | null
+          gesellschaft_id: string | null
+          id: string
+          ordner_name: string
+          sperre: string
+        }
+        Insert: {
+          archiviert_am?: string | null
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          gesellschaft_id?: string | null
+          id?: string
+          ordner_name: string
+          sperre: string
+        }
+        Update: {
+          archiviert_am?: string | null
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          gesellschaft_id?: string | null
+          id?: string
+          ordner_name?: string
+          sperre?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ordner_sperren_erstellt_von_fkey"
+            columns: ["erstellt_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordner_sperren_geaendert_von_fkey"
+            columns: ["geaendert_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "ordner_sperren_gesellschaft_id_fkey"
+            columns: ["gesellschaft_id"]
+            isOneToOne: false
+            referencedRelation: "gesellschaften"
             referencedColumns: ["id"]
           },
         ]
@@ -2081,8 +2543,11 @@ export type Database = {
           absender_email: string | null
           aktion: string
           archiviert_am: string | null
+          aufgabe_id: string | null
           betreff: string
           eingang_am: string
+          eingang_erledigt_am: string | null
+          eingang_status: string
           erledigt_am: string | null
           erstellt_am: string
           erstellt_von: string | null
@@ -2106,8 +2571,11 @@ export type Database = {
           absender_email?: string | null
           aktion?: string
           archiviert_am?: string | null
+          aufgabe_id?: string | null
           betreff?: string
           eingang_am?: string
+          eingang_erledigt_am?: string | null
+          eingang_status?: string
           erledigt_am?: string | null
           erstellt_am?: string
           erstellt_von?: string | null
@@ -2131,8 +2599,11 @@ export type Database = {
           absender_email?: string | null
           aktion?: string
           archiviert_am?: string | null
+          aufgabe_id?: string | null
           betreff?: string
           eingang_am?: string
+          eingang_erledigt_am?: string | null
+          eingang_status?: string
           erledigt_am?: string | null
           erstellt_am?: string
           erstellt_von?: string | null
@@ -2152,6 +2623,13 @@ export type Database = {
           zustaendig?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "posteingang_mails_aufgabe_id_fkey"
+            columns: ["aufgabe_id"]
+            isOneToOne: false
+            referencedRelation: "aufgaben"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "posteingang_mails_erstellt_von_fkey"
             columns: ["erstellt_von"]
@@ -2490,69 +2968,109 @@ export type Database = {
           },
         ]
       }
-      sprintpunkte: {
+      scan_belege: {
         Row: {
           archiviert_am: string | null
-          bereich: string
-          besitzer_id: string
-          bis: string
+          aufgabe_id: string
+          datei_name: string | null
+          datei_typ: string | null
+          dateiname_vorschlag: string | null
+          drive_datei_id: string | null
           erstellt_am: string
           erstellt_von: string | null
           geaendert_am: string
           geaendert_von: string | null
+          gesellschaft_id: string | null
+          grund: string | null
           id: string
-          privat: boolean
-          titel: string
-          von: string
+          ki_vorschlag: Json | null
+          link: string | null
+          uebergabe_am: string | null
+          uebergabe_details: string | null
+          uebergabe_extern_id: string | null
+          uebergabe_geaendert_am: string | null
+          uebergabe_status: string | null
+          ziel: string | null
+          zielordner_id: string | null
+          zielordner_pfad: string | null
         }
         Insert: {
           archiviert_am?: string | null
-          bereich: string
-          besitzer_id?: string
-          bis: string
+          aufgabe_id: string
+          datei_name?: string | null
+          datei_typ?: string | null
+          dateiname_vorschlag?: string | null
+          drive_datei_id?: string | null
           erstellt_am?: string
           erstellt_von?: string | null
           geaendert_am?: string
           geaendert_von?: string | null
+          gesellschaft_id?: string | null
+          grund?: string | null
           id?: string
-          privat?: boolean
-          titel: string
-          von: string
+          ki_vorschlag?: Json | null
+          link?: string | null
+          uebergabe_am?: string | null
+          uebergabe_details?: string | null
+          uebergabe_extern_id?: string | null
+          uebergabe_geaendert_am?: string | null
+          uebergabe_status?: string | null
+          ziel?: string | null
+          zielordner_id?: string | null
+          zielordner_pfad?: string | null
         }
         Update: {
           archiviert_am?: string | null
-          bereich?: string
-          besitzer_id?: string
-          bis?: string
+          aufgabe_id?: string
+          datei_name?: string | null
+          datei_typ?: string | null
+          dateiname_vorschlag?: string | null
+          drive_datei_id?: string | null
           erstellt_am?: string
           erstellt_von?: string | null
           geaendert_am?: string
           geaendert_von?: string | null
+          gesellschaft_id?: string | null
+          grund?: string | null
           id?: string
-          privat?: boolean
-          titel?: string
-          von?: string
+          ki_vorschlag?: Json | null
+          link?: string | null
+          uebergabe_am?: string | null
+          uebergabe_details?: string | null
+          uebergabe_extern_id?: string | null
+          uebergabe_geaendert_am?: string | null
+          uebergabe_status?: string | null
+          ziel?: string | null
+          zielordner_id?: string | null
+          zielordner_pfad?: string | null
         }
         Relationships: [
           {
-            foreignKeyName: "sprintpunkte_besitzer_id_fkey"
-            columns: ["besitzer_id"]
-            isOneToOne: false
-            referencedRelation: "profile"
+            foreignKeyName: "scan_belege_aufgabe_id_fkey"
+            columns: ["aufgabe_id"]
+            isOneToOne: true
+            referencedRelation: "aufgaben"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "sprintpunkte_erstellt_von_fkey"
+            foreignKeyName: "scan_belege_erstellt_von_fkey"
             columns: ["erstellt_von"]
             isOneToOne: false
             referencedRelation: "profile"
             referencedColumns: ["id"]
           },
           {
-            foreignKeyName: "sprintpunkte_geaendert_von_fkey"
+            foreignKeyName: "scan_belege_geaendert_von_fkey"
             columns: ["geaendert_von"]
             isOneToOne: false
             referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "scan_belege_gesellschaft_id_fkey"
+            columns: ["gesellschaft_id"]
+            isOneToOne: false
+            referencedRelation: "gesellschaften"
             referencedColumns: ["id"]
           },
         ]

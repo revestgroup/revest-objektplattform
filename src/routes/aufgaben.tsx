@@ -29,6 +29,7 @@ import {
   faelligkeit,
   fristText,
   sortiereOffen,
+  zeitraumAm,
   type Aufgabe,
   type Aufgabenart,
   type AufgabenEntwurf,
@@ -539,7 +540,9 @@ function AufgabenFormular({
       art,
       dringlichkeit,
       faelligAm: faelligAm === "" ? null : new Date(faelligAm).toISOString(),
-      zeitblock: von && bis ? { von, bis } : null,
+      ...(von && bis && faelligAm
+        ? (zeitraumAm(new Date(faelligAm).toISOString(), von, bis) ?? {})
+        : {}),
     };
 
     anlegen(entwurf);

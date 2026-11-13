@@ -15,12 +15,16 @@ import { useMemo, useState } from "react";
 
 import { Fenster, Seitenkopf } from "../components/AppLayout";
 import {
+  ANREDEN,
   KATEGORIEGRUPPEN,
   KONTAKTSTATUS,
   anzeigename,
+  briefanrede,
+  nameAusTeilen,
   letzterKontaktVon,
   neuerDatensatz,
   objekteVon,
+  type Anrede,
   type Kategorie,
   type Kategoriegruppe,
   type Kontaktdatensatz,
@@ -534,10 +538,18 @@ function Kontaktfenster({
   const navigate = useNavigate();
   const { register, objekte, kategorien, kontaktSpeichern, kontaktNotiz, kontaktLoeschen } =
     useObjekte();
-  const [d, setD] = useState<Kontaktdatensatz>(() => kontakt ?? neuerDatensatz());
+  const [d, setD] = useState<Kontaktdatensatz>(
+    () => kontakt ?? neuerDatensatz({ typ: "person", duSie: "sie" }),
+  );
   const [notiz, setNotiz] = useState("");
   const setze = (teil: Partial<Kontaktdatensatz>) => setD((alt) => ({ ...alt, ...teil }));
   const leer = (v: string) => (v.trim() === "" ? null : v);
+  /** Namensteil ändern: Anzeigename folgt, „prüfen“ ist erledigt. */
+  const setzeTeil = (teil: Partial<Kontaktdatensatz>) =>
+    setD((alt) => {
+      const neu = { ...alt, ...teil, typ: alt.typ ?? "person", namePruefen: false };
+      return { ...neu, name: nameAusTeilen(neu) || alt.name };
+    });
 
   const geaendert = JSON.stringify(d) !== JSON.stringify(kontakt);
   const verknuepft = kontakt ? objekteVon(kontakt.id, objekte) : [];
@@ -604,14 +616,100 @@ function Kontaktfenster({
       <div className="grid gap-px bg-linie lg:grid-cols-3">
         {/* ----- Daten ----- */}
         <section className="flex flex-col gap-2.5 bg-grund px-4 py-5 md:px-7">
-          <div className="mini-label">Kontaktdaten</div>
-          <input
-            className={FELD}
-            placeholder="Name (Person)"
-            aria-label="Name"
-            value={d.name}
-            onChange={(e) => setze({ name: e.target.value })}
-          />
+          <div className="flex items-center gap-2">
+            <span className="mini-label">Kontaktdaten</span>
+            {d.namePruefen && (
+              <span className="rounded-full bg-[#FCEFD7] px-2 py-0.5 text-[0.58rem] font-semibold text-[#8A600C]">
+                Name prüfen
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-1 rounded-full bg-flaeche-hoch p-0.5">
+            {(["person", "firma"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() =>
+                  setze(
+                    t === "firma"
+                      ? { typ: t, anrede: null, namePruefen: false }
+                      : { typ: t, namePruefen: false },
+                  )
+                }
+                className={cn(
+                  "druckbar h-7 rounded-full text-[0.68rem] font-semibold",
+                  (d.typ ?? "person") === t ? "bg-grund text-tinte shadow-sm" : "text-grau",
+                )}
+              >
+                {t === "person" ? "Person" : "Firma / Institution"}
+              </button>
+            ))}
+          </div>
+          {(d.typ ?? "person") === "person" && (
+            <>
+              <div className="grid grid-cols-[6rem_minmax(0,1fr)_5.5rem] gap-2">
+                <select
+                  className={FELD}
+                  aria-label="Anrede"
+                  value={d.anrede ?? ""}
+                  onChange={(e) => setzeTeil({ anrede: (e.target.value || null) as Anrede | null })}
+                >
+                  <option value="">Anrede</option>
+                  {(Object.keys(ANREDEN) as Anrede[]).map((a) => (
+                    <option key={a} value={a}>
+                      {ANREDEN[a]}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className={FELD}
+                  placeholder="Titel (Dr., Prof.)"
+                  aria-label="Titel"
+                  value={d.titel ?? ""}
+                  onChange={(e) => setzeTeil({ titel: leer(e.target.value) })}
+                />
+                <select
+                  className={FELD}
+                  aria-label="Sie oder Du"
+                  value={d.duSie ?? "sie"}
+                  onChange={(e) => setze({ duSie: e.target.value as "sie" | "du" })}
+                >
+                  <option value="sie">Sie</option>
+                  <option value="du">Du</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  className={FELD}
+                  placeholder="Vorname"
+                  aria-label="Vorname"
+                  value={d.vorname ?? ""}
+                  onChange={(e) => setzeTeil({ vorname: leer(e.target.value) })}
+                />
+                <input
+                  className={FELD}
+                  placeholder="Nachname"
+                  aria-label="Nachname"
+                  value={d.nachname ?? ""}
+                  onChange={(e) => setzeTeil({ nachname: leer(e.target.value) })}
+                />
+              </div>
+              <input
+                className={FELD}
+                placeholder="Anzeigename"
+                aria-label="Name"
+                title="Ergibt sich aus Anrede, Titel, Vor- und Nachname; frei änderbar"
+                value={d.name}
+                onChange={(e) => setze({ name: e.target.value })}
+              />
+              <p className="text-[0.66rem] text-grau">
+                Briefanrede:{" "}
+                <span className="text-grau-stark">
+                  {briefanrede({ ...d, typ: d.typ ?? "person" })},
+                </span>
+              </p>
+            </>
+          )}
           <input
             className={FELD}
             placeholder="Firma"
@@ -689,6 +787,38 @@ function Kontaktfenster({
               onChange={(e) => setze({ letzterKontakt: e.target.value || null })}
             />
           </div>
+
+          <div className="mini-label mt-2">Mailing</div>
+          <label className="flex cursor-pointer items-center gap-2 text-[0.74rem] text-grau-stark">
+            <input
+              type="checkbox"
+              checked={Boolean(d.einwilligungMailing)}
+              onChange={(e) =>
+                setze({
+                  einwilligungMailing: e.target.checked,
+                  einwilligungAm: e.target.checked
+                    ? (d.einwilligungAm ?? new Date().toISOString())
+                    : null,
+                })
+              }
+              className="size-4"
+            />
+            Einwilligung Mailing
+            {d.einwilligungMailing && d.einwilligungAm && (
+              <span className="zahl text-grau">
+                am {new Date(d.einwilligungAm).toLocaleDateString("de-DE")}
+              </span>
+            )}
+          </label>
+          {d.einwilligungMailing && (
+            <input
+              className={FELD}
+              placeholder="Quelle der Einwilligung (z. B. Formular, Mail vom …)"
+              aria-label="Quelle der Einwilligung"
+              value={d.einwilligungQuelle ?? ""}
+              onChange={(e) => setze({ einwilligungQuelle: leer(e.target.value) })}
+            />
+          )}
 
           <div className="mini-label mt-2">Kategorien</div>
           <div className="flex flex-col gap-1.5">

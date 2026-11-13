@@ -79,7 +79,19 @@ export function Kontaktkacheln({
     // Stammdaten gehören ins Register — von dort ziehen alle Objekte nach.
     // Rolle und Notiz bleiben am Objekt.
     const r = k.kontaktId ? register.find((x) => x.id === k.kontaktId) : undefined;
-    if (r) kontaktSpeichern({ ...r, ...nameZerlegen(k.name), telefon: k.telefon, email: k.email });
+    // Name am Objekt geändert: Teile neu ableiten (typ leer → namensfelderErgaenzen im Speicher).
+    if (r)
+      kontaktSpeichern({
+        ...r,
+        ...nameZerlegen(k.name),
+        typ: undefined,
+        anrede: null,
+        titel: null,
+        vorname: null,
+        nachname: null,
+        telefon: k.telefon,
+        email: k.email,
+      });
     const liste = objekt.kontakte.some((x) => x.id === k.id)
       ? objekt.kontakte.map((x) => (x.id === k.id ? k : x))
       : [...objekt.kontakte, k];

@@ -13,7 +13,7 @@ import { Handshake, X } from "lucide-react";
 import { useState } from "react";
 
 import {
-  GESELLSCHAFTEN,
+  ABSAGEGRUENDE,
   KUERZEL_MUSTER,
   OBJEKTARTEN,
   STANDARD_GESELLSCHAFT,
@@ -22,11 +22,13 @@ import {
   f,
   kuerzelSaeubern,
   kuerzelVorschlag,
+  type Absagegrund,
   type Gesellschaft,
   type Objekt,
 } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
 import { cn } from "../lib/utils";
+import { GesellschaftFeld } from "./GesellschaftFeld";
 import { Dialog, Leiste } from "./Dialog";
 import { Auswahlfeld, Schalter, Segmente, Textfeld, Zahlfeld } from "./Felder";
 import { Pruefhinweis } from "./Pruefung";
@@ -56,14 +58,10 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
   const [datum, setDatum] = useState(heute());
   // Der Notar aus den Kontakten ist fast immer der richtige — und wenn nicht,
   // steht er schon im Feld und muss nur überschrieben werden.
-  const [notar, setNotar] = useState(
-    objekt.kontakte.find((k) => k.rolle === "notar")?.name ?? "",
-  );
+  const [notar, setNotar] = useState(objekt.kontakte.find((k) => k.rolle === "notar")?.name ?? "");
   const [weg, setWeg] = useState<"etw" | "wg">(objekt.vertriebsweg === "wg" ? "wg" : "etw");
   const [zimmer, setZimmer] = useState(objekt.wgZimmer ? String(objekt.wgZimmer) : "");
-  const [etw, setEtw] = useState(
-    String(objekt.aufteilung?.etw ?? objekt.anzahlEinheiten ?? 0),
-  );
+  const [etw, setEtw] = useState(String(objekt.aufteilung?.etw ?? objekt.anzahlEinheiten ?? 0));
   const [wg, setWg] = useState(String(objekt.aufteilung?.wg ?? 0));
   const [teilung, setTeilung] = useState(Boolean(objekt.teilung));
   const [kuerzel, setKuerzel] = useState(
@@ -170,16 +168,7 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
             fehler={versucht ? kuerzelProblem : ""}
             hinweis="Schlüssel für Drive-Dateinamen und Qonto-Label."
           />
-          <Auswahlfeld
-            id="deal-gesellschaft"
-            label="Gesellschaft"
-            wert={gesellschaft}
-            setWert={setGesellschaft}
-            optionen={Object.entries(GESELLSCHAFTEN).map(([wert, titel]) => ({
-              wert: wert as Gesellschaft,
-              titel,
-            }))}
-          />
+          <GesellschaftFeld id="deal-gesellschaft" wert={gesellschaft} setWert={setGesellschaft} />
           <div>
             <label htmlFor="deal-besitz" className="mini-label block">
               Besitzübergang am
@@ -249,8 +238,8 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
             unverplant bleiben, etwa eine Gewerbefläche im Erdgeschoss. */}
         {!wohnung && soll !== null && summe !== soll && (
           <p className="mt-3.5 rounded-xl bg-flaeche-hoch px-3.5 py-2.5 text-[0.72rem] leading-relaxed text-grau-stark">
-            <span className="zahl">{summe}</span> von{" "}
-            <span className="zahl">{soll}</span> Einheiten verplant
+            <span className="zahl">{summe}</span> von <span className="zahl">{soll}</span> Einheiten
+            verplant
             {summe < soll ? " — der Rest bleibt offen." : " — mehr als im Bestand hinterlegt."}
           </p>
         )}
@@ -288,21 +277,26 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
 /* ------------------------------------------------------------------ */
 
 /**
- * Vorgefertigte Gründe, weil die vier Fälle in Ulm fast alles abdecken — und
- * weil ein freies Feld nach zwei Jahren „zu teuer gewesen" heißt, was beim
- * Wiederauftauchen des Objekts nichts mehr erklärt.
+ * No Deal. Der Grund ist eine Pflicht-Auswahl (Auswertung, Wiederauftauchen
+ * des Objekts) — ein freies Feld hieße nach zwei Jahren „zu teuer gewesen“.
+ * Die Notiz darunter hält fest, was genau nicht gepasst hat.
  */
-const GRUENDE = [
-  "Preis über unserem Limit",
-  "Substanz zu schlecht",
-  "Verkäufer hat abgebrochen",
-  "Anderweitig verkauft",
-  "Lage passt nicht",
-];
-
-export function AbsageDialog({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void }) {
+export function AbsageDialog({
+  objekt,
+  schliessen,
+  fertig,
+}: {
+  objekt: Objekt;
+  schliessen: () => void;
+  /** Nach dem Festhalten, z. B. um einen Stufenwechsel abzuschließen. */
+  fertig?: () => void;
+}) {
   const { absagen } = useObjekte();
-  const [grund, setGrund] = useState("");
+  const [art, setArt] = useState<Absagegrund | null>(
+    objekt.absagegrundArt && objekt.absagegrundArt !== "unbekannt" ? objekt.absagegrundArt : null,
+  );
+  const [notiz, setNotiz] = useState(objekt.absagegrund ?? "");
+  const [versucht, setVersucht] = useState(false);
 
   return (
     <Dialog
@@ -310,15 +304,17 @@ export function AbsageDialog({ objekt, schliessen }: { objekt: Objekt; schliesse
       unterzeile={`${objekt.strasse}, ${objekt.stadt}. Das Objekt bleibt im Ankauf stehen — mitsamt allen Kontakten.`}
       schliessen={schliessen}
     >
-      <div className="mini-label">Grund</div>
+      <div className="mini-label">
+        Grund <span className="text-[#9A2727]">*</span>
+      </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        {GRUENDE.map((g) => {
-          const aktiv = grund === g;
+        {(Object.keys(ABSAGEGRUENDE) as (keyof typeof ABSAGEGRUENDE)[]).map((g) => {
+          const aktiv = art === g;
           return (
             <button
               key={g}
               type="button"
-              onClick={() => setGrund(aktiv ? "" : g)}
+              onClick={() => setArt(aktiv ? null : g)}
               aria-pressed={aktiv}
               className={cn(
                 "druckbar rounded-full border px-3.5 py-2 text-[0.7rem] font-medium",
@@ -327,18 +323,21 @@ export function AbsageDialog({ objekt, schliessen }: { objekt: Objekt; schliesse
                   : "border-linie bg-flaeche text-grau-stark hover:border-linie-stark",
               )}
             >
-              {g}
+              {ABSAGEGRUENDE[g]}
             </button>
           );
         })}
       </div>
+      {versucht && !art && (
+        <p className="mt-2 text-[0.7rem] text-[#9A2727]">Bitte einen Grund wählen.</p>
+      )}
 
       <div className="mt-6">
         <Textfeld
           id="absage-grund"
-          label="Oder eigener Grund"
-          wert={grund}
-          setWert={setGrund}
+          label="Notiz (optional)"
+          wert={notiz}
+          setWert={setNotiz}
           platzhalter="Was genau nicht gepasst hat"
           zeilen={3}
           breit
@@ -348,7 +347,12 @@ export function AbsageDialog({ objekt, schliessen }: { objekt: Objekt; schliesse
       <Leiste
         abbrechen={schliessen}
         bestaetigen={() => {
-          absagen(objekt.id, grund);
+          if (!art) {
+            setVersucht(true);
+            return;
+          }
+          absagen(objekt.id, art, notiz);
+          fertig?.();
           schliessen();
         }}
         titel="Absage festhalten"

@@ -29,6 +29,7 @@ import {
 } from "../lib/pruefung";
 import { cn } from "../lib/utils";
 import { Dialog } from "./Dialog";
+import { AbsageDialog } from "./Deal";
 
 /* ------------------------------------------------------------------ */
 /* Abzeichen                                                            */
@@ -474,6 +475,8 @@ export function useStufenwechsel(zurPruefung?: (objektId: string) => void): {
   dialog: ReactNode;
 } {
   const { stufeSetzen } = useObjekte();
+  // No Deal geht nur mit Grund — auch per Ziehen oder Stufenknopf.
+  const [absage, setAbsage] = useState<Objekt | null>(null);
   const [offen, setOffen] = useState<{
     objekt: Objekt;
     stufe: Ankaufsstufe;
@@ -481,12 +484,20 @@ export function useStufenwechsel(zurPruefung?: (objektId: string) => void): {
   } | null>(null);
 
   function setze(objekt: Objekt, stufe: Ankaufsstufe) {
+    if (stufe === "abgesagt" && objekt.stufe !== "abgesagt") {
+      setAbsage(objekt);
+      return;
+    }
     const stand = warnungFuer(objekt, stufe);
     if (stand) setOffen({ objekt, stufe, stand });
     else stufeSetzen(objekt.id, stufe);
   }
 
-  const dialog = offen && (
+  const absageDialog = absage && (
+    <AbsageDialog objekt={absage} schliessen={() => setAbsage(null)} />
+  );
+
+  const pruefDialog = offen && (
     <Dialog
       titel="Prüfung noch nicht fertig"
       unterzeile={`${offen.objekt.bezeichnung?.trim() || offen.objekt.strasse} auf „${STUFEN[offen.stufe].titel}“ setzen?`}
@@ -520,7 +531,7 @@ export function useStufenwechsel(zurPruefung?: (objektId: string) => void): {
     </Dialog>
   );
 
-  return { setze, dialog };
+  return { setze, dialog: absageDialog || pruefDialog };
 }
 
 /** Die offenen und kritischen Punkte als gelbe Box — auch im Deal-Dialog. */

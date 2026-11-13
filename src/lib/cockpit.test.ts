@@ -90,7 +90,8 @@ describe("Cockpit: Sprint", () => {
           objektId: "a",
           faelligAm: new Date(2026, 10, 12).toISOString(),
           erledigtAm: null,
-          zeitblock: { von: "08:30", bis: "09:30" },
+          beginn: "2026-11-12T08:30",
+          ende: "2026-11-12T09:30",
         },
         // Termin ohne Uhrzeit: nur in Woche/Monat.
         {

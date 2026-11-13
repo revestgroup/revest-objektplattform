@@ -38,5 +38,5 @@ dist-ssr
 .claude/
 
 # Planung bleibt lokal — das Repo ist öffentlich
-docs/planung/
+docs/
 BRIEFING.md
