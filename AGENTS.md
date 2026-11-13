@@ -282,6 +282,12 @@ Dialog `components/MailToBoard.tsx`, Karte über `mailAufnehmen` im Backoffice-S
 ist die Zeitleiste: Einträge vom Typ `mail`, `telefonat`, `termin` tragen ihre Details in eigenen
 Feldern, `quelle`/`externeId` sind für Gmail und Kalender in Phase 2 vorbereitet. Neue Einträge
 über `aktivitaetEintragen`. Termin und Telefonat mit Wiedervorlage legen zusätzlich eine Aufgabe an.
+Seit V5 derselbe Baustein auch am **Kontakt** (`KontaktAktivitaeten`, im Kontaktfenster statt „Notizen“):
+Einträge aller Objekte, die die Person betreffen (`eintraegeFuerKontakt`: `kontaktIds`, bei Altbestand E-Mail
+bzw. Name), eigene Einträge ohne Objekt (`Kontaktdatensatz.aktivitaeten`, `kontaktAktivitaetEintragen`) und die
+Kontakt-Notizen — mit Objekt-Etikett. Die Dialoge nehmen Objekt und/oder Kontakt (`useBezug`), am Kontakt mit
+Objekt-Auswahl. Mail-Anrede über `anredeFuerEmpfaenger` (Briefanrede aus dem Register). Kontaktliste mit
+Initialen, Hover und Schnellknöpfen (Anrufen · Mail · kopieren).
 
 ## Ankauf-Eingang
 

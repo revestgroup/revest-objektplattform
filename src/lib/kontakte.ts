@@ -6,7 +6,7 @@
  * alle zwölf. Das Objekt verweist nur (`Kontakt.kontaktId` + Rolle) und hält
  * eine Kopie von Name, Telefon und E-Mail, die das Register aktuell hält.
  */
-import type { Kontakt, Kontaktrolle, Objekt } from "./objekte";
+import type { Kontakt, Kontaktrolle, Objekt, Verlaufseintrag } from "./objekte";
 
 /* ------------------------------------------------------------------ */
 /* Kategorien und Status                                                */
@@ -124,6 +124,8 @@ export interface Kontaktdatensatz {
   namePruefen?: boolean;
   /** Archiviert — nicht mehr in der Liste, im Archiv zurückholbar (V3). */
   archiviertAm?: string | null;
+  /** Mails, Telefonate, Termine ohne Objekt — nur an diesem Kontakt (V5). */
+  aktivitaeten?: Verlaufseintrag[];
 }
 
 export type Kontakttyp = "person" | "firma";

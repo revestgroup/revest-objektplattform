@@ -878,6 +878,8 @@ export interface Verlaufseintrag {
   vonHand?: boolean;
   /** Wer die Notiz geschrieben hat — kommt mit echter Anmeldung in Phase 2. */
   verfasser?: string | null;
+  /** Beteiligte Kontakte (Register-IDs) — für „Mail & Aktivitäten“ am Kontakt (V5). */
+  kontaktIds?: string[];
 }
 
 /** Systemtexte aus der Zeit vor `vonHand` — damit alte Stände sauber bleiben. */

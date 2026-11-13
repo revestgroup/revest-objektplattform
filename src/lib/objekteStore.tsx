@@ -217,6 +217,11 @@ interface StoreWert {
   /** Anlegen oder ändern; die Kopien an allen Objekten ziehen nach. */
   kontaktSpeichern: (k: Kontaktdatensatz) => void;
   kontaktNotiz: (kontaktId: string, text: string) => void;
+  /** Mail, Telefonat oder Termin nur am Kontakt (ohne Objekt) — V5. */
+  kontaktAktivitaetEintragen: (
+    kontaktId: string,
+    eintrag: Omit<Verlaufseintrag, "id" | "zeitpunkt"> & { zeitpunkt?: string },
+  ) => void;
   /** Nur ohne verknüpfte Objekte — sonst bliebe ein Verweis ins Leere. */
   kontaktLoeschen: (kontaktId: string) => void;
   /** Einen Register-Kontakt mit einer Rolle an ein Objekt hängen. */
@@ -712,6 +717,29 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
         setRegister(neu);
         setObjekte((alt) => alt.map((o) => kopienAktualisieren(o, neu)));
       },
+
+      kontaktAktivitaetEintragen: (kontaktId, e) =>
+        setRegister((alt) =>
+          alt.map((r) =>
+            r.id === kontaktId
+              ? {
+                  ...r,
+                  letzterKontakt: e.art === "notiz" ? r.letzterKontakt : new Date().toISOString(),
+                  aktivitaeten: [
+                    ...(r.aktivitaeten ?? []),
+                    {
+                      vonHand: true,
+                      quelle: "hand" as const,
+                      ...e,
+                      kontaktIds: [kontaktId],
+                      id: neueKontaktId(),
+                      zeitpunkt: e.zeitpunkt ?? new Date().toISOString(),
+                    },
+                  ],
+                }
+              : r,
+          ),
+        ),
 
       kontaktNotiz: (kontaktId, text) =>
         setRegister((alt) =>

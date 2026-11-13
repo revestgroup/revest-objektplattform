@@ -91,8 +91,9 @@ export type Database = {
           geaendert_am: string
           geaendert_von: string | null
           id: string
+          kontakt_ids: string[]
           mail: Json | null
-          objekt_id: string
+          objekt_id: string | null
           quelle: string | null
           stufe: string | null
           telefonat: Json | null
@@ -111,8 +112,9 @@ export type Database = {
           geaendert_am?: string
           geaendert_von?: string | null
           id?: string
+          kontakt_ids?: string[]
           mail?: Json | null
-          objekt_id: string
+          objekt_id?: string | null
           quelle?: string | null
           stufe?: string | null
           telefonat?: Json | null
@@ -131,8 +133,9 @@ export type Database = {
           geaendert_am?: string
           geaendert_von?: string | null
           id?: string
+          kontakt_ids?: string[]
           mail?: Json | null
-          objekt_id?: string
+          objekt_id?: string | null
           quelle?: string | null
           stufe?: string | null
           telefonat?: Json | null
