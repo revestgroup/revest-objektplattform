@@ -10,7 +10,7 @@
  * Revest arbeitet.
  */
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, Mail, Phone, Plus, Search, Send, Trash2, X } from "lucide-react";
+import { Archive, ArrowUpRight, Mail, Phone, Plus, Search, Send, X } from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Fenster, Seitenkopf } from "../components/AppLayout";
@@ -32,6 +32,8 @@ import {
 } from "../lib/kontakte";
 import { KONTAKTROLLEN, STUFEN, f } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
+import { useCockpit } from "../lib/cockpitStore";
+import { ArchivierenDialog, Archivliste, useRueckgaengig } from "../components/Archiv";
 import { cn, gmailLink } from "../lib/utils";
 
 export const Route = createFileRoute("/kontakte")({
@@ -85,7 +87,19 @@ type Spalte = "name" | "firma" | "kategorie" | "ort" | "status" | "objekte" | "l
 function KontakteSeite() {
   const { kontakt } = Route.useSearch();
   const navigate = useNavigate();
-  const { register, objekte, kategorien, bereit } = useObjekte();
+  const {
+    register: alle,
+    objekte,
+    kategorien,
+    bereit,
+    kontaktArchivieren,
+    kontaktLoeschen,
+  } = useObjekte();
+  // Archivierte Kontakte stehen nur im Archiv (V3).
+  const register = useMemo(() => alle.filter((r) => !r.archiviertAm), [alle]);
+  const archiv = alle.filter((r) => !!r.archiviertAm);
+  const [archivOffen, setArchivOffen] = useState(false);
+  const { rolle } = useCockpit();
 
   const [filter, setFilter] = useState<Filter>(LEER);
   const [sortierung, setSortierung] = useState<{ spalte: Spalte; ab: boolean }>({
@@ -450,9 +464,39 @@ function KontakteSeite() {
             ))}
           </tbody>
         </table>
-        <p className="mt-3 text-[0.68rem] text-grau">
-          {zeilen.length} von {register.length} Kontakten
+        <p className="mt-3 flex flex-wrap items-center gap-3 text-[0.68rem] text-grau">
+          <span>
+            {zeilen.length} von {register.length} Kontakten
+          </span>
+          {archiv.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setArchivOffen((x) => !x)}
+              className="druckbar flex items-center gap-1 underline-offset-2 hover:text-tinte hover:underline"
+            >
+              <Archive size={11} /> Archiv ({archiv.length})
+            </button>
+          )}
         </p>
+        {archivOffen && (
+          <div className="-mx-4 mt-4 sm:-mx-6 md:-mx-10">
+            <Archivliste
+              eintraege={archiv.map((r) => ({
+                id: r.id,
+                name: anzeigename(r) || "ohne Namen",
+                unterzeile: [r.email, r.telefon].filter(Boolean).join(" · ") || "Kontakt",
+                archiviertAm: r.archiviertAm,
+                gesperrt: objekteVon(r.id, objekte).length
+                  ? "Hängt noch an Objekten — erst dort entfernen"
+                  : null,
+              }))}
+              istGf={rolle === "gf"}
+              zurueckholen={(id) => kontaktArchivieren(id, false)}
+              loeschen={kontaktLoeschen}
+              leer="Nichts archiviert."
+            />
+          </div>
+        )}
       </div>
 
       <Fenster
@@ -536,8 +580,10 @@ function Kontaktfenster({
   gespeichert?: (id: string) => void;
 }) {
   const navigate = useNavigate();
-  const { register, objekte, kategorien, kontaktSpeichern, kontaktNotiz, kontaktLoeschen } =
+  const { register, objekte, kategorien, kontaktSpeichern, kontaktNotiz, kontaktArchivieren } =
     useObjekte();
+  const zeigeRueckgaengig = useRueckgaengig();
+  const [archivFrage, setArchivFrage] = useState(false);
   const [d, setD] = useState<Kontaktdatensatz>(
     () => kontakt ?? neuerDatensatz({ typ: "person", duSie: "sie" }),
   );
@@ -863,18 +909,35 @@ function Kontaktfenster({
             >
               Speichern
             </button>
-            {kontakt && verknuepft.length === 0 && (
+            {kontakt && !kontakt.archiviertAm && (
               <button
                 type="button"
-                onClick={() => {
-                  kontaktLoeschen(kontakt.id);
-                  schliessen();
-                }}
+                onClick={() => setArchivFrage(true)}
                 className="druckbar flex h-8 items-center gap-1.5 rounded-full border border-linie px-3 text-[0.64rem] text-grau hover:text-[#9A2727]"
               >
-                <Trash2 size={12} />
-                Löschen
+                <Archive size={12} />
+                Archivieren
               </button>
+            )}
+            {archivFrage && kontakt && (
+              <ArchivierenDialog
+                art="Kontakt"
+                name={anzeigename(kontakt) || "ohne Namen"}
+                hinweis={
+                  verknuepft.length
+                    ? `Der Kontakt verschwindet aus der Liste, bleibt aber an ${verknuepft.length} Objekt(en) stehen. Im Archiv zurückholbar.`
+                    : undefined
+                }
+                bestaetigen={() => {
+                  const id = kontakt.id;
+                  kontaktArchivieren(id, true);
+                  schliessen();
+                  zeigeRueckgaengig(`„${anzeigename(kontakt)}“ archiviert`, () =>
+                    kontaktArchivieren(id, false),
+                  );
+                }}
+                schliessen={() => setArchivFrage(false)}
+              />
             )}
           </div>
         </section>

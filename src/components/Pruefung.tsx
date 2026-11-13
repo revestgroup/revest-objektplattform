@@ -2,12 +2,23 @@
  * Objektprüfung: der Reiter „Prüfung“, das Ampel-Abzeichen für Liste und
  * Übersicht, und der Hinweis beim Stufenwechsel.
  */
-import { AlertTriangle, Banknote, Send } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import {
+  AlertTriangle,
+  Banknote,
+  Check,
+  GripVertical,
+  Send,
+  StickyNote,
+  Upload,
+  X,
+} from "lucide-react";
+import { useRef, useState, type ReactNode } from "react";
 
-import { STUFEN, type Ankaufsstufe, type Objekt } from "../lib/objekte";
+import { dateiOeffnen } from "../lib/dateispeicher";
+import { STUFEN, UNSORTIERT, type Ankaufsstufe, type Objekt } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
-import { Anforderungsdialog, Finanzierungsdialog } from "./PruefungDialoge";
+import { Anforderungsdialog } from "./PruefungDialoge";
+import { Bankpaketdialog } from "./Bankpaket";
 import { Eigentuemerdialog } from "./Eigentuemerliste";
 import {
   AMPEL_FARBE,
@@ -20,6 +31,9 @@ import {
   punktstatus,
   unterlagenFuer,
   unterlagenstatus,
+  grundbuchDatum,
+  verknuepfungen,
+  vorschlagFuer,
   warnungFuer,
   zugeordneteDatei,
   type Pruefstand,
@@ -116,6 +130,36 @@ function Haken({
   );
 }
 
+/** Nur Anzeige (V3): grün = liegt vor, grau = entfällt, sonst leer. Bedient wird über den Schalter. */
+function Kreis({ status }: { status: Unterlagenstatus }) {
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-[18px] shrink-0 items-center justify-center rounded-full border-[1.5px]",
+        status === "liegt_vor"
+          ? "border-[#17935C] bg-[#17935C]"
+          : status === "entfaellt"
+            ? "border-[#C9CDD3] bg-[#C9CDD3]"
+            : "border-linie-stark",
+      )}
+    >
+      {status === "liegt_vor" && (
+        <svg width="10" height="10" viewBox="0 0 12 12">
+          <path
+            d="M2.5 6.2l2.3 2.3 4.7-4.9"
+            fill="none"
+            stroke="#fff"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        </svg>
+      )}
+    </span>
+  );
+}
+
 const UNTERLAGE_TON: Record<Unterlagenstatus, string> = {
   fehlt: "bg-[#FBE2E2] text-[#9A2727] font-semibold",
   angefordert: "bg-[#FBEBD1] text-[#8A5A08] font-semibold",
@@ -130,14 +174,22 @@ const GRUPPE_TON: Record<Unterlagengruppe, string> = {
   intern: "bg-flaeche-hoch text-grau-stark",
 };
 
+const ALLE_STATUS: Unterlagenstatus[] = ["fehlt", "angefordert", "liegt_vor", "entfaellt"];
+
+/** Kennung beim Ziehen einer Datei aus dem Block „Dateien“ auf einen Punkt. */
+const ZIEH_TYP = "text/revest-dokument";
+
 /**
- * Checkliste Ankauf — alles auf einen Blick: links die Unterlagen, rechts die
- * Prüfpunkte, durchnummeriert, eine Zeile je Punkt. Dateien, deren Name den
- * Unterlagentyp trägt, sind automatisch zugeordnet; von Hand gesetzt gewinnt.
+ * Checkliste Ankauf (V3): links die Unterlagen, rechts oben die Dateien des
+ * Objekts, darunter die Prüfpunkte. Eine Datei auf einen Punkt ziehen heißt:
+ * liegt vor, verknüpft, Datum gesetzt. Passt ein Dateiname, steht am Punkt ein
+ * gestrichelter Vorschlag — erst ein Klick verknüpft.
  */
 export function Pruefblatt({ objekt }: { objekt: Objekt }) {
-  const { aendern } = useObjekte();
-  const [dialog, setDialog] = useState<"anfordern" | "finanzierung" | "eigentuemer" | null>(null);
+  const { aendern, dokumenteAnhaengen } = useObjekte();
+  const [dialog, setDialog] = useState<"anfordern" | "bankpaket" | "eigentuemer" | null>(null);
+  const [ueber, setUeber] = useState<string | null>(null);
+  const [datumOffen, setDatumOffen] = useState(false);
   const grundbuch = grundbuchstand(objekt);
   const p: Pruefung = objekt.pruefung ?? {};
   const s = pruefstand(objekt);
@@ -154,25 +206,68 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
     datum?: string | null,
   ) {
     const alt = p.unterlagen?.[id];
+    const dok =
+      dokumentId !== undefined
+        ? dokumentId
+        : alt?.dokumentId !== undefined
+          ? alt.dokumentId
+          : (zugeordneteDatei(objekt, id)?.id ?? null);
+    // Grundbuch: Datum setzt sich selbst, sobald er vorliegt (aus dem Dateinamen, sonst heute).
+    let d = datum !== undefined ? datum : (alt?.datum ?? null);
+    if (id === "grundbuch" && status === "liegt_vor" && !d)
+      d = grundbuchDatum(objekt.dokumente.find((x) => x.id === dok) ?? null);
     aendern(objekt.id, {
       pruefung: {
         ...p,
-        unterlagen: {
-          ...p.unterlagen,
-          // Die Automatik festhalten: wer den Status setzt, behält die erkannte Datei.
-          [id]: {
-            status,
-            dokumentId:
-              dokumentId !== undefined
-                ? dokumentId
-                : alt?.dokumentId !== undefined
-                  ? alt.dokumentId
-                  : (zugeordneteDatei(objekt, id)?.id ?? null),
-            datum: datum !== undefined ? datum : (alt?.datum ?? null),
-          },
-        },
+        unterlagen: { ...p.unterlagen, [id]: { status, dokumentId: dok, datum: d } },
       },
     });
+  }
+
+  function verknuepfen(id: string, dokumentId: string) {
+    const datei = objekt.dokumente.find((x) => x.id === dokumentId) ?? null;
+    unterlage(id, "liegt_vor", dokumentId, id === "grundbuch" ? grundbuchDatum(datei) : undefined);
+  }
+
+  function loesen(id: string) {
+    const st = unterlagenstatus(objekt, id);
+    unterlage(id, st === "liegt_vor" ? "fehlt" : st, null, id === "grundbuch" ? null : undefined);
+  }
+
+  function ablegen(id: string, e: React.DragEvent) {
+    e.preventDefault();
+    setUeber(null);
+    const dokId = e.dataTransfer.getData(ZIEH_TYP);
+    if (dokId) return verknuepfen(id, dokId);
+    const dateien = Array.from(e.dataTransfer.files);
+    if (dateien.length === 0) return;
+    const ids = dokumenteAnhaengen(
+      objekt.id,
+      dateien.map((d) => ({
+        name: d.name,
+        ordner: UNSORTIERT,
+        groesseKb: Math.max(1, Math.round(d.size / 1024)),
+        datei: d,
+      })),
+    );
+    // Der Store schreibt asynchron — verknüpft wird mit den bekannten IDs.
+    if (ids[0]) {
+      const datei = { name: dateien[0].name };
+      aendern(objekt.id, {
+        pruefung: {
+          ...p,
+          unterlagen: {
+            ...p.unterlagen,
+            [id]: {
+              status: "liegt_vor",
+              dokumentId: ids[0],
+              datum:
+                id === "grundbuch" ? grundbuchDatum(datei) : (p.unterlagen?.[id]?.datum ?? null),
+            },
+          },
+        },
+      });
+    }
   }
 
   function punkt(id: string, teil: { status?: Punktstatus; notiz?: string | null }) {
@@ -190,6 +285,8 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
       },
     });
   }
+
+  const titelVon = Object.fromEntries(unterlagen.map((u) => [u.id, kurzTitel(u.titel)]));
 
   return (
     <div className="flex flex-col gap-3.5 px-4 py-5 md:px-7">
@@ -217,11 +314,11 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
           </button>
           <button
             type="button"
-            onClick={() => setDialog("finanzierung")}
+            onClick={() => setDialog("bankpaket")}
             className="druckbar flex h-8 items-center gap-1.5 rounded-full border border-linie-stark px-3.5 text-[0.66rem] font-semibold text-tinte"
           >
             <Banknote size={12} strokeWidth={2} />
-            Finanzierungsunterlagen
+            Bankpaket
           </button>
         </div>
         <div className="h-1.5 w-full overflow-hidden rounded-full bg-linie">
@@ -232,7 +329,7 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
         </div>
       </div>
 
-      <div className="grid items-start gap-3.5 lg:grid-cols-2">
+      <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         {/* ----- Unterlagen ----- */}
         <section className="overflow-hidden rounded-2xl border border-linie bg-flaeche">
           <div className="flex justify-between px-3 pt-3 pb-2 text-[0.6rem] font-semibold tracking-[0.18em] uppercase text-grau">
@@ -244,18 +341,24 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
           {unterlagen.map((u) => {
             const status = unterlagenstatus(objekt, u.id);
             const datei = zugeordneteDatei(objekt, u.id);
+            const vorschlag = vorschlagFuer(objekt, u.id);
             return (
               <div
                 key={u.id}
-                className="grid min-h-8 grid-cols-[1.4rem_1.5rem_minmax(0,1fr)_auto] items-center gap-x-2 border-t border-linie px-3 py-1 text-[0.8rem]"
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setUeber(u.id);
+                }}
+                onDragLeave={() => setUeber((x) => (x === u.id ? null : x))}
+                onDrop={(e) => ablegen(u.id, e)}
+                className={cn(
+                  "grid min-h-9 grid-cols-[1.25rem_minmax(0,1fr)_4.4rem_auto] items-center gap-x-2.5 border-t border-linie px-3 py-1.5 text-[0.8rem] transition-colors duration-150",
+                  ueber === u.id &&
+                    "bg-[#E2EFE9] outline-2 -outline-offset-2 outline-[#17935C] outline-dashed",
+                )}
               >
-                <span className="zahl text-right text-[0.68rem] text-grau">{u.nr}</span>
-                <Haken
-                  an={status === "liegt_vor"}
-                  titel={`${u.titel} liegt vor`}
-                  beiKlick={() => unterlage(u.id, status === "liegt_vor" ? "fehlt" : "liegt_vor")}
-                />
-                <span className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                <Kreis status={status} />
+                <span className="flex min-w-0 flex-col gap-0.5">
                   <span
                     title={u.titel}
                     className={cn(
@@ -268,131 +371,163 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
                   >
                     {u.titel}
                   </span>
-                  <span
-                    className={cn(
-                      "shrink-0 rounded-full px-1.5 py-px text-[0.54rem] font-semibold",
-                      GRUPPE_TON[u.gruppe],
-                    )}
-                  >
-                    {UNTERLAGENGRUPPEN[u.gruppe]}
-                  </span>
-                  {u.id === "grundbuch" && (
-                    <span className="flex shrink-0 items-center gap-1 text-[0.64rem] text-grau">
-                      vom
-                      <input
-                        type="date"
-                        value={grundbuch.datum ?? ""}
-                        onChange={(e) => unterlage(u.id, status, undefined, e.target.value || null)}
-                        aria-label="Datum des Grundbuchauszugs"
-                        title={grundbuch.ausName ? "Aus dem Dateinamen" : "Datum des Auszugs"}
-                        className="zahl h-5 rounded bg-flaeche-hoch px-1 text-[0.64rem] text-grau-stark focus:outline-none"
-                      />
-                      {grundbuch.alt && (
-                        <span className="font-semibold text-[#9A2727]">
-                          älter als 3 Monate — neu anfordern
+                  {(datei || vorschlag || u.id === "grundbuch" || u.id === "eigentuemerliste") && (
+                    <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.64rem]">
+                      {datei && (
+                        <span className="flex min-w-0 items-center gap-1 rounded-full bg-[#E2EFE9] py-px pr-1 pl-2 text-[#2D5646]">
+                          <button
+                            type="button"
+                            onClick={() => void dateiOeffnen(datei.id)}
+                            title="Öffnen (wenn der Inhalt im Browser liegt)"
+                            className="druckbar min-w-0 truncate"
+                          >
+                            {datei.name}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => loesen(u.id)}
+                            aria-label={`Datei von ${u.titel} lösen`}
+                            className="druckbar shrink-0 rounded-full p-0.5 hover:bg-[#CDE5DA]"
+                          >
+                            <X size={10} />
+                          </button>
                         </span>
+                      )}
+                      {!datei && vorschlag && (
+                        <button
+                          type="button"
+                          onClick={() => verknuepfen(u.id, vorschlag.id)}
+                          title="Vorschlag aus dem Dateinamen — Klick verknüpft"
+                          className="druckbar flex min-w-0 items-center gap-1 rounded-full border border-dashed border-[#17935C] px-2 py-px text-[#0C5E3A] hover:bg-[#E2EFE9]"
+                        >
+                          <span className="min-w-0 truncate">{vorschlag.name}?</span>
+                          <Check size={10} className="shrink-0" />
+                        </button>
+                      )}
+                      {u.id === "grundbuch" && (grundbuch.datum || status === "liegt_vor") && (
+                        <span className="flex shrink-0 items-center gap-1 text-grau">
+                          {datumOffen ? (
+                            <input
+                              type="date"
+                              autoFocus={datumOffen}
+                              value={grundbuch.datum ?? ""}
+                              onChange={(e) =>
+                                unterlage(u.id, status, undefined, e.target.value || null)
+                              }
+                              onBlur={() => setDatumOffen(false)}
+                              aria-label="Datum des Grundbuchauszugs"
+                              className="zahl h-5 rounded bg-flaeche-hoch px-1 text-[0.64rem] text-grau-stark focus:outline-none"
+                            />
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => setDatumOffen(true)}
+                              title="Klicken zum Ändern"
+                              className="druckbar zahl hover:text-tinte"
+                            >
+                              {grundbuch.datum
+                                ? `Stand ${new Date(grundbuch.datum).toLocaleDateString("de-DE")}`
+                                : "Stand setzen"}
+                            </button>
+                          )}
+                          {grundbuch.alt && (
+                            <span className="font-semibold text-[#9A2727]">
+                              älter als 3 Monate — neu anfordern
+                            </span>
+                          )}
+                        </span>
+                      )}
+                      {u.id === "eigentuemerliste" && (
+                        <button
+                          type="button"
+                          onClick={() => setDialog("eigentuemer")}
+                          className="druckbar shrink-0 rounded-full border border-linie px-2 py-px text-[0.6rem] font-semibold text-tinte"
+                        >
+                          Eigentümer erfassen
+                          {objekt.eigentuemer?.length ? ` (${objekt.eigentuemer.length})` : ""}
+                        </button>
                       )}
                     </span>
                   )}
-                  {u.id === "eigentuemerliste" && (
-                    <button
-                      type="button"
-                      onClick={() => setDialog("eigentuemer")}
-                      className="druckbar shrink-0 rounded-full border border-linie px-2 py-px text-[0.6rem] font-semibold text-tinte"
-                    >
-                      Eigentümer erfassen
-                      {objekt.eigentuemer?.length ? ` (${objekt.eigentuemer.length})` : ""}
-                    </button>
+                </span>
+                <span
+                  className={cn(
+                    "justify-self-start rounded-full px-1.5 py-px text-[0.54rem] font-semibold",
+                    GRUPPE_TON[u.gruppe],
                   )}
-                  {/* Dateiname als schlichte Auswahl: zeigt die Zuordnung und lässt sie ändern. */}
-                  {objekt.dokumente.length > 0 && (status === "liegt_vor" || datei) && (
-                    <select
-                      value={datei?.id ?? ""}
-                      onChange={(e) =>
-                        unterlage(
-                          u.id,
-                          e.target.value ? "liegt_vor" : status,
-                          e.target.value || null,
-                        )
-                      }
-                      aria-label={`Datei für ${u.titel}`}
-                      title="Zugeordnete Datei"
-                      className="min-w-0 max-w-[12rem] cursor-pointer truncate appearance-none bg-transparent text-[0.66rem] text-grau hover:text-grau-stark focus:outline-none"
-                    >
-                      <option value="">keine Datei</option>
-                      {objekt.dokumente.map((d) => (
-                        <option key={d.id} value={d.id}>
-                          {d.name}
-                        </option>
-                      ))}
-                    </select>
-                  )}
+                >
+                  {UNTERLAGENGRUPPEN[u.gruppe]}
                 </span>
                 <span
                   role="radiogroup"
                   aria-label={u.titel}
-                  className="flex rounded-full bg-flaeche-hoch p-0.5"
+                  className="grid w-[16.5rem] grid-cols-4 rounded-full bg-flaeche-hoch p-0.5"
                 >
-                  {(
-                    (u.gruppe === "basis"
-                      ? ["fehlt", "angefordert", "liegt_vor"]
-                      : ["fehlt", "angefordert", "liegt_vor", "entfaellt"]) as Unterlagenstatus[]
-                  ).map((st) => (
-                    <button
-                      key={st}
-                      type="button"
-                      role="radio"
-                      aria-checked={status === st}
-                      onClick={() => unterlage(u.id, st)}
-                      className={cn(
-                        "druckbar rounded-full px-2 py-0.5 text-[0.62rem] whitespace-nowrap",
-                        status === st ? UNTERLAGE_TON[st] : "text-grau hover:text-grau-stark",
-                      )}
-                    >
-                      {UNTERLAGENSTATUS[st]}
-                    </button>
-                  ))}
+                  {ALLE_STATUS.map((st) =>
+                    // Basis kann nicht entfallen — leerer Platz, damit alle Schalter gleich breit sind.
+                    u.gruppe === "basis" && st === "entfaellt" ? (
+                      <span key={st} aria-hidden />
+                    ) : (
+                      <button
+                        key={st}
+                        type="button"
+                        role="radio"
+                        aria-checked={status === st}
+                        onClick={() => unterlage(u.id, st)}
+                        className={cn(
+                          "druckbar truncate rounded-full px-1 py-0.5 text-center text-[0.62rem] whitespace-nowrap",
+                          status === st ? UNTERLAGE_TON[st] : "text-grau hover:text-grau-stark",
+                        )}
+                      >
+                        {UNTERLAGENSTATUS[st]}
+                      </button>
+                    ),
+                  )}
                 </span>
               </div>
             );
           })}
         </section>
 
-        {/* ----- Prüfpunkte ----- */}
-        <section className="overflow-hidden rounded-2xl border border-linie bg-flaeche">
-          <div className="flex justify-between px-3 pt-3 pb-2 text-[0.6rem] font-semibold tracking-[0.18em] uppercase text-grau">
-            <span>Prüfpunkte</span>
-            <span className="zahl">
-              {pErledigt} / {punkte.length}
-            </span>
-          </div>
-          {punkte.map((pp, i) => (
-            <Pruefpunktzeile
-              key={pp.id}
-              nr={unterlagen.length + i + 1}
-              titel={pp.titel}
-              status={punktstatus(objekt, pp.id)}
-              notiz={p.punkte?.[pp.id]?.notiz ?? ""}
-              setStatus={(v) => punkt(pp.id, { status: v })}
-              setNotiz={(v) => punkt(pp.id, { notiz: v })}
-            />
-          ))}
-          <p className="px-3 pt-2 pb-3 text-[0.64rem] text-grau">
-            Haken = geprüft und ok · Dreieck = kritisch (Haken wird rot, Warnung beim Ankauf)
-          </p>
-        </section>
+        <div className="flex flex-col gap-3.5">
+          <Dateiblock objekt={objekt} verknuepft={verknuepfungen(objekt)} titelVon={titelVon} />
+
+          {/* ----- Prüfpunkte ----- */}
+          <section className="overflow-hidden rounded-2xl border border-linie bg-flaeche">
+            <div className="flex justify-between px-3 pt-3 pb-2 text-[0.6rem] font-semibold tracking-[0.18em] uppercase text-grau">
+              <span>Prüfpunkte</span>
+              <span className="zahl">
+                {pErledigt} / {punkte.length}
+              </span>
+            </div>
+            {punkte.map((pp) => (
+              <Pruefpunktzeile
+                key={pp.id}
+                titel={pp.titel}
+                status={punktstatus(objekt, pp.id)}
+                notiz={p.punkte?.[pp.id]?.notiz ?? ""}
+                setStatus={(v) => punkt(pp.id, { status: v })}
+                setNotiz={(v) => punkt(pp.id, { notiz: v })}
+              />
+            ))}
+            <p className="px-3 pt-2 pb-3 text-[0.64rem] text-grau">
+              Haken = geprüft und ok · Dreieck = kritisch (Haken wird rot, Warnung beim Ankauf)
+            </p>
+          </section>
+        </div>
       </div>
       <p className="text-[0.64rem] text-grau">
         Basis = immer nötig, auch für die Finanzierung · Objektart = je nach Objekt (ausblendbar
-        über „entfällt“) · Intern = für den weiteren Verlauf. Gewarnt wird beim Angebot und beim
-        Kauf nur, wenn Basis-Unterlagen fehlen oder ein Punkt kritisch ist.
+        über „entfällt“) · Intern = für den weiteren Verlauf. Datei aus dem Block „Dateien“ (oder
+        vom Rechner) auf einen Punkt ziehen verknüpft sie. Gewarnt wird beim Angebot und beim Kauf
+        nur, wenn Basis-Unterlagen fehlen oder ein Punkt kritisch ist.
       </p>
 
       {dialog === "anfordern" && (
         <Anforderungsdialog objekt={objekt} schliessen={() => setDialog(null)} />
       )}
-      {dialog === "finanzierung" && (
-        <Finanzierungsdialog objekt={objekt} schliessen={() => setDialog(null)} />
+      {dialog === "bankpaket" && (
+        <Bankpaketdialog objekt={objekt} schliessen={() => setDialog(null)} />
       )}
       {dialog === "eigentuemer" && (
         <Eigentuemerdialog objekt={objekt} schliessen={() => setDialog(null)} />
@@ -401,15 +536,144 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
   );
 }
 
+/** „Aktueller Grundbuchauszug (max. 3 Monate, inkl. Garage)“ → „Aktueller Grundbuchauszug“. */
+function kurzTitel(t: string): string {
+  return t.replace(/\s*\(.*\)\s*$/, "").replace(/^Aktueller\s+/, "");
+}
+
+/**
+ * Alle Dateien des Objekts querbeet. Unverknüpfte oben — das ist, was noch zu
+ * sortieren ist. Jede Zeile lässt sich auf einen Checklistenpunkt ziehen.
+ */
+function Dateiblock({
+  objekt,
+  verknuepft,
+  titelVon,
+}: {
+  objekt: Objekt;
+  verknuepft: Record<string, string>;
+  titelVon: Record<string, string>;
+}) {
+  const { dokumenteAnhaengen } = useObjekte();
+  const eingabe = useRef<HTMLInputElement>(null);
+  const [ueber, setUeber] = useState(false);
+  const liste = [...objekt.dokumente].sort(
+    (a, b) =>
+      Number(a.id in verknuepft) - Number(b.id in verknuepft) ||
+      b.hochgeladenAm.localeCompare(a.hochgeladenAm),
+  );
+  const offen = liste.filter((d) => !(d.id in verknuepft)).length;
+
+  function hochladen(dateien: FileList | File[] | null) {
+    if (!dateien || dateien.length === 0) return;
+    dokumenteAnhaengen(
+      objekt.id,
+      Array.from(dateien).map((d) => ({
+        name: d.name,
+        ordner: UNSORTIERT,
+        groesseKb: Math.max(1, Math.round(d.size / 1024)),
+        datei: d,
+      })),
+    );
+  }
+
+  return (
+    <section
+      onDragOver={(e) => {
+        if (e.dataTransfer.types.includes("Files")) {
+          e.preventDefault();
+          setUeber(true);
+        }
+      }}
+      onDragLeave={() => setUeber(false)}
+      onDrop={(e) => {
+        e.preventDefault();
+        setUeber(false);
+        hochladen(e.dataTransfer.files);
+      }}
+      className={cn(
+        "overflow-hidden rounded-2xl border bg-flaeche",
+        ueber ? "border-dashed border-[#17935C]" : "border-linie",
+      )}
+    >
+      <div className="flex items-center justify-between px-3 pt-3 pb-2">
+        <span className="text-[0.6rem] font-semibold tracking-[0.18em] uppercase text-grau">
+          Dateien
+          <span className="zahl ml-2 tracking-normal normal-case">
+            {objekt.dokumente.length}
+            {offen > 0 && ` · ${offen} zu sortieren`}
+          </span>
+        </span>
+        <button
+          type="button"
+          onClick={() => eingabe.current?.click()}
+          className="druckbar flex items-center gap-1 rounded-full border border-linie-stark px-2.5 py-1 text-[0.62rem] font-semibold text-tinte"
+        >
+          <Upload size={11} /> Hochladen
+        </button>
+        <input
+          ref={eingabe}
+          type="file"
+          multiple
+          className="hidden"
+          onChange={(e) => {
+            hochladen(e.target.files);
+            e.target.value = "";
+          }}
+        />
+      </div>
+      {liste.length === 0 ? (
+        <p className="border-t border-linie px-3 py-4 text-[0.72rem] text-grau">
+          Noch keine Dateien. Hierher ziehen oder hochladen — Mail-Anhänge landen später auch hier.
+        </p>
+      ) : (
+        <ul className="max-h-[22rem] overflow-y-auto border-t border-linie">
+          {liste.map((d) => {
+            const an = verknuepft[d.id];
+            return (
+              <li
+                key={d.id}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData(ZIEH_TYP, d.id);
+                  e.dataTransfer.effectAllowed = "link";
+                }}
+                className="flex cursor-grab items-center gap-2 border-b border-linie/70 px-3 py-1.5 last:border-b-0 active:cursor-grabbing"
+              >
+                <GripVertical size={12} className="shrink-0 text-linie-stark" />
+                <button
+                  type="button"
+                  onClick={() => void dateiOeffnen(d.id)}
+                  title={d.name}
+                  className="druckbar min-w-0 flex-1 truncate text-left text-[0.74rem] text-tinte hover:underline"
+                >
+                  {d.name}
+                </button>
+                {an ? (
+                  <span className="shrink-0 rounded-full bg-[#E2EFE9] px-1.5 py-px text-[0.56rem] font-semibold text-[#2D5646]">
+                    {titelVon[an] ?? an}
+                  </span>
+                ) : (
+                  <span className="shrink-0 rounded-full border border-dashed border-linie-stark px-1.5 py-px text-[0.56rem] text-grau">
+                    unsortiert
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 function Pruefpunktzeile({
-  nr,
   titel,
   status,
   notiz,
   setStatus,
   setNotiz,
 }: {
-  nr: number;
   titel: string;
   status: Punktstatus;
   notiz: string;
@@ -417,44 +681,73 @@ function Pruefpunktzeile({
   setNotiz: (v: string | null) => void;
 }) {
   const [text, setText] = useState(notiz);
+  const [offen, setOffen] = useState(false);
   const kritisch = status === "kritisch";
   return (
-    <div className="grid min-h-8 grid-cols-[1.4rem_1.5rem_minmax(0,1fr)_1.75rem_minmax(0,0.9fr)] items-center gap-x-2 border-t border-linie px-3 py-1 text-[0.8rem]">
-      <span className="zahl text-right text-[0.68rem] text-grau">{nr}</span>
-      <Haken
-        an={status === "ok"}
-        kritisch={kritisch}
-        titel={`${titel} geprüft`}
-        beiKlick={() => setStatus(status === "ok" ? "offen" : "ok")}
-      />
-      <span
-        title={titel}
-        className={cn("truncate", status === "ok" ? "text-grau-stark" : "text-tinte")}
-      >
-        {titel}
-      </span>
-      <button
-        type="button"
-        onClick={() => setStatus(kritisch ? "offen" : "kritisch")}
-        aria-label={`${titel} als kritisch markieren`}
-        aria-pressed={kritisch}
-        title="Als kritisch markieren"
-        className={cn(
-          "druckbar flex size-6 items-center justify-center rounded-full",
-          kritisch ? "bg-[#FBE2E2] text-[#9A2727]" : "text-linie-stark hover:text-grau",
-        )}
-      >
-        <AlertTriangle size={13} strokeWidth={1.75} />
-      </button>
-      <input
-        value={text}
-        onChange={(e) => setText(e.target.value)}
-        // Gespeichert beim Verlassen — sonst schreibt jeder Buchstabe einen Stand.
-        onBlur={() => text !== notiz && setNotiz(text.trim() || null)}
-        placeholder="Notiz"
-        aria-label={`Notiz zu ${titel}`}
-        className="h-6 w-full min-w-0 rounded-md bg-flaeche-hoch px-2 text-[0.72rem] text-grau-stark placeholder:text-grau focus:bg-grund focus:outline focus:outline-1 focus:outline-linie-stark"
-      />
+    <div className="border-t border-linie px-3 py-1.5 text-[0.8rem]">
+      <div className="grid min-h-6 grid-cols-[1.25rem_minmax(0,1fr)_1.6rem_1.6rem] items-center gap-x-2">
+        <Haken
+          an={status === "ok"}
+          kritisch={kritisch}
+          titel={`${titel} geprüft`}
+          beiKlick={() => setStatus(status === "ok" ? "offen" : "ok")}
+        />
+        <span className="flex min-w-0 items-baseline gap-2">
+          <span
+            title={titel}
+            className={cn("shrink-0 truncate", status === "ok" ? "text-grau-stark" : "text-tinte")}
+          >
+            {titel}
+          </span>
+          {notiz && !offen && (
+            <span title={notiz} className="min-w-0 truncate text-[0.66rem] text-grau">
+              {notiz}
+            </span>
+          )}
+        </span>
+        <button
+          type="button"
+          onClick={() => setOffen((x) => !x)}
+          aria-label={`Notiz zu ${titel}`}
+          aria-expanded={offen}
+          title={notiz ? "Notiz ändern" : "Notiz hinzufügen"}
+          className={cn(
+            "druckbar flex size-6 items-center justify-center rounded-full",
+            notiz ? "text-grau-stark" : "text-linie-stark hover:text-grau",
+          )}
+        >
+          <StickyNote size={13} strokeWidth={1.75} />
+        </button>
+        <button
+          type="button"
+          onClick={() => setStatus(kritisch ? "offen" : "kritisch")}
+          aria-label={`${titel} als kritisch markieren`}
+          aria-pressed={kritisch}
+          title="Als kritisch markieren"
+          className={cn(
+            "druckbar flex size-6 items-center justify-center rounded-full",
+            kritisch ? "bg-[#FBE2E2] text-[#9A2727]" : "text-linie-stark hover:text-grau",
+          )}
+        >
+          <AlertTriangle size={13} strokeWidth={1.75} />
+        </button>
+      </div>
+      {offen && (
+        <input
+          autoFocus
+          value={text}
+          onChange={(e) => setText(e.target.value)}
+          // Gespeichert beim Verlassen — sonst schreibt jeder Buchstabe einen Stand.
+          onBlur={() => {
+            if (text !== notiz) setNotiz(text.trim() || null);
+            setOffen(false);
+          }}
+          onKeyDown={(e) => e.key === "Enter" && (e.target as HTMLInputElement).blur()}
+          placeholder="Notiz"
+          aria-label={`Notiz zu ${titel} bearbeiten`}
+          className="mt-1 ml-[1.75rem] h-7 w-[calc(100%-1.75rem)] min-w-0 rounded-md bg-flaeche-hoch px-2 text-[0.72rem] text-grau-stark placeholder:text-grau focus:bg-grund focus:outline focus:outline-1 focus:outline-linie-stark"
+        />
+      )}
     </div>
   );
 }

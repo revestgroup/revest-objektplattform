@@ -222,25 +222,101 @@ function eintrag(o: Objekt, id: string) {
   return undefined;
 }
 
+function automatisch(o: Objekt, id: string, ausser: Set<string> = new Set()): Dokument | null {
+  const muster = DATEIMUSTER[id];
+  return muster
+    ? (o.dokumente.find((d) => !ausser.has(d.id) && muster.test(dateiname(d.name))) ?? null)
+    : null;
+}
+
+/** Dokument-ID → Unterlage, für alle bewusst verknüpften Dateien (Etikett im Block „Dateien“). */
+export function verknuepfungen(o: Objekt): Record<string, string> {
+  const aus: Record<string, string> = {};
+  for (const u of unterlagenFuer(o)) {
+    const d = zugeordneteDatei(o, u.id);
+    if (d) aus[d.id] = u.id;
+  }
+  return aus;
+}
+
 /**
- * Die Datei zu einer Unterlage: von Hand zugeordnet, sonst die erste, deren
- * Name passt. Von Hand gesetzt schlägt immer die Automatik — auch „keine Datei“.
+ * Die Datei zu einer Unterlage — nur bewusst verknüpft (gezogen, gewählt oder
+ * Vorschlag bestätigt). Seit V3 übernimmt die Plattform eine passende Datei
+ * nicht mehr still, sondern schlägt sie vor (`vorschlagFuer`). Ältere Stände,
+ * deren Status schon gesetzt war, behalten ihre damals erkannte Datei.
  */
 export function zugeordneteDatei(o: Objekt, id: string): Dokument | null {
   const gesetzt = eintrag(o, id);
-  if (gesetzt && gesetzt.dokumentId !== undefined) {
+  if (!gesetzt) return null;
+  if (gesetzt.dokumentId !== undefined)
     return o.dokumente.find((d) => d.id === gesetzt.dokumentId) ?? null;
-  }
-  const muster = DATEIMUSTER[id];
-  return muster ? (o.dokumente.find((d) => muster.test(dateiname(d.name))) ?? null) : null;
+  return gesetzt.status === "liegt_vor" ? automatisch(o, id) : null;
 }
 
-/** Ohne eigenen Eintrag „liegt vor“, sobald eine passende Datei da ist. */
-export function unterlagenstatus(o: Objekt, id: string): Unterlagenstatus {
-  const gesetzt = eintrag(o, id)?.status;
-  if (gesetzt) return gesetzt;
-  return zugeordneteDatei(o, id) ? "liegt_vor" : "fehlt";
+/**
+ * Vorschlag: eine Datei, deren Name passt und die noch an keinem Punkt hängt.
+ * Nur solange der Punkt keine Datei hat und nicht „entfällt“.
+ */
+export function vorschlagFuer(o: Objekt, id: string): Dokument | null {
+  const e = eintrag(o, id);
+  if (e?.status === "entfaellt") return null;
+  if (zugeordneteDatei(o, id)) return null;
+  if (e && e.dokumentId === null && e.status === "fehlt") return null; // bewusst „keine Datei“
+  return automatisch(o, id, new Set(Object.keys(verknuepfungen(o))));
 }
+
+/** Ohne eigenen Eintrag: fehlt. Eine passende Datei ist nur ein Vorschlag. */
+export function unterlagenstatus(o: Objekt, id: string): Unterlagenstatus {
+  return eintrag(o, id)?.status ?? "fehlt";
+}
+
+/** Datum des Grundbuchauszugs beim Verknüpfen bzw. „liegt vor“: aus dem Dateinamen, sonst heute. */
+export function grundbuchDatum(
+  datei: Pick<Dokument, "name"> | null,
+  heute: Date = new Date(),
+): string {
+  return (datei && datumAusName(datei.name)) || heute.toISOString().slice(0, 10);
+}
+
+/* ----- Ablage nach dem Kauf: Zielordner und Dateiname je Unterlage ----- */
+
+const NOTAR = "01_Unterlagen/03_Notar_Grundbuchsachen";
+const OBJEKT = "01_Unterlagen/01_Unterlagen zum Objekt";
+const BANK = "01_Unterlagen/04_Finanzierung_Bank";
+const HV = "01_Unterlagen/02_Bewirtschaftung/00_Hausverwaltung";
+
+/** Wohin eine verknüpfte Datei nach „Gekauft“ wandert und wie sie heißt (ohne Endung). */
+export const ABLAGEZIEL: Record<string, { ordner: string; name: string }> = {
+  expose: { ordner: OBJEKT, name: "Expose" },
+  wohnflaechenberechnung: { ordner: OBJEKT, name: "Wohnflaechenberechnung" },
+  lageplan: { ordner: OBJEKT, name: "Lageplan" },
+  grundbuch: { ordner: NOTAR, name: "Grundbuchauszug" },
+  objektfotos: { ordner: "04_Bilder/01_Ankauf - vor Renovierung", name: "Objektfotos" },
+  teilungserklaerung: { ordner: NOTAR, name: "Teilungserklaerung" },
+  teilungsplaene: { ordner: NOTAR, name: "Teilungsplaene" },
+  weg_protokolle: { ordner: HV, name: "Protokolle_Eigentuemerversammlung" },
+  wirtschaftsplan: { ordner: HV, name: "Wirtschaftsplan" },
+  hausgeldabrechnung: { ordner: HV, name: "Hausgeldabrechnung" },
+  energieausweis: { ordner: OBJEKT, name: "Energieausweis" },
+  kaufvertragsentwurf: { ordner: NOTAR, name: "Kaufvertragsentwurf" },
+  baugenehmigung: { ordner: OBJEKT, name: "Baugenehmigung" },
+  mietvertrag: { ordner: "01_Unterlagen/02_Bewirtschaftung/07_Mieter", name: "Mietvertraege" },
+  umbauter_raum: { ordner: OBJEKT, name: "Umbauter_Raum" },
+  gebaeudeversicherung: {
+    ordner: "01_Unterlagen/02_Bewirtschaftung/04_Versicherung",
+    name: "Wohngebaeudeversicherung",
+  },
+  erbbaurechtsvertrag: { ordner: NOTAR, name: "Erbbaurechtsvertrag" },
+  ruecklagennachweis: { ordner: HV, name: "Ruecklagennachweis" },
+  bodenrichtwert: { ordner: "02_Kalkulation", name: "Bodenrichtwert" },
+  baubeschreibung: { ordner: OBJEKT, name: "Baubeschreibung" },
+  baulasten: { ordner: NOTAR, name: "Baulastenverzeichnis" },
+  altlasten: { ordner: NOTAR, name: "Altlastenregister" },
+  eigentuemerliste: { ordner: HV, name: "Eigentuemerliste" },
+  exposebilder: { ordner: "04_Bilder/01_Ankauf - vor Renovierung", name: "Exposebilder" },
+};
+export const ABLAGE_UNVERKNUEPFT = OBJEKT;
+export const ABLAGE_BANK = BANK;
 
 /* ----- Grundbuchauszug: nicht älter als 3 Monate ----- */
 

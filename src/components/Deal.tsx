@@ -33,6 +33,7 @@ import { Dialog, Leiste } from "./Dialog";
 import { Auswahlfeld, Schalter, Segmente, Textfeld, Zahlfeld } from "./Felder";
 import { Pruefhinweis } from "./Pruefung";
 import { warnungFuer } from "../lib/pruefung";
+import { ablageplan } from "../lib/ablage";
 
 /** Heute als ISO-Datum — die Vorbelegung für jeden Notartermin. */
 function heute() {
@@ -262,6 +263,8 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
         </div>
       </div>
 
+      {objekt.dokumente.length > 0 && <Ablagevorschau objekt={{ ...objekt, kuerzel }} />}
+
       <Leiste
         abbrechen={schliessen}
         bestaetigen={bestaetigen}
@@ -359,5 +362,61 @@ export function AbsageDialog({
         ton="still"
       />
     </Dialog>
+  );
+}
+
+/**
+ * „So wird abgelegt“ — der Ablageplan bei „Gekauft“ (V3). Die Plattform
+ * sortiert die Dateien mit dem Deal in diese Ordner; Verschieben und
+ * Umbenennen im Drive folgt mit der Drive-Anbindung.
+ */
+function Ablagevorschau({ objekt }: { objekt: Objekt }) {
+  const [offen, setOffen] = useState(false);
+  const { driveOrdner, schritte } = ablageplan({
+    ...objekt,
+    stufe: "angekauft",
+    angekauftAm: objekt.angekauftAm ?? new Date().toISOString().slice(0, 10),
+  });
+  const verknuepft = schritte.filter((s) => s.unterlage).length;
+  return (
+    <div className="mt-6 border-t border-linie pt-5">
+      <button
+        type="button"
+        onClick={() => setOffen((x) => !x)}
+        aria-expanded={offen}
+        className="druckbar flex w-full items-baseline justify-between text-left"
+      >
+        <span className="mini-label">So wird abgelegt</span>
+        <span className="text-[0.68rem] text-grau">
+          {schritte.length} Dateien · {verknuepft} aus der Checkliste ·{" "}
+          {offen ? "zuklappen" : "ansehen"}
+        </span>
+      </button>
+      {offen && (
+        <div className="mt-3 rounded-xl border border-linie bg-flaeche px-3 py-2.5">
+          <div className="text-[0.7rem] font-semibold text-tinte">Drive: {driveOrdner}</div>
+          <ul className="mt-2 flex flex-col gap-1.5">
+            {schritte.map((s) => (
+              <li
+                key={s.dokument.id}
+                className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-2 text-[0.66rem]"
+              >
+                <span className="truncate text-grau" title={s.dokument.name}>
+                  {s.dokument.name}
+                </span>
+                <span className="truncate text-grau-stark" title={`${s.ordner}/${s.neuerName}`}>
+                  → {s.ordner.split("/").at(-1)}/
+                  <span className="font-medium text-tinte">{s.neuerName}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[0.62rem] text-grau">
+            Mit dem Deal werden die Dateien in diese Ordner einsortiert. Verschieben und Umbenennen
+            im Google Drive kommt mit der Drive-Anbindung.
+          </p>
+        </div>
+      )}
+    </div>
   );
 }

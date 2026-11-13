@@ -122,6 +122,8 @@ export interface Kontaktdatensatz {
   einwilligungQuelle?: string | null;
   /** Name beim Übergang nicht sicher aufgeteilt → von Hand prüfen. */
   namePruefen?: boolean;
+  /** Archiviert — nicht mehr in der Liste, im Archiv zurückholbar (V3). */
+  archiviertAm?: string | null;
 }
 
 export type Kontakttyp = "person" | "firma";

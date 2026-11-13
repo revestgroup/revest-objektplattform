@@ -30,6 +30,8 @@ export interface NeuesDokument {
   name: string;
   ordner: string;
   groesseKb: number;
+  /** Der Inhalt — landet bis S4 im Browser (IndexedDB), am Objekt steht nur der Name. */
+  datei?: File;
 }
 
 export function Dokumentenablage({
@@ -141,6 +143,7 @@ function Ordner({
         name: d.name,
         ordner: schluessel,
         groesseKb: Math.max(1, Math.round(d.size / 1024)),
+        datei: d,
       })),
     );
     if (!offen) umschalten();
@@ -303,6 +306,7 @@ export function Dokumentenfeld({
         name: d.name,
         ordner: ziel,
         groesseKb: Math.max(1, Math.round(d.size / 1024)),
+        datei: d,
       })),
     ]);
   }
@@ -430,6 +434,7 @@ export function Dateiliste({
         name: d.name,
         ordner: UNSORTIERT,
         groesseKb: Math.max(1, Math.round(d.size / 1024)),
+        datei: d,
       })),
     );
   }

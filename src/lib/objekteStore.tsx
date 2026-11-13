@@ -40,6 +40,8 @@ import {
 } from "./objekte";
 import { MOCK_OBJEKTE } from "./mockDaten";
 import { verkaufAusAltstand } from "./projekt";
+import { dateiAblegen } from "./dateispeicher";
+import { ablageAnwenden } from "./ablage";
 import { MOCK_KONTAKTE } from "./mockKontakte";
 import {
   STANDARD_KATEGORIEN,
@@ -156,7 +158,14 @@ interface StoreWert {
   objekte: Objekt[];
   /** Vor dem ersten Hydrieren rendert die Liste nichts — sonst blitzt der Mock-Stand auf. */
   bereit: boolean;
+  /** Auch archivierte — für das Archiv und Verweise. */
   objekt: (id: string) => Objekt | undefined;
+  /** Archivierte Objekte (V3). `objekte` enthält sie nicht. */
+  archivierte: Objekt[];
+  archivieren: (id: string) => void;
+  zurueckholen: (id: string) => void;
+  /** Kontakt archivieren bzw. zurückholen (`false`). */
+  kontaktArchivieren: (kontaktId: string, archiviert: boolean) => void;
   anlegen: (entwurf: ObjektEntwurf) => Objekt;
   aendern: (id: string, teil: Partial<Objekt>, verlaufstext?: string) => void;
   loeschen: (id: string) => void;
@@ -174,7 +183,11 @@ interface StoreWert {
     id: string,
     eintrag: Omit<Verlaufseintrag, "id" | "zeitpunkt"> & { zeitpunkt?: string },
   ) => void;
-  dokumenteAnhaengen: (id: string, dokumente: Omit<Dokument, "id" | "hochgeladenAm">[]) => void;
+  /** Gibt die neuen Dokument-IDs zurück; Inhalte (`datei`) landen im Dateispeicher. */
+  dokumenteAnhaengen: (
+    id: string,
+    dokumente: (Omit<Dokument, "id" | "hochgeladenAm"> & { datei?: Blob })[],
+  ) => string[];
   dokumentLoeschen: (id: string, dokumentId: string) => void;
   /** Ankaufsdateien in die Projektstruktur einsortieren: Dokument-ID → Ordner. */
   dokumenteEinsortieren: (id: string, ziele: Record<string, string>) => void;
@@ -315,10 +328,34 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
 
   const wert = useMemo<StoreWert>(
     () => ({
-      objekte,
+      // Archivierte stehen nirgends mehr — nur im Archiv (V3).
+      objekte: objekte.filter((o) => !o.archiviertAm),
+      archivierte: objekte.filter((o) => !!o.archiviertAm),
       bereit,
 
       objekt: (id) => objekte.find((o) => o.id === id),
+
+      archivieren: (id) =>
+        mutieren(id, (o) => ({
+          ...o,
+          archiviertAm: new Date().toISOString(),
+          verlauf: [...o.verlauf, eintrag("notiz", "Archiviert", false)],
+        })),
+      zurueckholen: (id) =>
+        mutieren(id, (o) => ({
+          ...o,
+          archiviertAm: null,
+          verlauf: [...o.verlauf, eintrag("notiz", "Aus dem Archiv zurückgeholt", false)],
+        })),
+
+      kontaktArchivieren: (kontaktId, archiviert) =>
+        setRegister((alt) =>
+          alt.map((r) =>
+            r.id === kontaktId
+              ? { ...r, archiviertAm: archiviert ? new Date().toISOString() : null }
+              : r,
+          ),
+        ),
 
       anlegen: (entwurf) => {
         const neu: Objekt = {
@@ -392,6 +429,8 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
             absagegrundArt: null,
             // „Stand Ankauf“ einfrieren: daran wird im Projekt alles gemessen.
             kalkulationStaende: ankaufsstandEinfrieren({ ...o, kaufpreis: preis }),
+            // Ablageplan: Dateien in die Projektordner, Name nach Konvention (V3).
+            dokumente: ablageAnwenden(o).dokumente,
             vertriebsweg: a.vertriebsweg,
             wgZimmer: a.wgZimmer,
             aufteilung: a.aufteilung,
@@ -478,13 +517,15 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
           ],
         })),
 
-      dokumenteAnhaengen: (id, neue) =>
+      dokumenteAnhaengen: (id, neue) => {
+        // IDs und Inhalte außerhalb des State-Updates — sonst doppelt im Strict Mode.
+        const am = new Date().toISOString();
+        const angelegt = neue.map(({ datei, ...d }) => {
+          const neuId = neueId("d");
+          if (datei) void dateiAblegen(neuId, datei);
+          return { ...d, id: neuId, hochgeladenAm: am };
+        });
         mutieren(id, (o) => {
-          const angelegt = neue.map((d) => ({
-            ...d,
-            id: neueId("d"),
-            hochgeladenAm: new Date().toISOString(),
-          }));
           const text =
             angelegt.length === 1
               ? `Dokument hinterlegt: ${angelegt[0].name}`
@@ -494,7 +535,9 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
             dokumente: [...o.dokumente, ...angelegt],
             verlauf: [...o.verlauf, eintrag("dokument", text)],
           };
-        }),
+        });
+        return angelegt.map((d) => d.id);
+      },
 
       dokumentLoeschen: (id, dokumentId) =>
         mutieren(id, (o) => ({

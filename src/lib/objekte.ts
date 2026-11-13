@@ -837,6 +837,8 @@ export interface Dokument {
   ordner: string;
   groesseKb: number;
   hochgeladenAm: string;
+  /** Name nach Konvention (Ablageplan bei „Gekauft“) — umbenannt wird mit der Drive-Anbindung. */
+  zielName?: string | null;
 }
 
 export interface Verlaufseintrag {
@@ -1003,6 +1005,8 @@ export interface Objekt {
   verkaufsart?: Verkaufsart | null;
   /** Kalkulationsstände: „ankauf“ eingefroren beim Deal, „aktuell“ anpassbar. */
   kalkulationStaende?: Kalkulationsstand[];
+  /** Archiviert (Fehleintrag, Doppelt) — aus allen Listen raus, im Archiv zurückholbar. */
+  archiviertAm?: string | null;
   /** Reiter Zahlen: als abgeschlossen markierte Positionen (ID → Datum). */
   positionenAbgeschlossen?: Record<string, string>;
   /**
@@ -1162,6 +1166,9 @@ const ORDNER_BAUM: readonly OrdnerKnoten[] = [
           { name: "04_Versicherung" },
           { name: "05_Schornsteinfeger" },
           { name: "06_Grundbesitzabgaben_Stadt" },
+          // Seit V2 (Haus/MFH): Mieter und Wartungsverträge.
+          { name: "07_Mieter" },
+          { name: "08_Vertraege" },
         ],
       },
       { name: "03_Notar_Grundbuchsachen" },

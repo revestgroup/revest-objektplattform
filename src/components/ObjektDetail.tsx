@@ -21,7 +21,6 @@ import {
   Phone,
   Plus,
   Send,
-  Trash2,
   X,
 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -1780,7 +1779,6 @@ export function ObjektKachel({
   verzoegerung?: number;
 }) {
   const k = berechneKennzahlen(objekt);
-  const { loeschen } = useObjekte();
 
   return (
     <li className="eintritt group relative" style={{ animationDelay: `${verzoegerung}ms` }}>
@@ -1842,15 +1840,6 @@ export function ObjektKachel({
         </dl>
 
         {objekt.einheiten.length > 0 && <Einheitenbalken einheiten={objekt.einheiten} />}
-      </button>
-
-      <button
-        type="button"
-        onClick={() => loeschen(objekt.id)}
-        aria-label={`${objekt.strasse} löschen`}
-        className="druckbar absolute top-2.5 right-2.5 flex size-8 items-center justify-center rounded-full bg-flaeche/90 text-grau opacity-0 shadow-karte backdrop-blur-[2px] transition-opacity duration-150 ease-out group-hover:opacity-100 hover:text-tinte focus-visible:opacity-100"
-      >
-        <Trash2 size={13} strokeWidth={1.75} />
       </button>
     </li>
   );

@@ -102,6 +102,23 @@ aktuelle Phase (`projektphase` in `lib/projekt.ts`) bekommt einen Punkt. Migrati
 - Verkauf: `components/Verkauf.tsx` — Verkaufsart, die eine Einheitenliste (`Einheiten mitVerkauf`),
   Teilung, Verkaufsplanung.
 
+## Ankauf (Vereinfachung V3)
+
+- Checkliste (`components/Pruefung.tsx`): Etikett-Spalte, gleich breite Schalter, Kreis nur Anzeige, Notiz als
+  Symbol. Eine passende Datei ist nur ein **Vorschlag** (`vorschlagFuer`), verknüpft wird per Klick oder Ziehen
+  (Block „Dateien“ bzw. vom Rechner auf den Punkt). Grundbuch-Datum setzt sich selbst (`grundbuchDatum`).
+- Dateiinhalte bis S4 im Browser (IndexedDB, `lib/dateispeicher.ts`, Schlüssel = Dokument-ID bzw.
+  `unterlage:<id>`); `dokumenteAnhaengen` nimmt `datei` mit und gibt die IDs zurück.
+- Ablageplan bei „Gekauft“: `lib/ablage.ts` (`ABLAGEZIEL` in `pruefung.ts`), Vorschau im Deal-Dialog;
+  `dealAbschliessen` sortiert ein und merkt `zielName`. Drive-Umbenennen folgt mit der Anbindung.
+- Bankpaket: Inhalt `lib/bankpaket.ts`, Datei (jszip + pdf-lib) `lib/bankpaketDatei.ts`, Dialog
+  `components/Bankpaket.tsx`. Firmenunterlagen nur für die GF.
+- Archivieren statt Löschen: `components/Archiv.tsx` (Bestätigung, 10 s Rückgängig, Archivliste).
+  `useObjekte().objekte` enthält keine archivierten (`archivierte`, `objekt(id)` findet alle). Endgültig löschen
+  nur GF im Archiv mit Namenseingabe, **nur lokal** — in Supabase gibt es weiter keine Löschrechte.
+- Adresse: `components/AdressFeld.tsx` mit `adressVorschlaege` und `gebaeudeHistorie` (`lib/gebaeude.ts`); hier
+  docken später Google Places/Photon an.
+
 ## Design-Regeln
 
 - **Hell und freundlich.** Grund hell, Flächen leicht abgesetzt. Tokens in `src/styles.css`.

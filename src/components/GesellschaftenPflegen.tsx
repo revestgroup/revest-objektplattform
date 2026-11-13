@@ -20,6 +20,7 @@ import {
   type Unterlagenart,
 } from "../lib/gesellschaften";
 import { cn } from "../lib/utils";
+import { dateiAblegen, unterlagenSchluessel } from "../lib/dateispeicher";
 
 const feld =
   "h-9 w-full min-w-0 rounded-xl border border-linie bg-flaeche px-3 text-[0.8rem] text-tinte focus:border-linie-stark focus:outline-none";
@@ -229,7 +230,10 @@ function Firmenunterlagen() {
                       className="sr-only"
                       onChange={(e) => {
                         const d = e.target.files?.[0];
-                        if (d) unterlageSpeichern({ ...u, dateiName: d.name });
+                        if (!d) return;
+                        unterlageSpeichern({ ...u, dateiName: d.name });
+                        // Inhalt fürs Bankpaket; ab S4 im Bucket „vertraulich“.
+                        void dateiAblegen(unterlagenSchluessel(u.id), d);
                       }}
                     />
                     {u.dateiName ?? "Datei wählen …"}

@@ -14,6 +14,8 @@ import {
   unterlagenstatus,
   warnungFuer,
   zugeordneteDatei,
+  vorschlagFuer,
+  grundbuchDatum,
 } from "./pruefung";
 
 const etw = (teil: Partial<Objekt> = {}): Objekt => ({
@@ -106,11 +108,35 @@ describe("Checkliste Ankauf: Warnung", () => {
 });
 
 describe("Checkliste Ankauf: Dateien und Grundbuch", () => {
-  test("Zuordnung über den Dateinamen, von Hand gesetzt gewinnt", () => {
+  test("Passender Dateiname ist nur ein Vorschlag (V3), von Hand gesetzt gewinnt", () => {
     const o = etw({
       dokumente: [dok("d1", "Grundbuchauszug_Eselsberg.pdf"), dok("d2", "WEG_Protokoll_2025.pdf")],
     });
-    expect(zugeordneteDatei(o, "weg_protokolle")?.id).toBe("d2");
+    expect(zugeordneteDatei(o, "weg_protokolle")).toBeNull();
+    expect(unterlagenstatus(o, "weg_protokolle")).toBe("fehlt");
+    expect(vorschlagFuer(o, "weg_protokolle")?.id).toBe("d2");
+    const bestaetigt = etw({
+      ...o,
+      pruefung: { unterlagen: { weg_protokolle: { status: "liegt_vor", dokumentId: "d2" } } },
+    });
+    expect(zugeordneteDatei(bestaetigt, "weg_protokolle")?.id).toBe("d2");
+    expect(vorschlagFuer(bestaetigt, "weg_protokolle")).toBeNull();
+    // Eine verknüpfte Datei wird nirgends sonst vorgeschlagen.
+    expect(
+      vorschlagFuer(
+        {
+          ...bestaetigt,
+          pruefung: { unterlagen: { grundbuch: { status: "liegt_vor", dokumentId: "d2" } } },
+        },
+        "weg_protokolle",
+      ),
+    ).toBeNull();
+    // Ältere Stände: Status gesetzt, Datei automatisch erkannt — bleibt.
+    const alt = etw({
+      ...o,
+      pruefung: { unterlagen: { weg_protokolle: { status: "liegt_vor" } } },
+    });
+    expect(zugeordneteDatei(alt, "weg_protokolle")?.id).toBe("d2");
     const vonHand = etw({
       ...o,
       pruefung: { unterlagen: { grundbuch: { status: "fehlt", dokumentId: null } } },
@@ -126,12 +152,22 @@ describe("Checkliste Ankauf: Dateien und Grundbuch", () => {
 
   test("älter als 3 Monate → neu anfordern", () => {
     const heute = new Date("2026-11-11");
-    const alt = etw({ dokumente: [dok("d1", "Grundbuchauszug_2026-07-01.pdf")] });
+    const alt = etw({
+      dokumente: [dok("d1", "Grundbuchauszug_2026-07-01.pdf")],
+      pruefung: { unterlagen: { grundbuch: { status: "liegt_vor", dokumentId: "d1" } } },
+    });
     expect(grundbuchstand(alt, heute)).toEqual({ datum: "2026-07-01", ausName: true, alt: true });
     const eingegeben = etw({
       pruefung: { unterlagen: { grundbuch: { status: "liegt_vor", datum: "2026-10-01" } } },
     });
     expect(grundbuchstand(eingegeben, heute).alt).toBe(false);
+  });
+});
+
+describe("Grundbuch-Datum automatisch (V3)", () => {
+  test("aus dem Dateinamen, sonst heute", () => {
+    expect(grundbuchDatum({ name: "GB_2026-10-02.pdf" })).toBe("2026-10-02");
+    expect(grundbuchDatum(null, new Date("2026-11-13T10:00:00Z"))).toBe("2026-11-13");
   });
 });
 

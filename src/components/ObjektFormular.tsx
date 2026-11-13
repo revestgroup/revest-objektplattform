@@ -43,6 +43,7 @@ import { AnlegeEinstieg } from "./AnlegeEinstieg";
 import { Bilderfeld } from "./Bilder";
 import { Dokumentenfeld, type NeuesDokument } from "./Dokumente";
 import { PunktWaehler } from "./PunktWaehler";
+import { AdressFeld } from "./AdressFeld";
 import {
   Auswahlfeld,
   Bereich,
@@ -393,15 +394,23 @@ export function ObjektFormular({
         <div id="formular-lage" />
 
         <Bereich titel="Lage">
-          <Textfeld
-            id="strasse"
-            label="Straße und Hausnummer"
+          <AdressFeld
             wert={v.strasse}
             setWert={(x) => setze("strasse", x)}
-            platzhalter="Ahornhof 15"
-            pflicht
             fehler={zeig("strasse")}
-            breit
+            ausserObjektId={bestehend?.id}
+            auswaehlen={(a) =>
+              setV((alt) => ({
+                ...alt,
+                strasse: a.strasse,
+                plz: a.plz || alt.plz,
+                stadt: a.stadt === "Ulm" || a.stadt === "Neu-Ulm" ? a.stadt : alt.stadt,
+                stadtteil: a.stadtteil ?? alt.stadtteil,
+                ...(a.laenge !== null && a.breite !== null
+                  ? { laenge: a.laenge.toFixed(5), breite: a.breite.toFixed(5) }
+                  : {}),
+              }))
+            }
           />
           <Textfeld
             id="plz"

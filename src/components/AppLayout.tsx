@@ -395,6 +395,7 @@ export function Fenster({
   titel,
   vorher,
   nachher,
+  menue: eintraege,
   children,
 }: {
   offen: boolean;
@@ -403,6 +404,8 @@ export function Fenster({
   /** Fehlt, wenn es keinen Nachbarn gibt — dann ist der Pfeil grau. */
   vorher?: () => void;
   nachher?: () => void;
+  /** Eigene Einträge im Menü „…“ (z. B. Absagen, Archivieren). */
+  menue?: { titel: string; Zeichen?: typeof X; gefahr?: boolean; aktion: () => void }[];
   children: ReactNode;
 }) {
   const rolle = useRef<HTMLDivElement>(null);
@@ -518,7 +521,7 @@ export function Fenster({
               <Maximize2 size={14} strokeWidth={2} />
             )}
           </button>
-          {verlinkbar && (
+          {(verlinkbar || (eintraege?.length ?? 0) > 0) && (
             <div className="relative">
               <button
                 type="button"
@@ -534,17 +537,36 @@ export function Fenster({
                 <>
                   <div aria-hidden onClick={() => setMenue(false)} className="fixed inset-0 z-10" />
                   <div className="absolute top-full right-0 z-20 mt-1 min-w-48 overflow-hidden rounded-xl border border-linie bg-flaeche py-1 shadow-schwebe">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        window.open(window.location.href, "_blank", "noopener");
-                        setMenue(false);
-                      }}
-                      className="druckbar flex w-full items-center gap-2 px-3 py-2 text-left text-[0.74rem] text-tinte"
-                    >
-                      <ExternalLink size={13} strokeWidth={2} />
-                      In neuem Tab öffnen
-                    </button>
+                    {eintraege?.map((m) => (
+                      <button
+                        key={m.titel}
+                        type="button"
+                        onClick={() => {
+                          setMenue(false);
+                          m.aktion();
+                        }}
+                        className={cn(
+                          "druckbar flex w-full items-center gap-2 px-3 py-2 text-left text-[0.74rem]",
+                          m.gefahr ? "text-[#9A2727]" : "text-tinte",
+                        )}
+                      >
+                        {m.Zeichen && <m.Zeichen size={13} strokeWidth={2} />}
+                        {m.titel}
+                      </button>
+                    ))}
+                    {verlinkbar && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.open(window.location.href, "_blank", "noopener");
+                          setMenue(false);
+                        }}
+                        className="druckbar flex w-full items-center gap-2 px-3 py-2 text-left text-[0.74rem] text-tinte"
+                      >
+                        <ExternalLink size={13} strokeWidth={2} />
+                        In neuem Tab öffnen
+                      </button>
+                    )}
                   </div>
                 </>
               )}

@@ -22,6 +22,7 @@ import { EingangProvider } from "../lib/eingangStore";
 import { CockpitProvider } from "../lib/cockpitStore";
 import { PersoenlichProvider } from "../lib/persoenlichStore";
 import { KostenProvider } from "../lib/kostenStore";
+import { RueckgaengigProvider } from "../components/Archiv";
 import appCss from "../styles.css?url";
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -93,7 +94,9 @@ function RootComponent() {
                     <CockpitProvider>
                       <PersoenlichProvider>
                         <KostenProvider>
-                          <Schleuse />
+                          <RueckgaengigProvider>
+                            <Schleuse />
+                          </RueckgaengigProvider>
                         </KostenProvider>
                       </PersoenlichProvider>
                     </CockpitProvider>
