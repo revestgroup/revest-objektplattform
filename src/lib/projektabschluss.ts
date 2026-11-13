@@ -114,8 +114,24 @@ export interface Soll {
   quelle: string;
 }
 
-/** Soll aus der Kalkulation: ETW-Kalkulation (Mid-Case), sonst Verkaufsplanung/Kennzahlen. */
-export function sollWerte(o: Objekt, vorgaben: EtwVorgaben): Soll {
+/**
+ * Soll aus der Kalkulation: ETW-Kalkulation (Mid-Case), sonst Verkaufsplanung/Kennzahlen.
+ * Seit V2 gilt der beim Deal eingefrorene Stand „Ankauf“, sobald es ihn gibt —
+ * daran wird das Projekt gemessen, nicht an später angepassten Zahlen.
+ */
+export function sollWerte(objekt: Objekt, vorgaben: EtwVorgaben): Soll {
+  const ankauf = (objekt.kalkulationStaende ?? []).find(
+    (x) => x.art === "ankauf" && x.eingefrorenAm,
+  );
+  const o: Objekt = ankauf
+    ? {
+        ...objekt,
+        kaufpreis: ankauf.daten.kaufpreis,
+        kalkulationEtw: ankauf.daten.kalkulationEtw,
+        verkaufsplan: ankauf.daten.verkaufsplan,
+      }
+    : objekt;
+  const stand = ankauf ? " · Stand Ankauf" : "";
   if (o.objektart === "etw" && o.kalkulationEtw) {
     const ein = etwEingabe(o, vorgaben);
     const e = berechneEtw(ein);
@@ -129,7 +145,7 @@ export function sollWerte(o: Objekt, vorgaben: EtwVorgaben): Soll {
         vermarktung: e.szenarien.mid.vermarktung,
       },
       verkauf: e.szenarien.mid.gesamtverkaufspreis,
-      quelle: "Kalkulation ETW, Mid-Case",
+      quelle: `Kalkulation ETW, Mid-Case${stand}`,
     };
   }
   const k = berechneKennzahlen(o);
@@ -147,7 +163,8 @@ export function sollWerte(o: Objekt, vorgaben: EtwVorgaben): Soll {
     // Ohne Verkaufsplanung: die Preisliste der Einheiten als Soll.
     verkauf:
       p.erloes > 0 ? p.erloes : o.einheiten.reduce((x, e) => x + (e.verkaufspreis ?? 0), 0) || null,
-    quelle: p.erloes > 0 ? "Verkaufsplanung" : "Verkaufsplanung / Preisliste der Einheiten",
+    quelle:
+      (p.erloes > 0 ? "Verkaufsplanung" : "Verkaufsplanung / Preisliste der Einheiten") + stand,
   };
 }
 
@@ -160,7 +177,10 @@ export function istVorschlag(
     const a = aufteilen(z, stichtagFuer(o, z.einheitId));
     return a ? s + a.revest : s;
   }, 0);
-  const verkauf = o.einheiten.reduce((s, e) => s + (e.verkauftAm ? (e.verkaufspreis ?? 0) : 0), 0);
+  const verkauf = o.einheiten.reduce(
+    (s, e) => s + (e.verkauftAm ? (e.verkaufspreisIst ?? e.verkaufspreis ?? 0) : 0),
+    0,
+  );
   return {
     ...(o.kaufpreis !== null ? { kaufpreis: o.kaufpreis } : {}),
     ...(k.sanierungTatsaechlich > 0 ? { aufwertung: k.sanierungTatsaechlich } : {}),

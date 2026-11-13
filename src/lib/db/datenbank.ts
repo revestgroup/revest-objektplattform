@@ -2093,6 +2093,7 @@ export type Database = {
       objekt_kontakte: {
         Row: {
           archiviert_am: string | null
+          einheit_id: string | null
           erstellt_am: string
           erstellt_von: string | null
           geaendert_am: string
@@ -2105,6 +2106,7 @@ export type Database = {
         }
         Insert: {
           archiviert_am?: string | null
+          einheit_id?: string | null
           erstellt_am?: string
           erstellt_von?: string | null
           geaendert_am?: string
@@ -2117,6 +2119,7 @@ export type Database = {
         }
         Update: {
           archiviert_am?: string | null
+          einheit_id?: string | null
           erstellt_am?: string
           erstellt_von?: string | null
           geaendert_am?: string
@@ -2128,6 +2131,13 @@ export type Database = {
           rolle?: string
         }
         Relationships: [
+          {
+            foreignKeyName: "objekt_kontakte_einheit_id_fkey"
+            columns: ["einheit_id"]
+            isOneToOne: false
+            referencedRelation: "einheiten"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "objekt_kontakte_erstellt_von_fkey"
             columns: ["erstellt_von"]
@@ -2214,6 +2224,7 @@ export type Database = {
           objektart: string
           paket: boolean
           plz: string
+          positionen_abgeschlossen: Json
           potenzial_miete: number | null
           pruefung: Json | null
           quelle: string | null
@@ -2289,6 +2300,7 @@ export type Database = {
           objektart: string
           paket?: boolean
           plz?: string
+          positionen_abgeschlossen?: Json
           potenzial_miete?: number | null
           pruefung?: Json | null
           quelle?: string | null
@@ -2364,6 +2376,7 @@ export type Database = {
           objektart?: string
           paket?: boolean
           plz?: string
+          positionen_abgeschlossen?: Json
           potenzial_miete?: number | null
           pruefung?: Json | null
           quelle?: string | null

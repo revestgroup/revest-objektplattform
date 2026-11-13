@@ -19,7 +19,15 @@ export type Ummeldeart =
   | "versicherung_abrechnung"
   | "schornsteinfeger"
   | "grundbesitzabgaben"
-  | "grundsteuer_anteilig";
+  | "grundsteuer_anteilig"
+  // seit V2: Haus/MFH
+  | "mieter_informieren"
+  | "mietvertraege_kautionen"
+  | "kautionen_uebergeben"
+  | "allgemeinstrom"
+  | "muell"
+  | "wartungsvertraege"
+  | "mietverwaltung";
 
 export type Ummeldestatus = "offen" | "gemeldet" | "bestaetigt" | "entfaellt";
 
@@ -96,6 +104,48 @@ export const UMMELDEARTEN: { art: Ummeldeart; titel: string; ordner: string; zae
       ordner: "01_Unterlagen/02_Bewirtschaftung/04_Versicherung",
       zaehler: false,
     },
+    {
+      art: "mieter_informieren",
+      titel: "Mieter informieren",
+      ordner: "01_Unterlagen/02_Bewirtschaftung/07_Mieter",
+      zaehler: false,
+    },
+    {
+      art: "mietvertraege_kautionen",
+      titel: "Mietverträge und Kautionen übernehmen",
+      ordner: "01_Unterlagen/02_Bewirtschaftung/07_Mieter",
+      zaehler: false,
+    },
+    {
+      art: "kautionen_uebergeben",
+      titel: "Kautionen übergeben",
+      ordner: "01_Unterlagen/02_Bewirtschaftung/07_Mieter",
+      zaehler: false,
+    },
+    {
+      art: "allgemeinstrom",
+      titel: "Allgemeinstrom",
+      ordner: "01_Unterlagen/02_Bewirtschaftung/02_Strom",
+      zaehler: true,
+    },
+    {
+      art: "muell",
+      titel: "Müllabfuhr",
+      ordner: "01_Unterlagen/02_Bewirtschaftung/06_Grundbesitzabgaben_Stadt",
+      zaehler: false,
+    },
+    {
+      art: "wartungsvertraege",
+      titel: "Wartungs- und Hausmeisterverträge",
+      ordner: "01_Unterlagen/02_Bewirtschaftung/08_Vertraege",
+      zaehler: false,
+    },
+    {
+      art: "mietverwaltung",
+      titel: "Mietverwaltung",
+      ordner: "01_Unterlagen/02_Bewirtschaftung/00_Hausverwaltung",
+      zaehler: false,
+    },
   ];
 
 export type Objektgruppe = "etw" | "haus" | "grundstueck";
@@ -149,8 +199,88 @@ const LISTEN: Record<Richtung, Record<Objektgruppe, Ummeldeart[]>> = {
   },
 };
 
+/**
+ * WEG ja/nein. Eine ETW ist immer WEG. Ein Haus beim Ankauf, wenn es schon
+ * aufgeteilt ist (Eigentümerliste), beim Verkauf ab dem ersten verkauften
+ * Teil (Teilung vollzogen oder Einheit verkauft).
+ */
+export function istWeg(o: Objekt, richtung: Richtung): boolean {
+  if (o.objektart === "etw") return true;
+  if (richtung === "an") return (o.eigentuemer?.length ?? 0) > 0;
+  return (
+    o.teilung?.status === "eingetragen" ||
+    o.einheiten.some((e) => e.verkauftAm || (e.verkaufsstatus && e.verkaufsstatus !== "frei"))
+  );
+}
+
+/** Vermietet: dann gehören Mieter und Kautionen in die Liste. */
+function vermietet(o: Objekt): boolean {
+  return o.zustand === "vermietet" || (o.jahresNettokaltmiete ?? 0) > 0;
+}
+
+/**
+ * Die Liste je Objektart · Richtung · Verkaufsart · WEG (VEREINFACHUNG 16).
+ *  - ETW (auch die verkaufte Einheit eines geteilten Hauses): wie bisher.
+ *  - Haus im Ankauf ohne WEG: ohne Hausgeld, dafür Mieter, Kautionen, Allgemeinstrom,
+ *    Müll, Wartungsverträge, Mietverwaltung.
+ *  - Haus im Ankauf mit WEG: dazu Hausverwaltung und Hausgeld.
+ *  - Haus global verkauft (keine Einheit): die Ankaufsliste umgekehrt.
+ */
 export function artenFuer(o: Objekt, richtung: Richtung, einheitId?: string | null): Ummeldeart[] {
-  return LISTEN[richtung][objektgruppe(o, richtung, einheitId)];
+  const gruppe = objektgruppe(o, richtung, einheitId);
+  if (gruppe !== "haus") return LISTEN[richtung][gruppe];
+  const mieter = vermietet(o);
+  if (richtung === "an") {
+    const weg = istWeg(o, "an");
+    return [
+      "verwaltungsliste",
+      ...(weg ? (["hausverwaltung", "sepa_hausgeld"] as Ummeldeart[]) : []),
+      ...(mieter ? (["mieter_informieren", "mietvertraege_kautionen"] as Ummeldeart[]) : []),
+      "grundbesitzabgaben",
+      "grundsteuer_anteilig",
+      "versicherung",
+      "strom",
+      ...(mieter ? (["allgemeinstrom"] as Ummeldeart[]) : []),
+      "gas",
+      "wasser",
+      "muell",
+      "wartungsvertraege",
+      ...(mieter && !weg ? (["mietverwaltung"] as Ummeldeart[]) : []),
+      "schornsteinfeger",
+    ];
+  }
+  return [
+    ...(mieter ? (["mieter_informieren", "kautionen_uebergeben"] as Ummeldeart[]) : []),
+    "grundbesitzabgaben",
+    "grundsteuer_anteilig",
+    "strom",
+    ...(mieter ? (["allgemeinstrom"] as Ummeldeart[]) : []),
+    "gas",
+    "wasser",
+    "muell",
+    "wartungsvertraege",
+    "versicherung",
+    "grundbuch_versicherung",
+    "versicherung_abrechnung",
+    "schornsteinfeger",
+  ];
+}
+
+/** Globalverkauf: eine Übergabe fürs ganze Haus (Abmeldungen ohne Einheit), nur einmal. */
+export function mitGlobalAbmeldungen(o: Objekt): Objekt {
+  if ((o.ummeldungen ?? []).some((u) => u.richtung === "ab" && !u.einheitId)) return o;
+  return {
+    ...o,
+    ummeldungen: [
+      ...(o.ummeldungen ?? []),
+      ...eintraege(artenFuer(o, "ab", null), "ab", `ab-haus-${o.id}`, null),
+    ],
+  };
+}
+
+/** Nächster Status per Klick: offen → gemeldet → bestätigt → offen. */
+export function naechsterStatus(s: Ummeldestatus): Ummeldestatus {
+  return s === "offen" ? "gemeldet" : s === "gemeldet" ? "bestaetigt" : "offen";
 }
 
 /** Was in der Liste steht — je Richtung genauer als der Sammeltitel. */
@@ -186,6 +316,23 @@ const TITEL: Partial<Record<Ummeldeart, Record<Richtung, string>>> = {
   versicherung_abrechnung: {
     an: "Abrechnung Versicherung",
     ab: "Abrechnung Wohngebäudeversicherung (bis Umschreibung)",
+  },
+  mieter_informieren: {
+    an: "Mieter über Eigentümerwechsel und neue Bankverbindung informieren",
+    ab: "Mieter über Eigentümerwechsel informieren",
+  },
+  allgemeinstrom: {
+    an: "Allgemeinstrom umschreiben, Zählerstand",
+    ab: "Allgemeinstrom abmelden, Zählerstand",
+  },
+  muell: { an: "Müllabfuhr umschreiben", ab: "Müllabfuhr abmelden" },
+  wartungsvertraege: {
+    an: "Wartungs- und Hausmeisterverträge prüfen und übernehmen",
+    ab: "Wartungs- und Hausmeisterverträge kündigen bzw. übergeben",
+  },
+  mietverwaltung: {
+    an: "Mietverwaltung beauftragen (falls gewünscht)",
+    ab: "Mietverwaltung kündigen",
   },
 };
 

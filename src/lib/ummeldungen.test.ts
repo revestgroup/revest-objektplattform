@@ -4,6 +4,9 @@ import { MOCK_OBJEKTE } from "./mockDaten";
 import type { Objekt } from "./objekte";
 import {
   istUeberfaellig,
+  istWeg,
+  mitGlobalAbmeldungen,
+  naechsterStatus,
   mitAbmeldungen,
   mitUmmeldungen,
   artenFuer,
@@ -28,7 +31,9 @@ describe("Ummeldungen", () => {
     expect(mitUmmeldungen(projekt()).ummeldungen).toBeNull();
     const a = mitUmmeldungen(projekt({ besitzuebergangAm: "2026-10-01" }));
     expect(a.ummeldungen?.map((u) => u.art)).toEqual(artenFuer(a, "an"));
-    expect(a.ummeldungen).toHaveLength(8);
+    // Seit V2: vermietetes MFH ohne WEG — Mieter, Kautionen, Allgemeinstrom, Müll … (VEREINFACHUNG 16).
+    expect(a.ummeldungen).toHaveLength(artenFuer(a, "an").length);
+    expect(artenFuer(a, "an")).not.toContain("sepa_hausgeld");
     expect(mitUmmeldungen(a)).toBe(a);
   });
 
@@ -141,5 +146,54 @@ describe("Ummeldungen", () => {
       true,
     );
     expect(istUeberfaellig(o, { ...u, status: "bestaetigt" }, JETZT)).toBe(false);
+  });
+});
+
+describe("Übergabe beim Haus (V2)", () => {
+  const haus = (teil: Partial<Objekt> = {}) =>
+    projekt({ objektart: "mfh", zustand: "vermietet", eigentuemer: [], ...teil });
+
+  test("Ankauf ohne WEG: kein Hausgeld, dafür Mieter und Mietverwaltung", () => {
+    const l = artenFuer(haus(), "an");
+    expect(l).toContain("mieter_informieren");
+    expect(l).toContain("mietvertraege_kautionen");
+    expect(l).toContain("mietverwaltung");
+    expect(l).not.toContain("hausverwaltung");
+    expect(l).not.toContain("sepa_hausgeld");
+  });
+
+  test("Ankauf mit WEG: Hausverwaltung und Hausgeld, keine Mietverwaltung", () => {
+    const l = artenFuer(haus({ eigentuemer: [{ id: "e1" } as never] }), "an");
+    expect(l).toContain("sepa_hausgeld");
+    expect(l).not.toContain("mietverwaltung");
+  });
+
+  test("leerstehendes Haus: keine Mieterpunkte", () => {
+    const l = artenFuer(haus({ zustand: "leerstand", jahresNettokaltmiete: null }), "an");
+    expect(l).not.toContain("mieter_informieren");
+    expect(l).not.toContain("allgemeinstrom");
+  });
+
+  test("Einzelverkauf = ETW-Liste, Globalverkauf = Hausliste umgekehrt, nur einmal", () => {
+    const h = haus({ einheiten: [{ id: "we1" } as never] });
+    expect(artenFuer(h, "ab", "we1")).toEqual(artenFuer(projekt({ objektart: "etw" }), "ab"));
+    const g = mitGlobalAbmeldungen(h);
+    const ab = g.ummeldungen!.filter((u) => u.richtung === "ab");
+    expect(ab.map((u) => u.art)).toContain("kautionen_uebergeben");
+    expect(ab.every((u) => u.einheitId === null)).toBe(true);
+    expect(mitGlobalAbmeldungen(g)).toBe(g);
+  });
+
+  test("WEG beim Verkauf ab dem ersten verkauften Teil", () => {
+    expect(istWeg(haus({ einheiten: [] }), "ab")).toBe(false);
+    expect(
+      istWeg(haus({ einheiten: [{ id: "we1", verkaufsstatus: "beurkundet" } as never] }), "ab"),
+    ).toBe(true);
+  });
+
+  test("Klick schaltet offen → gemeldet → bestätigt → offen", () => {
+    expect(naechsterStatus("offen")).toBe("gemeldet");
+    expect(naechsterStatus("gemeldet")).toBe("bestaetigt");
+    expect(naechsterStatus("bestaetigt")).toBe("offen");
   });
 });

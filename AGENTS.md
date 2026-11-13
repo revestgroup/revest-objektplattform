@@ -80,6 +80,28 @@ der Besitzer. `objekte.gesellschaft` und `einheiten.kaltmiete` sind veraltet, bl
   `absagegrundArt` (`AbsageDialog`, auch per Ziehen über `useStufenwechsel`), Verkaufsart, beim Deal
   friert `ankaufsstandEinfrieren` den Stand „Ankauf“ ein. Ist-Kosten: Typen in `lib/kosten.ts`.
 
+## Projektansicht (Vereinfachung V2)
+
+Projekt = gekauftes Objekt, 8 Reiter: Übersicht (mit `AufgabenKarte`) · Drive · Übergabe · Sanierung ·
+Zahlen · Verkauf · Abschluss · Mail & Aktivitäten; alte Reiter-Schlüssel leiten über `REITER_UMZUG` um, die
+aktuelle Phase (`projektphase` in `lib/projekt.ts`) bekommt einen Punkt. Migration `20261114100014`.
+- Übergabe: `components/Uebergabe.tsx` — Eckdaten (Datum/Gesellschaft aus Deal, Verkäufer/Käufer und
+  Hausverwaltung als Kontakte), Protokoll, „Was fehlt noch“ (Klick: offen → gemeldet → bestätigt).
+  Listen nach Objektart · Richtung · Verkaufsart · WEG in `artenFuer` (`istWeg`, `mitGlobalAbmeldungen`).
+  Vorlage Übergabeprotokoll zentral in den Einstellungen (`revest.uebergabevorlage.v1`).
+- Käufer ist ein Kontakt mit Rolle `kaeufer` und `einheitId`; `einheitVerkaufen` legt ihn an.
+  `einheit.verkaufspreis` = Soll-Abgabepreis, `verkaufspreisIst` = tatsächlicher Preis,
+  `verkaufsstatus` = Verkaufsstand (frei · reserviert · beurkundet · übergeben). Ältere Stände stellt
+  `verkaufAusAltstand` beim Laden um.
+- Zahlen: Rechenkern `lib/zahlen.ts` (Tests mit den Entwurfswerten), Ansicht `components/Zahlen.tsx`.
+  Soll aus Stand Ankauf (eingefroren) oder Aktuell (laufende Kalkulation), Ist aus Buchungen
+  (`kostenStore.tsx`, `revest.kosten.v1`; von Hand oder Qonto-CSV über `csvLesen`, Dubletten über
+  `qontoId`), Position merken über `regelMerken`. Gewerke ohne Buchung nehmen das Ist von Hand aus dem
+  Reiter Sanierung. Miete beim Haus = Jahresnettokaltmiete / 12 × geplante Monate. Abschluss misst gegen
+  den Stand Ankauf.
+- Verkauf: `components/Verkauf.tsx` — Verkaufsart, die eine Einheitenliste (`Einheiten mitVerkauf`),
+  Teilung, Verkaufsplanung.
+
 ## Design-Regeln
 
 - **Hell und freundlich.** Grund hell, Flächen leicht abgesetzt. Tokens in `src/styles.css`.

@@ -41,7 +41,6 @@ import {
   OBJEKTARTEN,
   STUFEN,
   STUFEN_REIHENFOLGE,
-  VERKAUFSARTEN,
   ZUSTAENDE,
   absagegrundTitel,
   adresse,
@@ -60,7 +59,8 @@ import {
   type Kontakt,
   type Objekt,
   type Sanierungsposten,
-  type Verkaufsart,
+  VERKAUFSSTATUS,
+  type Verkaufsstatus,
 } from "../lib/objekte";
 import { useAufgaben } from "../lib/aufgabenStore";
 import { useEinstellungen } from "../lib/einstellungenStore";
@@ -77,7 +77,7 @@ import { Abschlussblatt } from "./Abschluss";
 import { abschlussstand } from "../lib/projektabschluss";
 import { verkaufspreisePruefen } from "../lib/kalkulationEtw";
 import { Kontaktkacheln } from "./Kontaktkacheln";
-import { Objektaufgaben } from "./Objektaufgaben";
+import { AufgabenKarte, Objektaufgaben } from "./Objektaufgaben";
 import { Fristzeichen, Stufenzeichen } from "./Stufe";
 import { Teilung, TeilungAnstossen } from "./Teilung";
 import { Ruecknahmedialog, Verkaufsdialog } from "./Verkaufsdialog";
@@ -86,6 +86,17 @@ import { KalkulationEtwBlatt } from "./KalkulationEtw";
 import { Pruefblatt, Pruefzeichen } from "./Pruefung";
 import { Stufenleiste } from "./Stufenleiste";
 import { NaechsterSchrittLeiste, SchrittMarke } from "./NaechsterSchritt";
+import { Uebergabeblatt } from "./Uebergabe";
+import { Verkaufsblatt } from "./Verkauf";
+import { Zahlenblatt } from "./Zahlen";
+import { PROJEKTPHASEN, projektphase, verkaufsstandVon, type Projektphase } from "../lib/projekt";
+
+const VERKAUF_TON: Record<Verkaufsstatus, string> = {
+  frei: "bg-flaeche-hoch text-grau-stark",
+  reserviert: "bg-[#FCEFD7] text-[#8A600C]",
+  beurkundet: "bg-[#DCE6F5] text-[#153A70]",
+  uebergeben: "bg-[#DBF2E6] text-[#0C5E3A]",
+};
 import { Ummeldungsblatt } from "./Ummeldungen";
 
 type Reiter =
@@ -102,7 +113,8 @@ type Reiter =
   | "dokumente"
   | "verlauf"
   | "nachberechnung"
-  | "abschluss";
+  | "abschluss"
+  | "zahlen";
 
 /**
  * Welche Reiter ein Objekt zeigt, hängt an seiner Phase — nicht an der Liste,
@@ -126,23 +138,39 @@ const ANKAUF_REITER: Reiter[] = [
   "verlauf",
 ];
 
+/**
+ * Seit V2 acht Reiter, nach Phase (VEREINFACHUNG 15): Aufgaben und Kontakte
+ * stehen in der Übersicht, Kosten und Nachberechnung in „Zahlen“, Teilung,
+ * Einheiten und Vertrieb in „Verkauf“. Drive weit vorne, weil oft gebraucht.
+ */
 const PROJEKT_REITER: Reiter[] = [
   "uebersicht",
-  "aufgaben",
-  "kontakt",
-  // Mit dem Besitzübergang zuerst: wer zahlt ab wann Gas und Hausgeld.
-  "ummeldungen",
-  "teilung",
-  "sanierung",
-  "kosten",
-  "einheiten",
-  "verkauf",
-  // Nach dem Verkauf: was an Rechnungen noch kommt und wem es gehört.
-  "nachberechnung",
-  "abschluss",
   "dokumente",
+  "ummeldungen",
+  "sanierung",
+  "zahlen",
+  "verkauf",
+  "abschluss",
   "verlauf",
 ];
+
+/** Frühere Projekt-Reiter → wo ihr Inhalt jetzt steht. */
+const REITER_UMZUG: Partial<Record<Reiter, Reiter>> = {
+  aufgaben: "uebersicht",
+  kontakt: "uebersicht",
+  kosten: "zahlen",
+  nachberechnung: "zahlen",
+  teilung: "verkauf",
+  einheiten: "verkauf",
+};
+
+/** Welcher Reiter zur aktuellen Projektphase gehört — er bekommt einen Punkt. */
+const PHASE_REITER: Record<Projektphase, Reiter> = {
+  uebergabe: "ummeldungen",
+  sanierung: "sanierung",
+  verkauf: "verkauf",
+  abschluss: "abschluss",
+};
 
 /**
  * Zwei Reiter heißen je Phase anders, weil dieselbe Tabelle eine andere Frage
@@ -150,7 +178,7 @@ const PROJEKT_REITER: Reiter[] = [
  * Kauf oder Nichtkauf entscheidet — danach ist sie die Preisliste.
  */
 function reiterTitel(r: Reiter, projekt: boolean): string {
-  if (r === "verkauf") return projekt ? "Vertrieb" : "Kalkulation";
+  if (r === "verkauf") return projekt ? "Verkauf" : "Kalkulation";
   // Im Ankauf eine flache Liste, im Projekt die Ablage mit Ordnern.
   if (r === "dokumente") return projekt ? "Drive" : "Dateien";
   return REITER_TITEL[r];
@@ -159,7 +187,7 @@ function reiterTitel(r: Reiter, projekt: boolean): string {
 const REITER_TITEL: Record<Reiter, string> = {
   uebersicht: "Übersicht",
   pruefung: "Checkliste Ankauf",
-  ummeldungen: "Übergabe & Abmeldungen",
+  ummeldungen: "Übergabe",
   aufgaben: "Aufgaben",
   kontakt: "Kontakte",
   verkauf: "Kalkulation",
@@ -171,6 +199,7 @@ const REITER_TITEL: Record<Reiter, string> = {
   verlauf: "Mail & Aktivitäten",
   nachberechnung: "Nachberechnung",
   abschluss: "Abschluss",
+  zahlen: "Zahlen",
 };
 
 export function ObjektDetail({
@@ -198,7 +227,9 @@ export function ObjektDetail({
   // Nach dem Deal wechselt die Reiterliste unter den Füßen. Wer gerade in der
   // Kalkulation stand, soll nicht ins Leere schauen — gibt es den Reiter in
   // der neuen Phase nicht, landet man auf der Übersicht.
-  const sichtbar = reiterliste.includes(reiter) ? reiter : "uebersicht";
+  const umgezogen = projekt ? (REITER_UMZUG[reiter] ?? reiter) : reiter;
+  const sichtbar = reiterliste.includes(umgezogen) ? umgezogen : "uebersicht";
+  const phase = projekt ? projektphase(objekt) : null;
 
   // Wie hoch der feste Kopf gerade ist — damit Inhalte, die selbst stehen
   // bleiben (das Ergebnis der Kalkulation), genau darunter andocken.
@@ -252,6 +283,7 @@ export function ObjektDetail({
       // Offene Zeilen: was noch abzurechnen oder zu bezahlen ist.
       nachberechnung: (objekt.nachberechnung ?? []).filter((z) => z.status !== "erledigt").length,
       abschluss: null,
+      zahlen: null,
     }),
     [objekt, aufgaben],
   );
@@ -384,6 +416,12 @@ export function ObjektDetail({
                     </span>
                   )}
                 {gesperrt && <Lock size={10} strokeWidth={2.25} className="shrink-0" />}
+                {phase && PHASE_REITER[phase] === r && (
+                  <span
+                    title={`Aktuelle Phase: ${PROJEKTPHASEN[phase]}`}
+                    className="size-1.5 shrink-0 rounded-full bg-[#17935C]"
+                  />
+                )}
                 {anzahl !== null && anzahl > 0 && (
                   <span className="zahl text-[0.6rem] text-grau">{anzahl}</span>
                 )}
@@ -406,7 +444,8 @@ export function ObjektDetail({
           <Uebersicht objekt={objekt} kennzahlen={k} zuReiter={setReiter} />
         )}
         {sichtbar === "pruefung" && <Pruefblatt objekt={objekt} />}
-        {sichtbar === "ummeldungen" && <Ummeldungsblatt objekt={objekt} />}
+        {sichtbar === "ummeldungen" &&
+          (projekt ? <Uebergabeblatt objekt={objekt} /> : <Ummeldungsblatt objekt={objekt} />)}
         {sichtbar === "aufgaben" && <Objektaufgaben objekt={objekt} />}
         {sichtbar === "kontakt" && (
           <div className="px-4 py-5 md:px-7">
@@ -420,10 +459,17 @@ export function ObjektDetail({
           </div>
         )}
         {sichtbar === "verkauf" &&
-          (projekt ? <Verkaufsplanung objekt={objekt} /> : <Kalkulation objekt={objekt} />)}
+          (projekt ? (
+            <Verkaufsblatt
+              objekt={objekt}
+              einheitenliste={<Einheiten objekt={objekt} mitVerkauf />}
+            />
+          ) : (
+            <Kalkulation objekt={objekt} />
+          ))}
+        {sichtbar === "zahlen" && <Zahlenblatt objekt={objekt} />}
         {sichtbar === "teilung" && <Teilung objekt={objekt} />}
         {sichtbar === "sanierung" && <Sanierung objekt={objekt} kennzahlen={k} />}
-        {sichtbar === "kosten" && <Kosten objekt={objekt} kennzahlen={k} />}
         {sichtbar === "einheiten" && <Einheiten objekt={objekt} />}
         {sichtbar === "dokumente" && <Dokumente objekt={objekt} projekt={projekt} />}
         {sichtbar === "verlauf" && <AktivitaetenReiter objekt={objekt} />}
@@ -536,6 +582,7 @@ const ROLLEN_FOLGE: Kontakt["rolle"][] = [
   "verwalter",
   "notar",
   "handwerker",
+  "kaeufer",
   "sonst",
 ];
 
@@ -555,6 +602,13 @@ function KontaktSpalte({ objekt }: { objekt: Objekt }) {
       <div className="mt-4">
         <Kontaktkacheln objekt={objekt} einspaltig />
       </div>
+
+      {/* Im Projekt gibt es keinen eigenen Reiter Aufgaben mehr (V2). */}
+      {objekt.stufe === "angekauft" && (
+        <div className="mt-7">
+          <AufgabenKarte objekt={objekt} />
+        </div>
+      )}
 
       <div className="mt-4 flex flex-wrap gap-2">
         <a
@@ -725,30 +779,6 @@ function SteckbriefSpalte({
               titel="Besitzübergang"
               wert={objekt.besitzuebergangAm ? f.datum(objekt.besitzuebergangAm) : "offen"}
             />
-            {objekt.objektart !== "etw" && objekt.objektart !== "grundstueck" && (
-              <div className="flex items-baseline justify-between gap-4 py-2">
-                <dt className="text-[0.76rem] text-grau">Verkaufsart</dt>
-                <dd>
-                  <select
-                    value={objekt.verkaufsart ?? ""}
-                    onChange={(e) =>
-                      aendern(objekt.id, {
-                        verkaufsart: (e.target.value || null) as Verkaufsart | null,
-                      })
-                    }
-                    aria-label="Verkaufsart"
-                    className="h-8 rounded-xl border border-linie bg-flaeche px-2.5 text-[0.78rem] text-tinte"
-                  >
-                    <option value="">noch offen</option>
-                    {(Object.keys(VERKAUFSARTEN) as Verkaufsart[]).map((v) => (
-                      <option key={v} value={v}>
-                        {VERKAUFSARTEN[v]}
-                      </option>
-                    ))}
-                  </select>
-                </dd>
-              </div>
-            )}
             <div className="flex items-baseline justify-between gap-4 py-2">
               <dt className="text-[0.76rem] text-grau">Drive-Ordner</dt>
               <dd className="text-[0.82rem]">
@@ -838,119 +868,6 @@ function Reihe({
   );
 }
 
-/* ------------------------------------------------------------------ */
-/* Kosten                                                              */
-/* ------------------------------------------------------------------ */
-
-/**
- * Die Rechnung eines Objekts, in der Reihenfolge, in der das Geld fließt: was
- * verhandelt wurde, was der Ankauf kostet — und was am Ende übrig bleibt.
- *
- * Die Gewerke stehen bewusst nicht hier, sondern im Reiter „Sanierung". Das
- * sind zwei Fragen: „wo steht die Baustelle?" ist eine Bauleiterfrage, „was
- * kostet uns das Projekt?" eine kaufmännische. In einem Reiter musste man für
- * die zweite immer an der ersten vorbeiscrollen.
- */
-function Kosten({
-  objekt,
-  kennzahlen,
-}: {
-  objekt: Objekt;
-  kennzahlen: ReturnType<typeof berechneKennzahlen>;
-}) {
-  const k = kennzahlen;
-
-  return (
-    <div className="divide-y divide-linie">
-      {/* ----- Projektrechnung auf einen Blick ----- */}
-      <div className="grid grid-cols-3 gap-x-6 px-6 py-8 md:px-9">
-        <GrossZahl titel="Kosten Plan" wert={f.eurKurz(k.gesamtkostenPlan)} />
-        <GrossZahl titel="Kosten Ist" wert={f.eurKurz(k.gesamtkostenIst)} />
-        <GrossZahl titel="Marge" wert={f.prozent(k.margeProzent)} />
-      </div>
-
-      {/* ----- Preisverlauf ----- */}
-      <Block titel="Preisverlauf">
-        <Reihe
-          titel="Ankaufslimit"
-          wert={f.eur(objekt.ankaufslimit)}
-          unter="Höchstpreis, bei dem die Kalkulation noch aufgeht"
-        />
-        {k.preisAbstand !== null && (
-          <Reihe
-            titel={k.preisAbstand > 0 ? "Über Limit" : "Unter Limit"}
-            wert={f.eur(Math.abs(k.preisAbstand))}
-            unter={`Forderung ${f.eur(k.letzteForderung?.preis)} gegen Limit`}
-            ton={k.preisAbstand > 0 ? "warnung" : "gut"}
-          />
-        )}
-      </Block>
-
-      {objekt.angebote.length > 0 && <Angebotsverlauf angebote={objekt.angebote} />}
-
-      {/* ----- Ankauf ----- */}
-      <Block titel="Ankauf">
-        <Reihe titel="Kaufpreis" wert={f.eur(objekt.kaufpreis)} />
-        <Reihe
-          titel={`Grunderwerbsteuer ${objekt.bundesland}`}
-          wert={f.eur(k.grestEuro)}
-          unter={`${f.prozent(k.grestSatz)} · ${BUNDESLAND_NAMEN[objekt.bundesland]}`}
-        />
-        <Reihe titel="Notar und Grundbuch" wert={f.eur(k.notarEuro)} unter="1,5 %" />
-        <Reihe
-          titel="Maklerprovision"
-          wert={f.eur(k.maklerEuro)}
-          unter={objekt.maklerprovision ? f.prozent(objekt.maklerprovision) : "provisionsfrei"}
-        />
-        <Reihe titel="Kaufnebenkosten" wert={f.eur(k.kaufnebenkosten)} />
-        <Reihe titel="Gesamtinvestition" wert={f.eur(k.gesamtinvestition)} stark />
-      </Block>
-
-      {/* ----- Was am Ende übrig bleibt ----- */}
-      <Block titel="Projektrechnung">
-        <Reihe titel="Gesamtinvestition Ankauf" wert={f.eur(k.gesamtinvestition)} />
-        {/* Geplant und tatsächlich in einer Zeile — zwei Zeilen untereinander
-            wiederholen nur, was die Gewerketabelle darüber schon zeigt. */}
-        <Reihe
-          titel="Sanierung"
-          wert={f.eur(k.sanierungTatsaechlich)}
-          unter={`geplant ${f.eur(k.sanierungGeplant)}`}
-        />
-        <Reihe titel="Gesamtkosten Plan" wert={f.eur(k.gesamtkostenPlan)} />
-        <Reihe titel="Gesamtkosten Ist" wert={f.eur(k.gesamtkostenIst)} stark />
-        <Reihe titel="Gesamtkosten je m²" wert={f.eur(k.gesamtkostenJeQm)} />
-        <Reihe
-          titel="Verkaufserlös"
-          wert={f.eur(k.verkaufserloes)}
-          unter="Summe der Einheiten mit Preis"
-        />
-        <Reihe
-          titel="Rohertrag"
-          wert={f.eur(k.rohertrag)}
-          stark
-          // Ohne Verkaufserlös gibt es keinen Rohertrag — ein grüner Strich
-          // würde eine Aussage machen, die die Zahlen nicht hergeben.
-          ton={k.rohertrag === null ? undefined : k.rohertrag < 0 ? "warnung" : "gut"}
-        />
-        <Reihe titel="Marge" wert={f.prozent(k.margeProzent)} />
-      </Block>
-    </div>
-  );
-}
-
-/* ------------------------------------------------------------------ */
-/* Sanierung                                                           */
-/* ------------------------------------------------------------------ */
-
-/**
- * Die Baustelle. Eine Frage: wo stehen wir, und wo läuft das Budget weg?
- *
- * Oben die drei Zahlen, die das beantworten — Budget, Abgerechnetes,
- * Fortschritt —, darunter die Gewerke in der Reihenfolge des Bauablaufs. Nach
- * Betrag zu sortieren wäre naheliegend, aber eine Liste, die mit dem Dach
- * beginnt und beim Maler endet, liest sich wie der Bauzeitenplan und lässt
- * sofort sehen, was als Nächstes dran ist.
- */
 function Sanierung({
   objekt,
   kennzahlen,
@@ -1144,7 +1061,7 @@ const ERGEBNIS_TON: Record<Angebotsergebnis, { background: string; color: string
 /* Einheiten                                                            */
 /* ------------------------------------------------------------------ */
 
-function Einheiten({ objekt }: { objekt: Objekt }) {
+function Einheiten({ objekt, mitVerkauf }: { objekt: Objekt; mitVerkauf?: boolean }) {
   const { einheitenSetzen } = useObjekte();
   const { garantien, mieter } = useVermietung();
   const [verkauf, setVerkauf] = useState<Einheit | null>(null);
@@ -1177,6 +1094,37 @@ function Einheiten({ objekt }: { objekt: Objekt }) {
     einheitenSetzen(
       objekt.id,
       objekt.einheiten.map((x) => (x.id === e.id ? { ...x, status } : x)),
+    );
+  }
+
+  /**
+   * Verkaufsstand (V2). „Beurkundet“ ist wie „verkauft“ ein Vorgang mit
+   * Käufer, Preis und Datum → Verkaufsdialog; zurück auf frei/reserviert
+   * nimmt den Verkauf zurück. „Übergeben“ setzt das Übergabedatum, falls leer.
+   */
+  function verkaufsstandSetzen(e: Einheit, neu: Verkaufsstatus) {
+    const verkauft = !!e.verkauftAm;
+    if ((neu === "beurkundet" || neu === "uebergeben") && !verkauft) {
+      setVerkauf(e);
+      return;
+    }
+    if ((neu === "frei" || neu === "reserviert") && verkauft) {
+      setRuecknahme({ einheit: e, status: neu === "reserviert" ? "reserviert" : "im_vertrieb" });
+      return;
+    }
+    const heute = new Date().toISOString().slice(0, 10);
+    einheitenSetzen(
+      objekt.id,
+      objekt.einheiten.map((x) =>
+        x.id === e.id
+          ? {
+              ...x,
+              verkaufsstatus: neu,
+              ...(neu === "uebergeben" && !x.uebergabeAm ? { uebergabeAm: heute } : {}),
+              ...(neu === "reserviert" ? { status: "reserviert" as const } : {}),
+            }
+          : x,
+      ),
     );
   }
 
@@ -1252,7 +1200,12 @@ function Einheiten({ objekt }: { objekt: Objekt }) {
       {/* Eine Zeile je Einheit. Käufer, Preis und Reservierung stehen bewusst
           nicht hier: der Vertrieb läuft extern in der Vertriebssoftware. */}
       <div className="overflow-x-auto rounded-2xl border border-linie bg-flaeche">
-        <table className="w-full min-w-[44rem] text-left text-[0.78rem]">
+        <table
+          className={cn(
+            "w-full text-left text-[0.78rem]",
+            mitVerkauf ? "min-w-[64rem]" : "min-w-[44rem]",
+          )}
+        >
           <thead>
             <tr className="bg-flaeche-hoch text-[0.6rem] font-semibold tracking-[0.14em] uppercase text-grau">
               <th className={zelle}>Nr.</th>
@@ -1260,7 +1213,14 @@ function Einheiten({ objekt }: { objekt: Objekt }) {
               <th className={cn(zelle, "text-right")}>m²</th>
               <th className={cn(zelle, "text-right")}>Zimmer</th>
               <th className={zelle}>Nutzung</th>
-              <th className={zelle}>Status</th>
+              <th className={zelle}>{mitVerkauf ? "Bau" : "Status"}</th>
+              {mitVerkauf && (
+                <>
+                  <th className={cn(zelle, "text-right")}>Soll-Preis</th>
+                  <th className={zelle}>Verkauf</th>
+                  <th className={zelle}>Käufer · verkauft für</th>
+                </>
+              )}
               <th className={zelle}>Mieter / Leerstand</th>
             </tr>
           </thead>
@@ -1350,6 +1310,45 @@ function Einheiten({ objekt }: { objekt: Objekt }) {
                     />
                   </span>
                 </td>
+                {mitVerkauf && (
+                  <>
+                    <td className={cn(zelle, "w-28")}>
+                      <input
+                        aria-label={`Soll-Preis ${e.bezeichnung}`}
+                        inputMode="decimal"
+                        defaultValue={e.verkaufspreis ?? ""}
+                        onBlur={(ev) => {
+                          const roh = ev.target.value.replace(/\./g, "").replace(",", ".").trim();
+                          const n = roh === "" ? null : Number(roh) || null;
+                          if (n !== e.verkaufspreis) aendereEinheit(e.id, { verkaufspreis: n });
+                        }}
+                        className={cn(eingabe, "text-right")}
+                      />
+                    </td>
+                    <td className={zelle}>
+                      <select
+                        value={verkaufsstandVon(e)}
+                        onChange={(ev) => verkaufsstandSetzen(e, ev.target.value as Verkaufsstatus)}
+                        aria-label={`Verkauf ${e.bezeichnung}`}
+                        className={cn(
+                          "rounded-full px-2 py-0.5 text-[0.66rem] font-semibold focus:outline-none",
+                          VERKAUF_TON[verkaufsstandVon(e)],
+                        )}
+                      >
+                        {(Object.keys(VERKAUFSSTATUS) as Verkaufsstatus[]).map((v) => (
+                          <option key={v} value={v} className="text-tinte">
+                            {VERKAUFSSTATUS[v]}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                    <td className={cn(zelle, "truncate text-grau-stark")}>
+                      {e.kaeufer
+                        ? `${e.kaeufer}${e.verkaufspreisIst != null ? ` · ${f.eurKurz(e.verkaufspreisIst)}` : ""}`
+                        : "—"}
+                    </td>
+                  </>
+                )}
                 <td className={cn(zelle, "truncate text-grau-stark")}>{bewohnerVon(e)}</td>
               </tr>
             ))}
@@ -1360,7 +1359,19 @@ function Einheiten({ objekt }: { objekt: Objekt }) {
                 {objekt.einheiten.length} Einheiten
               </td>
               <td className={cn(zelle, "zahl text-right")}>{f.qm(summe.flaeche)}</td>
-              <td colSpan={4} />
+              <td colSpan={3} />
+              {mitVerkauf && (
+                <>
+                  <td className={cn(zelle, "zahl text-right")}>
+                    {f.eurKurz(objekt.einheiten.reduce((s, e) => s + (e.verkaufspreis ?? 0), 0))}
+                  </td>
+                  <td className={cn(zelle, "text-[0.66rem] font-normal text-grau")} colSpan={2}>
+                    {objekt.einheiten.filter((e) => verkaufsstandVon(e) !== "frei").length} von{" "}
+                    {objekt.einheiten.length} im Verkauf
+                  </td>
+                </>
+              )}
+              <td />
             </tr>
           </tfoot>
         </table>

@@ -743,7 +743,7 @@ export function aufteilungText(o: Objekt, istWg?: (e: Einheit) => boolean): stri
 /* ------------------------------------------------------------------ */
 
 export type Kontaktrolle =
-  "eigentuemer" | "makler" | "verwalter" | "notar" | "handwerker" | "sonst";
+  "eigentuemer" | "makler" | "verwalter" | "notar" | "handwerker" | "sonst" | "kaeufer";
 
 export const KONTAKTROLLEN: Record<Kontaktrolle, string> = {
   eigentuemer: "Eigentümer",
@@ -752,6 +752,7 @@ export const KONTAKTROLLEN: Record<Kontaktrolle, string> = {
   notar: "Notar",
   handwerker: "Handwerker",
   sonst: "Sonstige",
+  kaeufer: "Käufer",
 };
 
 /**
@@ -764,6 +765,7 @@ export const KONTAKTROLLEN_REIHENFOLGE: Kontaktrolle[] = [
   "verwalter",
   "notar",
   "handwerker",
+  "kaeufer",
   "sonst",
 ];
 
@@ -787,6 +789,8 @@ export interface Kontakt {
    * Laden wird nachgetragen.
    */
   kontaktId?: string | null;
+  /** Seit V2: bei Käufern die gekaufte Einheit. */
+  einheitId?: string | null;
 }
 
 /** Der Eigentümer, falls einer hinterlegt ist. Für Liste, Suche und Übersicht. */
@@ -999,6 +1003,8 @@ export interface Objekt {
   verkaufsart?: Verkaufsart | null;
   /** Kalkulationsstände: „ankauf“ eingefroren beim Deal, „aktuell“ anpassbar. */
   kalkulationStaende?: Kalkulationsstand[];
+  /** Reiter Zahlen: als abgeschlossen markierte Positionen (ID → Datum). */
+  positionenAbgeschlossen?: Record<string, string>;
   /**
    * Die Aufteilung in Wohnungseigentum. Null heißt: nicht angestoßen. Dann
    * bleibt der Reiter im Objekt grau, statt eine leere Ablage anzubieten.
@@ -1395,7 +1401,7 @@ export interface Kennzahlen {
 }
 
 /** Notar und Grundbuch liegen in der Praxis zusammen bei rund 1,5 %. */
-const NOTAR_SATZ = 1.5;
+export const NOTAR_SATZ = 1.5;
 
 export function berechneKennzahlen(o: Objekt): Kennzahlen {
   const kp = o.kaufpreis;

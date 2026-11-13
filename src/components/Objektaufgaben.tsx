@@ -19,6 +19,7 @@ import {
   faelligkeit,
   fristText,
   sortiereOffen,
+  tageBis,
   type Aufgabe,
 } from "../lib/aufgaben";
 import { useAufgaben } from "../lib/aufgabenStore";
@@ -105,9 +106,7 @@ export function Objektaufgaben({ objekt }: { objekt: Objekt }) {
         <div className="flex flex-col items-center gap-4 px-6 py-16 text-center md:px-9">
           <ListChecks size={18} strokeWidth={1.5} className="text-linie-stark" />
           <p className="max-w-xs text-[0.82rem] leading-relaxed text-grau">
-            {erledigt.length > 0
-              ? "Nichts offen."
-              : "Noch keine Aufgabe."}
+            {erledigt.length > 0 ? "Nichts offen." : "Noch keine Aufgabe."}
           </p>
         </div>
       ) : (
@@ -201,7 +200,10 @@ function Zeile({
           {aufgabe.titel}
         </p>
         <div className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.7rem] text-grau">
-          <span className={cn("zahl", dringt && "font-semibold")} style={dringt ? { color: "#8A2822" } : undefined}>
+          <span
+            className={cn("zahl", dringt && "font-semibold")}
+            style={dringt ? { color: "#8A2822" } : undefined}
+          >
             {erledigt ? `erledigt ${f.datum(aufgabe.erledigtAm!)}` : fristText(aufgabe.faelligAm)}
           </span>
           {aufgabe.art !== "sonst" && (
@@ -235,5 +237,78 @@ function Zeile({
         <Trash2 size={13} strokeWidth={1.75} />
       </button>
     </li>
+  );
+}
+
+/**
+ * Kompakte Karte für die Übersicht im Projekt (VEREINFACHUNG 15): offene
+ * Aufgaben mit Haken und Frist, darunter eine Zeile zum Anlegen.
+ */
+export function AufgabenKarte({ objekt }: { objekt: Objekt }) {
+  const { aufgaben, anlegen, umschalten } = useAufgaben();
+  const [titel, setTitel] = useState("");
+  const offen = useMemo(
+    () => aufgaben.filter((a) => a.objektId === objekt.id && !a.erledigtAm).sort(sortiereOffen),
+    [aufgaben, objekt.id],
+  );
+
+  function absenden(e: React.FormEvent) {
+    e.preventDefault();
+    const t = titel.trim();
+    if (!t) return;
+    anlegen({
+      titel: t,
+      beschreibung: null,
+      objektId: objekt.id,
+      art: "sonst",
+      dringlichkeit: "normal",
+      faelligAm: morgen(),
+    });
+    setTitel("");
+  }
+
+  return (
+    <div>
+      <div className="flex items-baseline justify-between">
+        <span className="mini-label">Aufgaben</span>
+        <span className="zahl text-[0.66rem] text-grau">{offen.length} offen</span>
+      </div>
+      <ul className="mt-2 divide-y divide-linie overflow-hidden rounded-2xl border border-linie bg-flaeche">
+        {offen.slice(0, 8).map((a) => (
+          <li key={a.id} className="flex items-center gap-2.5 px-3 py-2">
+            <button
+              type="button"
+              onClick={() => umschalten(a.id)}
+              aria-label={`${a.titel} erledigt`}
+              className="druckbar size-4 shrink-0 rounded-full border border-linie-stark hover:border-tinte"
+            />
+            <span className="min-w-0 flex-1 truncate text-[0.76rem] text-tinte">{a.titel}</span>
+            <span
+              className={cn(
+                "zahl shrink-0 text-[0.62rem]",
+                (tageBis(a.faelligAm) ?? 1) < 0 ? "font-semibold text-[#9A2727]" : "text-grau",
+              )}
+            >
+              {fristText(a.faelligAm)}
+            </span>
+          </li>
+        ))}
+        {offen.length === 0 && (
+          <li className="px-3 py-2.5 text-[0.72rem] text-grau">Nichts offen.</li>
+        )}
+        <li>
+          <form onSubmit={absenden} className="flex items-center gap-2 px-3 py-1.5">
+            <Plus size={12} className="shrink-0 text-grau" />
+            <input
+              value={titel}
+              onChange={(e) => setTitel(e.target.value)}
+              placeholder="Aufgabe hinzufügen (fällig morgen)"
+              aria-label="Neue Aufgabe"
+              className="h-7 min-w-0 flex-1 bg-transparent text-[0.74rem] text-tinte placeholder:text-grau focus:outline-none"
+            />
+          </form>
+        </li>
+      </ul>
+    </div>
   );
 }

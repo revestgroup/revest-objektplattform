@@ -32,6 +32,7 @@ import { useObjekte } from "../lib/objekteStore";
 import { STADTTEIL_NAMEN } from "../lib/stadtteile";
 import { RoutinenPflegen } from "../components/RoutinenPflegen";
 import { GesellschaftenPflegen } from "../components/GesellschaftenPflegen";
+import { VorlagePflegen } from "../components/Uebergabe";
 import { cn } from "../lib/utils";
 import { useVermietung } from "../lib/vermietungStore";
 
@@ -122,6 +123,15 @@ function EinstellungenSeite() {
             „aktiv“ aus nimmt eine Gesellschaft aus den Auswahllisten.
           </p>
           <GesellschaftenPflegen />
+        </section>
+
+        {/* ----- Übergabe ----- */}
+        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+          <h2 className="mini-label">Vorlage Übergabeprotokoll</h2>
+          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+            Einmal für alle Projekte. Im Reiter Übergabe steht dann nur noch „Vorlage öffnen“.
+          </p>
+          <VorlagePflegen />
         </section>
 
         {/* ----- Kontakte ----- */}

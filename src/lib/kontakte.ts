@@ -71,6 +71,7 @@ const KATEGORIE_DER_ROLLE: Record<Kontaktrolle, string> = {
   notar: "Notar",
   handwerker: "Handwerker / Dienstleister",
   sonst: "Sonstiges",
+  kaeufer: "Kaufinteressent",
 };
 
 /* ------------------------------------------------------------------ */

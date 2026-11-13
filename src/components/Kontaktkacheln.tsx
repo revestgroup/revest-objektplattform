@@ -38,6 +38,7 @@ const FOLGE: Kontaktrolle[] = [
   "verwalter",
   "notar",
   "handwerker",
+  "kaeufer",
   "sonst",
 ];
 

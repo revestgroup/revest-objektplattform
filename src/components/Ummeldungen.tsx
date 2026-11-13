@@ -45,6 +45,13 @@ const ANBIETER_KATEGORIEN: Record<Ummeldung["art"], string[]> = {
   versicherung: ["Versicherung"],
   schornsteinfeger: ["Handwerker / Dienstleister"],
   grundbesitzabgaben: ["Amt / Behörde"],
+  mieter_informieren: [],
+  mietvertraege_kautionen: [],
+  kautionen_uebergeben: [],
+  allgemeinstrom: ["Versorger"],
+  muell: ["Amt / Behörde", "Versorger"],
+  wartungsvertraege: ["Handwerker / Dienstleister"],
+  mietverwaltung: ["Hausverwaltung"],
 };
 
 const TON: Record<Ummeldestatus, string> = {
@@ -294,6 +301,15 @@ function Liste({
       </ul>
     </section>
   );
+}
+
+/** Ein Punkt mit allen Feldern — im Reiter Übergabe als Aufklapper unter der Zeile. */
+export function UmmeldungEintrag(p: {
+  objekt: Objekt;
+  u: Ummeldung;
+  art: (typeof UMMELDEARTEN)[number];
+}) {
+  return <Eintrag {...p} />;
 }
 
 function Eintrag({

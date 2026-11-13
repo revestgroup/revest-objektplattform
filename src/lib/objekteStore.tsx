@@ -39,6 +39,7 @@ import {
   stufeUmstellen,
 } from "./objekte";
 import { MOCK_OBJEKTE } from "./mockDaten";
+import { verkaufAusAltstand } from "./projekt";
 import { MOCK_KONTAKTE } from "./mockKontakte";
 import {
   STANDARD_KATEGORIEN,
@@ -82,11 +83,14 @@ function ausSpeicher(objekte: Objekt[]): Objekt[] {
       kuerzel = kuerzelVorschlag(o.strasse, vergeben);
       vergeben.push(kuerzel);
     }
-    return mitUmmeldungen({
-      ...o,
-      kuerzel,
-      dokumente: (o.dokumente ?? []).map((d) => ({ ...d, ordner: ordnerUmziehen(d.ordner) })),
-    });
+    // Seit V2: Käufer als Kontakt, tatsächlicher Preis in `verkaufspreisIst`.
+    return mitUmmeldungen(
+      verkaufAusAltstand({
+        ...o,
+        kuerzel,
+        dokumente: (o.dokumente ?? []).map((d) => ({ ...d, ordner: ordnerUmziehen(d.ordner) })),
+      }),
+    );
   });
 }
 
@@ -203,7 +207,13 @@ interface StoreWert {
   /** Nur ohne verknüpfte Objekte — sonst bliebe ein Verweis ins Leere. */
   kontaktLoeschen: (kontaktId: string) => void;
   /** Einen Register-Kontakt mit einer Rolle an ein Objekt hängen. */
-  kontaktVerknuepfen: (objektId: string, kontaktId: string, rolle: Kontakt["rolle"]) => void;
+  kontaktVerknuepfen: (
+    objektId: string,
+    kontaktId: string,
+    rolle: Kontakt["rolle"],
+    /** Bei Käufern: die gekaufte Einheit. */
+    einheitId?: string | null,
+  ) => void;
   kategorienSetzen: (k: Kategorie[]) => void;
   /**
    * Eigentümerliste WEG speichern und jeden Eigentümer ins Register übernehmen
@@ -217,7 +227,7 @@ const SPEICHER_REGISTER = "revest.kontakte.v1";
 const SPEICHER_KATEGORIEN = "revest.kontaktkategorien.v1";
 
 /** Mock-Stand: Objekte und Register, schon miteinander abgeglichen. */
-const START = registerAbgleichen(MOCK_OBJEKTE, MOCK_KONTAKTE);
+const START = registerAbgleichen(MOCK_OBJEKTE.map(verkaufAusAltstand), MOCK_KONTAKTE);
 
 const Kontext = createContext<StoreWert | null>(null);
 
@@ -527,11 +537,32 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
                         status: "verkauft" as const,
                         kaeufer: v.kaeufer,
                         kaeuferKontakt: v.kontakt,
-                        verkaufspreis: v.preis,
+                        // Seit V2: `verkaufspreis` bleibt der Soll-Abgabepreis, der
+                        // tatsächliche Preis steht in `verkaufspreisIst`.
+                        verkaufspreis: x.verkaufspreis ?? v.preis,
+                        verkaufspreisIst: v.preis,
+                        verkaufsstatus: "beurkundet" as const,
                         verkauftAm: v.datum,
                       }
                     : x,
                 ),
+                // Der Käufer als Kontakt an der Einheit (ins Register übernimmt der Abgleich).
+                kontakte: o.kontakte.some(
+                  (k) => k.rolle === "kaeufer" && k.einheitId === einheitId && k.name === v.kaeufer,
+                )
+                  ? o.kontakte
+                  : [
+                      ...o.kontakte,
+                      {
+                        id: neueId("kon"),
+                        rolle: "kaeufer" as const,
+                        name: v.kaeufer,
+                        telefon: v.kontakt && !v.kontakt.includes("@") ? v.kontakt : null,
+                        email: v.kontakt?.includes("@") ? v.kontakt : null,
+                        notiz: null,
+                        einheitId,
+                      },
+                    ],
                 verlauf: [
                   ...o.verlauf,
                   eintrag(
@@ -559,8 +590,20 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
                 ...o,
                 einheiten: o.einheiten.map((x) =>
                   x.id === einheitId
-                    ? { ...x, status, kaeufer: null, kaeuferKontakt: null, verkauftAm: null }
+                    ? {
+                        ...x,
+                        status,
+                        kaeufer: null,
+                        kaeuferKontakt: null,
+                        verkauftAm: null,
+                        verkaufspreisIst: null,
+                        verkaufsstatus: "frei" as const,
+                      }
                     : x,
+                ),
+                // Die Verknüpfung zum Käufer fällt weg, der Kontakt bleibt im Register.
+                kontakte: o.kontakte.filter(
+                  (k) => !(k.rolle === "kaeufer" && k.einheitId === einheitId),
                 ),
                 verlauf: [
                   ...o.verlauf,
@@ -706,7 +749,7 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
         }));
       },
 
-      kontaktVerknuepfen: (objektId, kontaktId, rolle) => {
+      kontaktVerknuepfen: (objektId, kontaktId, rolle, einheitId = null) => {
         const r = register.find((x) => x.id === kontaktId);
         if (!r) return;
         mutieren(objektId, (o) =>
@@ -723,6 +766,7 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
                   email: null,
                   notiz: null,
                   kontaktId,
+                  einheitId,
                 },
               ],
               verlauf: [...o.verlauf, eintrag("notiz", "Kontakte gepflegt", false)],

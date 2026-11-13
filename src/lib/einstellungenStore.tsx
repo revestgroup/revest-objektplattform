@@ -31,6 +31,13 @@ const SPEICHER_ZIELE = "revest.ziele.v1";
 const SPEICHER_KALENDER = "revest.kalender.v1";
 /** Gesellschaften, Firmenunterlagen (nur GF) und Sperrliste Ordner. */
 const SPEICHER_GESELLSCHAFTEN = "revest.gesellschaften.v1";
+/** Vorlage Übergabeprotokoll — seit V2 zentral statt je Objekt. */
+const SPEICHER_VORLAGE = "revest.uebergabevorlage.v1";
+
+export interface Vorlagendatei {
+  name: string;
+  groesseKb: number;
+}
 
 interface Gesellschaftsstand {
   gesellschaften: Gesellschaft[];
@@ -84,6 +91,8 @@ interface StoreWert {
   sperren: Ordnersperre[];
   sperreSpeichern: (s: Omit<Ordnersperre, "id"> & { id?: string }) => void;
   sperreEntfernen: (id: string) => void;
+  uebergabeVorlage: Vorlagendatei | null;
+  uebergabeVorlageSetzen: (v: Vorlagendatei | null) => void;
 }
 
 const Kontext = createContext<StoreWert | null>(null);
@@ -96,12 +105,15 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
   const [ziele, setZiele] = useState<Ziele>(STANDARD_ZIELE);
   const [kalenderId, setKalenderId] = useState("");
   const [ges, setGes] = useState<Gesellschaftsstand>(GESELLSCHAFTEN_START);
+  const [vorlage, setVorlage] = useState<Vorlagendatei | null>(null);
 
   useEffect(() => {
     try {
       const roh = localStorage.getItem(SPEICHER);
       if (roh) setEinstellungen({ ...STANDARD, ...(JSON.parse(roh) as Partial<Einstellungen>) });
       setKalenderId(localStorage.getItem(SPEICHER_KALENDER) ?? "");
+      const rohVorlage = localStorage.getItem(SPEICHER_VORLAGE);
+      if (rohVorlage) setVorlage(JSON.parse(rohVorlage) as Vorlagendatei | null);
       const rohG = localStorage.getItem(SPEICHER_GESELLSCHAFTEN);
       if (rohG)
         setGes({ ...GESELLSCHAFTEN_START, ...(JSON.parse(rohG) as Partial<Gesellschaftsstand>) });
@@ -132,10 +144,11 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(SPEICHER_ZIELE, JSON.stringify(ziele));
       localStorage.setItem(SPEICHER_KALENDER, kalenderId);
       localStorage.setItem(SPEICHER_GESELLSCHAFTEN, JSON.stringify(ges));
+      localStorage.setItem(SPEICHER_VORLAGE, JSON.stringify(vorlage));
     } catch {
       // siehe unten
     }
-  }, [vorgaben, bank, ziele, kalenderId, ges, bereit]);
+  }, [vorgaben, bank, ziele, kalenderId, ges, vorlage, bereit]);
 
   useEffect(() => {
     if (!bereit) return;
@@ -207,10 +220,12 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
             };
           return { ...alt, sperren: [...alt.sperren, { ...sp, id: neueId("sperre") }] };
         }),
+      uebergabeVorlage: vorlage,
+      uebergabeVorlageSetzen: setVorlage,
       sperreEntfernen: (id) =>
         setGes((alt) => ({ ...alt, sperren: alt.sperren.filter((x) => x.id !== id) })),
     }),
-    [einstellungen, vorgaben, bank, ziele, kalenderId, ges, bereit, setzen],
+    [einstellungen, vorgaben, bank, ziele, kalenderId, ges, vorlage, bereit, setzen],
   );
 
   return <Kontext.Provider value={wert}>{children}</Kontext.Provider>;
