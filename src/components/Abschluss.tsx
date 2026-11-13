@@ -209,8 +209,8 @@ function Datenraum({ objekt }: { objekt: Objekt }) {
 
 function Nachkalkulationsblatt({ objekt }: { objekt: Objekt }) {
   const { aendern } = useObjekte();
-  const { vorgaben } = useEinstellungen();
-  const n = nachkalkulation(objekt, vorgaben);
+  const { vorgaben, mfhVorgaben } = useEinstellungen();
+  const n = nachkalkulation(objekt, vorgaben, mfhVorgaben);
   const vorschlag = istVorschlag(objekt);
 
   function setze(id: string, wert: number | null) {

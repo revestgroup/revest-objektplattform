@@ -11,6 +11,7 @@ import type { ReactNode } from "react";
 import { STANDARD_ZIELE, type Ziele } from "./auswertung";
 import { STANDARD, type Einstellungen, type Schluessel } from "./einstellungen";
 import { STANDARD_VORGABEN, type EtwVorgaben } from "./kalkulationEtw";
+import { STANDARD_MFH_VORGABEN, type MfhVorgaben } from "./kalkulationMfh";
 import {
   STANDARD_GESELLSCHAFTEN,
   STANDARD_SPERREN,
@@ -31,6 +32,8 @@ const SPEICHER_ZIELE = "revest.ziele.v1";
 const SPEICHER_KALENDER = "revest.kalender.v1";
 /** Gesellschaften, Firmenunterlagen (nur GF) und Sperrliste Ordner. */
 const SPEICHER_GESELLSCHAFTEN = "revest.gesellschaften.v1";
+/** Standardwerte der MFH-Kalkulation (V4). */
+const SPEICHER_MFH = "revest.kalkulationsvorgaben.mfh.v1";
 /** Vorlage Übergabeprotokoll — seit V2 zentral statt je Objekt. */
 const SPEICHER_VORLAGE = "revest.uebergabevorlage.v1";
 
@@ -91,6 +94,9 @@ interface StoreWert {
   sperren: Ordnersperre[];
   sperreSpeichern: (s: Omit<Ordnersperre, "id"> & { id?: string }) => void;
   sperreEntfernen: (id: string) => void;
+  mfhVorgaben: MfhVorgaben;
+  mfhVorgabenSetzen: (teil: Partial<MfhVorgaben>) => void;
+  mfhVorgabenZuruecksetzen: () => void;
   uebergabeVorlage: Vorlagendatei | null;
   uebergabeVorlageSetzen: (v: Vorlagendatei | null) => void;
 }
@@ -106,12 +112,16 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
   const [kalenderId, setKalenderId] = useState("");
   const [ges, setGes] = useState<Gesellschaftsstand>(GESELLSCHAFTEN_START);
   const [vorlage, setVorlage] = useState<Vorlagendatei | null>(null);
+  const [mfh, setMfh] = useState<MfhVorgaben>(STANDARD_MFH_VORGABEN);
 
   useEffect(() => {
     try {
       const roh = localStorage.getItem(SPEICHER);
       if (roh) setEinstellungen({ ...STANDARD, ...(JSON.parse(roh) as Partial<Einstellungen>) });
       setKalenderId(localStorage.getItem(SPEICHER_KALENDER) ?? "");
+      const rohMfh = localStorage.getItem(SPEICHER_MFH);
+      if (rohMfh)
+        setMfh({ ...STANDARD_MFH_VORGABEN, ...(JSON.parse(rohMfh) as Partial<MfhVorgaben>) });
       const rohVorlage = localStorage.getItem(SPEICHER_VORLAGE);
       if (rohVorlage) setVorlage(JSON.parse(rohVorlage) as Vorlagendatei | null);
       const rohG = localStorage.getItem(SPEICHER_GESELLSCHAFTEN);
@@ -145,10 +155,11 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(SPEICHER_KALENDER, kalenderId);
       localStorage.setItem(SPEICHER_GESELLSCHAFTEN, JSON.stringify(ges));
       localStorage.setItem(SPEICHER_VORLAGE, JSON.stringify(vorlage));
+      localStorage.setItem(SPEICHER_MFH, JSON.stringify(mfh));
     } catch {
       // siehe unten
     }
-  }, [vorgaben, bank, ziele, kalenderId, ges, vorlage, bereit]);
+  }, [vorgaben, bank, ziele, kalenderId, ges, vorlage, mfh, bereit]);
 
   useEffect(() => {
     if (!bereit) return;
@@ -220,12 +231,15 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
             };
           return { ...alt, sperren: [...alt.sperren, { ...sp, id: neueId("sperre") }] };
         }),
+      mfhVorgaben: mfh,
+      mfhVorgabenSetzen: (teil) => setMfh((alt) => ({ ...alt, ...teil })),
+      mfhVorgabenZuruecksetzen: () => setMfh(STANDARD_MFH_VORGABEN),
       uebergabeVorlage: vorlage,
       uebergabeVorlageSetzen: setVorlage,
       sperreEntfernen: (id) =>
         setGes((alt) => ({ ...alt, sperren: alt.sperren.filter((x) => x.id !== id) })),
     }),
-    [einstellungen, vorgaben, bank, ziele, kalenderId, ges, vorlage, bereit, setzen],
+    [einstellungen, vorgaben, bank, ziele, kalenderId, ges, vorlage, mfh, bereit, setzen],
   );
 
   return <Kontext.Provider value={wert}>{children}</Kontext.Provider>;

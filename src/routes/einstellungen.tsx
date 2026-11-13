@@ -33,6 +33,7 @@ import { STADTTEIL_NAMEN } from "../lib/stadtteile";
 import { RoutinenPflegen } from "../components/RoutinenPflegen";
 import { GesellschaftenPflegen } from "../components/GesellschaftenPflegen";
 import { VorlagePflegen } from "../components/Uebergabe";
+import { KalkulationsVorgabenMfh } from "../components/KalkulationMfh";
 import { cn } from "../lib/utils";
 import { useVermietung } from "../lib/vermietungStore";
 
@@ -202,6 +203,15 @@ function EinstellungenSeite() {
             behält ihn. Leere Felder rechnen mit der Vorlage aus Timos Excel.
           </p>
           <KalkulationsVorgaben />
+        </section>
+
+        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+          <h2 className="mini-label">Kalkulation MFH</h2>
+          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+            Standardwerte für Mehrfamilien- und Wohn-/Geschäftshäuser (Timos Excel „Grundkalkulation
+            MFH“). Ein Objekt, das einen Wert selbst überschreibt, behält ihn.
+          </p>
+          <KalkulationsVorgabenMfh />
         </section>
 
         {/* ----- Region ----- */}

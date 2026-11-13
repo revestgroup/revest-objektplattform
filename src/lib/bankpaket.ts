@@ -6,6 +6,14 @@
  */
 import { UNTERLAGENARTEN, unterlageVeraltet, type Firmenunterlage } from "./gesellschaften";
 import { berechneEtw, etwEingabe, type EtwVorgaben } from "./kalkulationEtw";
+import {
+  STANDARD_MFH_VORGABEN,
+  berechneMfh,
+  hatMfhKalkulation,
+  mfhEingabe,
+  mfhSoll,
+  type MfhVorgaben,
+} from "./kalkulationMfh";
 import { OBJEKTARTEN, adresse, berechneKennzahlen, f, type Dokument, type Objekt } from "./objekte";
 import {
   ABLAGEZIEL,
@@ -72,6 +80,7 @@ export function bankpaketInhalt(
   firmenunterlagen: Firmenunterlage[],
   gesellschaftName: string,
   heute: Date = new Date(),
+  mfh: MfhVorgaben = STANDARD_MFH_VORGABEN,
 ): Bankpaket {
   const gb = grundbuchstand(o, heute);
   const eintraege: Paketeintrag[] = unterlagenFuer(o)
@@ -113,6 +122,25 @@ export function bankpaketInhalt(
       ["Gesamtinvestition (Mid-Case)", f.eur(Math.round(r.szenarien.mid.gesamtinvestition))],
       ["Finanzierungsbedarf", f.eur(Math.round(e.finanzierungsbetrag))],
       ["Verkaufspreis (Mid-Case)", f.eur(r.szenarien.mid.gesamtverkaufspreis)],
+    ];
+  } else if (hatMfhKalkulation(o) && o.kalkulationMfh) {
+    // MFH / Wohn-/Geschäftshaus (V4): aus der MFH-Kalkulation.
+    const s = mfhSoll(o, o.kalkulationMfh, o.kaufpreis, mfh);
+    const r = berechneMfh(mfhEingabe(o, mfh));
+    kalkulation = [
+      ["Kaufpreis", f.eur(Math.round(s.kaufpreis))],
+      ["Kaufnebenkosten", f.eur(Math.round(s.nebenkosten))],
+      [
+        "Sanierung inkl. Puffer",
+        f.eur(Math.round(s.sanierungAllgemein + s.sanierungEinheiten + s.puffer)),
+      ],
+      ["Gesamtinvestition (GIK)", f.eur(Math.round(s.gik))],
+      [
+        "Finanzierungsbedarf (Fremdkapital)",
+        f.eur(Math.round(s.gik * (1 - mfhEingabe(o, mfh).ekQuoteProzent / 100))),
+      ],
+      ["Verkaufserlöse Einzelvertrieb", f.eur(Math.round(s.erloes))],
+      ["Nettokaltmiete Ist p. a.", f.eur(Math.round(r.nkmIstPa))],
     ];
   } else {
     const k = berechneKennzahlen(o);

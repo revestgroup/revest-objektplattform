@@ -642,6 +642,7 @@ export type Database = {
           geaendert_am: string
           geaendert_von: string | null
           geschoss: string
+          haus: string | null
           id: string
           kaeufer: string | null
           kaeufer_kontakt: string | null
@@ -672,6 +673,7 @@ export type Database = {
           geaendert_am?: string
           geaendert_von?: string | null
           geschoss?: string
+          haus?: string | null
           id?: string
           kaeufer?: string | null
           kaeufer_kontakt?: string | null
@@ -702,6 +704,7 @@ export type Database = {
           geaendert_am?: string
           geaendert_von?: string | null
           geschoss?: string
+          haus?: string | null
           id?: string
           kaeufer?: string | null
           kaeufer_kontakt?: string | null
@@ -2209,6 +2212,7 @@ export type Database = {
           instandhaltungsruecklage: number | null
           jahres_nettokaltmiete: number | null
           kalkulation_etw: Json | null
+          kalkulation_mfh: Json | null
           kaufpreis: number | null
           kuerzel: string | null
           kurznotiz: string | null
@@ -2285,6 +2289,7 @@ export type Database = {
           instandhaltungsruecklage?: number | null
           jahres_nettokaltmiete?: number | null
           kalkulation_etw?: Json | null
+          kalkulation_mfh?: Json | null
           kaufpreis?: number | null
           kuerzel?: string | null
           kurznotiz?: string | null
@@ -2361,6 +2366,7 @@ export type Database = {
           instandhaltungsruecklage?: number | null
           jahres_nettokaltmiete?: number | null
           kalkulation_etw?: Json | null
+          kalkulation_mfh?: Json | null
           kaufpreis?: number | null
           kuerzel?: string | null
           kurznotiz?: string | null

@@ -82,6 +82,8 @@ import { Teilung, TeilungAnstossen } from "./Teilung";
 import { Ruecknahmedialog, Verkaufsdialog } from "./Verkaufsdialog";
 import { Verkaufsplanung } from "./Verkaufsplanung";
 import { KalkulationEtwBlatt } from "./KalkulationEtw";
+import { KalkulationMfhBlatt } from "./KalkulationMfh";
+import { berechneMfh, hatMfhKalkulation, mfhEingabe } from "../lib/kalkulationMfh";
 import { Pruefblatt, Pruefzeichen } from "./Pruefung";
 import { Stufenleiste } from "./Stufenleiste";
 import { NaechsterSchrittLeiste, SchrittMarke } from "./NaechsterSchritt";
@@ -488,20 +490,18 @@ export function ObjektDetail({
 function Kalkulation({ objekt }: { objekt: Objekt }) {
   const [planOffen, setPlanOffen] = useState(false);
 
-  if (objekt.objektart !== "etw") {
-    return (
-      <div>
-        <p className="mx-6 mt-6 rounded-xl border border-linie bg-flaeche-hoch px-3.5 py-2.5 text-[0.74rem] text-grau-stark md:mx-9">
-          MFH-Kalkulation folgt. Bis dahin rechnet hier die bisherige Verkaufsplanung.
-        </p>
-        <Verkaufsplanung objekt={objekt} />
-      </div>
-    );
+  // EFH und Grundstück: weiter die Verkaufsplanung (Timo 13.11.2026).
+  if (objekt.objektart !== "etw" && !hatMfhKalkulation(objekt)) {
+    return <Verkaufsplanung objekt={objekt} />;
   }
 
   return (
     <div>
-      <KalkulationEtwBlatt objekt={objekt} />
+      {objekt.objektart === "etw" ? (
+        <KalkulationEtwBlatt objekt={objekt} />
+      ) : (
+        <KalkulationMfhBlatt objekt={objekt} />
+      )}
       <div className="border-t border-linie">
         <button
           type="button"
@@ -640,7 +640,12 @@ function SteckbriefSpalte({
 }) {
   const k = kennzahlen;
   const plan = berechneVerkaufsplan(objekt, k);
-  const { vorgaben, gesellschaftName } = useEinstellungen();
+  const { vorgaben, gesellschaftName, mfhVorgaben } = useEinstellungen();
+  // MFH / Wohn-/Geschäftshaus: sobald es Einheiten oder eine Kalkulation gibt.
+  const mfhErgebnis =
+    hatMfhKalkulation(objekt) && (objekt.kalkulationMfh || objekt.einheiten.length > 0)
+      ? berechneMfh(mfhEingabe(objekt, mfhVorgaben))
+      : null;
   const { aendern } = useObjekte();
   // Bei ETW die Excel-Kalkulation, sobald sie gerechnet werden kann.
   const etw =
@@ -733,6 +738,21 @@ function SteckbriefSpalte({
             </tbody>
           </table>
         </>
+      ) : mfhErgebnis ? (
+        <>
+          <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-5">
+            <GrossZahl titel="Max. Kaufpreis" wert={f.eurKurz(mfhErgebnis.maxKaufpreis)} />
+            <GrossZahl titel="Angebot" wert={f.eurKurz(mfhErgebnis.angebot)} />
+            <GrossZahl titel="Spielraum" wert={f.eurKurz(mfhErgebnis.spielraum)} />
+            <GrossZahl titel="Gewinn zum Angebot" wert={f.eurKurz(mfhErgebnis.zumAngebot.gewinn)} />
+          </div>
+          <p className="mt-3 text-[0.64rem] leading-relaxed text-grau">
+            Aus der Kalkulation MFH ·{" "}
+            {mfhErgebnis.zumAngebot.margeErloes === null
+              ? "—"
+              : `${(mfhErgebnis.zumAngebot.margeErloes * 100).toLocaleString("de-DE", { maximumFractionDigits: 1 })} % Marge auf Erlös`}
+          </p>
+        </>
       ) : (
         <>
           <div className="mt-4 grid grid-cols-2 gap-x-6 gap-y-5">
@@ -744,9 +764,7 @@ function SteckbriefSpalte({
             <GrossZahl titel="Gewinn" wert={f.eurKurz(plan.rohgewinn)} />
             <GrossZahl titel="Gewinn %" wert={f.prozent(plan.margeProzent)} />
           </div>
-          <p className="mt-3 text-[0.64rem] leading-relaxed text-grau">
-            Aus der Verkaufsplanung. Die MFH-Kalkulation folgt.
-          </p>
+          <p className="mt-3 text-[0.64rem] leading-relaxed text-grau">Aus der Verkaufsplanung.</p>
         </>
       )}
       <button

@@ -43,7 +43,7 @@ const GUT = "text-[#0C5E3A]";
 const SCHLECHT = "text-[#9A2727]";
 
 export function Zahlenblatt({ objekt }: { objekt: Objekt }) {
-  const { vorgaben } = useEinstellungen();
+  const { vorgaben, mfhVorgaben } = useEinstellungen();
   const { buchungen } = useKosten();
   const { aendern } = useObjekte();
   const ankauf = ankaufsdaten(objekt);
@@ -55,8 +55,14 @@ export function Zahlenblatt({ objekt }: { objekt: Objekt }) {
   const daten = stand === "ankauf" && ankauf ? ankauf.daten : aktuelleDaten(objekt);
   const soll = useMemo(
     () =>
-      sollAusStand(objekt, daten, vorgaben, stand === "ankauf" && ankauf ? "ankauf" : "aktuell"),
-    [objekt, daten, vorgaben, stand, ankauf],
+      sollAusStand(
+        objekt,
+        daten,
+        vorgaben,
+        stand === "ankauf" && ankauf ? "ankauf" : "aktuell",
+        mfhVorgaben,
+      ),
+    [objekt, daten, vorgaben, stand, ankauf, mfhVorgaben],
   );
   const r = useMemo(
     () =>

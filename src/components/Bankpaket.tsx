@@ -24,7 +24,7 @@ export function Bankpaketdialog({
   objekt: Objekt;
   schliessen: () => void;
 }) {
-  const { vorgaben, unterlagen, gesellschaftName } = useEinstellungen();
+  const { vorgaben, mfhVorgaben, unterlagen, gesellschaftName } = useEinstellungen();
   const { rolle } = useCockpit();
   const gf = rolle === "gf";
   const paket = useMemo(
@@ -34,8 +34,10 @@ export function Bankpaketdialog({
         vorgaben,
         gf ? unterlagen : [],
         gesellschaftName(objekt.gesellschaft),
+        new Date(),
+        mfhVorgaben,
       ),
-    [objekt, vorgaben, unterlagen, gf, gesellschaftName],
+    [objekt, vorgaben, mfhVorgaben, unterlagen, gf, gesellschaftName],
   );
   const [imBrowser, setImBrowser] = useState<Set<string> | null>(null);
   const [laeuft, setLaeuft] = useState(false);

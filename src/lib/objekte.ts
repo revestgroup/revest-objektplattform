@@ -7,6 +7,7 @@
  */
 
 import type { EtwKalkulation } from "./kalkulationEtw";
+import type { MfhKalkulation } from "./kalkulationMfh";
 import type { Pruefung } from "./pruefung";
 import type { Ummeldung } from "./ummeldungen";
 import type { Nachberechnungszeile } from "./nachberechnung";
@@ -279,6 +280,8 @@ export interface Einheit {
   verkaufsstatus?: Verkaufsstatus;
   /** Tatsächlicher Verkaufspreis; `verkaufspreis` ist der Soll-Abgabepreis. */
   verkaufspreisIst?: number | null;
+  /** Welches Haus im Paket (z. B. „Kasernstr. 8“) — seit V4. */
+  haus?: string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -1059,6 +1062,8 @@ export interface Objekt {
   pruefung?: Pruefung | null;
   /** Kalkulation nach Timos Excel (nur ETW). Siehe `kalkulationEtw.ts`. */
   kalkulationEtw?: EtwKalkulation | null;
+  /** Kalkulation Mehrfamilienhaus (MFH, Wohn-/Geschäftshaus). Siehe `kalkulationMfh.ts`. */
+  kalkulationMfh?: MfhKalkulation | null;
   angebote: Angebot[];
   sanierung: Sanierungsposten[];
   verlauf: Verlaufseintrag[];
@@ -1703,6 +1708,8 @@ export interface Kalkulationsstand {
     kaufpreis: number | null;
     kalkulationEtw: EtwKalkulation | null;
     verkaufsplan: Verkaufsplan | null;
+    /** Seit V4 (MFH, Wohn-/Geschäftshaus). Fehlt bei älteren Ständen. */
+    kalkulationMfh?: MfhKalkulation | null;
   };
   /** Gesetzt = nicht mehr änderbar. */
   eingefrorenAm: string | null;
@@ -1716,6 +1723,7 @@ export function ankaufsstandEinfrieren(o: Objekt, jetzt: Date = new Date()): Kal
     kaufpreis: o.kaufpreis,
     kalkulationEtw: o.kalkulationEtw ? structuredClone(o.kalkulationEtw) : null,
     verkaufsplan: o.verkaufsplan ? structuredClone(o.verkaufsplan) : null,
+    kalkulationMfh: o.kalkulationMfh ? structuredClone(o.kalkulationMfh) : null,
   };
   return [
     ...vorhanden.filter((s) => s.art !== "ankauf"),

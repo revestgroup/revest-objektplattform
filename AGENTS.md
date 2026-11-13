@@ -156,6 +156,16 @@ Vorgabe ist `KALKULATION_ETW.md` (Timos Excel, liegt lokal unter `docs/planung`,
 nach jeder Änderung an der Rechnung `bun run test` laufen lassen. Standardwerte und
 Katalogpreise liegen in den Einstellungen, Abweichungen je Objekt in `kalkulationEtw`.
 
+## Kalkulation MFH (Vereinfachung V4)
+
+Für MFH und Wohn-/Geschäftshaus (EFH bleibt bei der Verkaufsplanung). Rechenkern `src/lib/kalkulationMfh.ts`
+(Tests mit den Werten aus Timos Excel „Grundkalkulation MFH“, Nebenkosten hier einzeln statt pauschal 10 %),
+Reiter `components/KalkulationMfh.tsx` (Hausübersicht · Einheiten · Sanierung im Detail). Residual zirkelfrei,
+zwei Spalten „Zum Angebot“ / „Max. bei Zielmarge“, Kaufpreis je Haus anteilig nach Erlös, Rendite-Check je Einheit
+(Gewerbe mit eigener Zielrendite). Eingaben in `Objekt.kalkulationMfh`, Standardwerte in den Einstellungen
+(`revest.kalkulationsvorgaben.mfh.v1`). „Als Einheiten anlegen“ (`alsEinheiten`) ergänzt `Objekt.einheiten`
+(mit `haus`), nichts wird gelöscht. Zahlen, Abschluss, Bankpaket und Stand Ankauf nehmen das Soll über `mfhSoll`.
+
 ## Checkliste Ankauf
 
 `src/lib/pruefung.ts` (Tests daneben): 24 Unterlagen in drei Gruppen (Basis · Objektart · Intern),

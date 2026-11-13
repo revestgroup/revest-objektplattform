@@ -18,6 +18,12 @@ import {
 } from "./kalkulationEtw";
 import type { Kostenbuchung } from "./kosten";
 import {
+  STANDARD_MFH_VORGABEN,
+  hatMfhKalkulation,
+  mfhSoll,
+  type MfhVorgaben,
+} from "./kalkulationMfh";
+import {
   GEWERK_TITEL,
   GRUNDERWERBSTEUER,
   NOTAR_SATZ,
@@ -64,6 +70,7 @@ export function aktuelleDaten(o: Objekt): Standdaten {
     kaufpreis: o.kaufpreis,
     kalkulationEtw: o.kalkulationEtw ?? null,
     verkaufsplan: o.verkaufsplan ?? null,
+    kalkulationMfh: o.kalkulationMfh ?? null,
   };
 }
 
@@ -85,7 +92,56 @@ export function sollAusStand(
   daten: Standdaten,
   vorgaben: EtwVorgaben,
   art: "ankauf" | "aktuell",
+  mfh: MfhVorgaben = STANDARD_MFH_VORGABEN,
 ): Sollstand {
+  // MFH / Wohn-/Geschäftshaus mit Kalkulation (V4): Soll aus der MFH-Kalkulation.
+  if (hatMfhKalkulation(o) && daten.kalkulationMfh) {
+    const s = mfhSoll(o, daten.kalkulationMfh, daten.kaufpreis, mfh);
+    const pos: Sollposition[] = [
+      { id: "ankauf.kaufpreis", gruppe: "ankauf", titel: "Kaufpreis", soll: s.kaufpreis },
+      { id: "ankauf.grest", gruppe: "ankauf", titel: "Grunderwerbsteuer", soll: s.grest },
+      { id: "ankauf.notar", gruppe: "ankauf", titel: "Notar / Grundbuch", soll: s.notar },
+    ];
+    if (s.makler > 0)
+      pos.push({ id: "ankauf.makler", gruppe: "ankauf", titel: "Makler Ankauf", soll: s.makler });
+    pos.push(
+      {
+        id: "sanierung.allgemein",
+        gruppe: "sanierung",
+        titel: "Allgemein",
+        soll: s.sanierungAllgemein,
+      },
+      {
+        id: "sanierung.einheiten",
+        gruppe: "sanierung",
+        titel: "Je Einheit",
+        soll: s.sanierungEinheiten,
+      },
+      { id: "sanierung.puffer", gruppe: "sanierung", titel: "Puffer", soll: s.puffer },
+      {
+        id: "laufend.finanzierung",
+        gruppe: "laufend",
+        titel: "Finanzierung (Zinsen)",
+        soll: s.zinsen,
+      },
+      {
+        id: "laufend.ruecklagen",
+        gruppe: "laufend",
+        titel: "Rücklagen Verwaltung / WEG",
+        soll: s.ruecklagen,
+      },
+      { id: "verkauf.vermarktung", gruppe: "verkauf", titel: "Vertrieb", soll: s.vertrieb },
+    );
+    const einheitenErloes = o.einheiten.reduce((x, e) => x + (sollpreis(e) ?? 0), 0);
+    const vollstaendig = o.einheiten.length > 0 && o.einheiten.every((e) => sollpreis(e) !== null);
+    return {
+      positionen: pos,
+      // Nach „Als Einheiten anlegen“ zählen die Preise der Einheiten, sonst die der Kalkulation.
+      erloes: vollstaendig ? einheitenErloes : s.erloes,
+      miete: s.miete,
+      ohnePreis: 0,
+    };
+  }
   if (o.objektart === "etw") {
     const sicht: Objekt = {
       ...o,

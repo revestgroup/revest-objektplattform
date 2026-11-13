@@ -5,6 +5,12 @@
  * Phase 2: Ist-Kosten kommen über das Objektkürzel aus Qonto, der Datenraum
  * wird im Drive freigegeben. Die Felder hier sind dafür schon da.
  */
+import {
+  STANDARD_MFH_VORGABEN,
+  hatMfhKalkulation,
+  mfhSoll,
+  type MfhVorgaben,
+} from "./kalkulationMfh";
 import { berechneEtw, etwEingabe, type EtwVorgaben } from "./kalkulationEtw";
 import { aufteilen, stichtagFuer } from "./nachberechnung";
 import {
@@ -119,7 +125,11 @@ export interface Soll {
  * Seit V2 gilt der beim Deal eingefrorene Stand „Ankauf“, sobald es ihn gibt —
  * daran wird das Projekt gemessen, nicht an später angepassten Zahlen.
  */
-export function sollWerte(objekt: Objekt, vorgaben: EtwVorgaben): Soll {
+export function sollWerte(
+  objekt: Objekt,
+  vorgaben: EtwVorgaben,
+  mfh: MfhVorgaben = STANDARD_MFH_VORGABEN,
+): Soll {
   const ankauf = (objekt.kalkulationStaende ?? []).find(
     (x) => x.art === "ankauf" && x.eingefrorenAm,
   );
@@ -129,9 +139,26 @@ export function sollWerte(objekt: Objekt, vorgaben: EtwVorgaben): Soll {
         kaufpreis: ankauf.daten.kaufpreis,
         kalkulationEtw: ankauf.daten.kalkulationEtw,
         verkaufsplan: ankauf.daten.verkaufsplan,
+        kalkulationMfh: ankauf.daten.kalkulationMfh ?? objekt.kalkulationMfh,
       }
     : objekt;
   const stand = ankauf ? " · Stand Ankauf" : "";
+  // MFH / Wohn-/Geschäftshaus (V4): Soll aus der MFH-Kalkulation zum Kaufpreis.
+  if (hatMfhKalkulation(o) && o.kalkulationMfh) {
+    const s = mfhSoll(o, o.kalkulationMfh, o.kaufpreis, mfh);
+    return {
+      werte: {
+        kaufpreis: s.kaufpreis,
+        nebenkosten: s.nebenkosten,
+        aufwertung: s.sanierungAllgemein + s.sanierungEinheiten + s.puffer,
+        bewirtschaftung: s.ruecklagen,
+        finanzierung: s.zinsen - s.miete,
+        vermarktung: s.vertrieb,
+      },
+      verkauf: s.erloes,
+      quelle: `Kalkulation MFH${stand}`,
+    };
+  }
   if (o.objektart === "etw" && o.kalkulationEtw) {
     const ein = etwEingabe(o, vorgaben);
     const e = berechneEtw(ein);
@@ -204,12 +231,13 @@ export interface Nachkalkzeile {
 export function nachkalkulation(
   o: Objekt,
   vorgaben: EtwVorgaben,
+  mfh: MfhVorgaben = STANDARD_MFH_VORGABEN,
 ): {
   zeilen: Nachkalkzeile[];
   quelle: string;
   vollstaendig: boolean;
 } {
-  const soll = sollWerte(o, vorgaben);
+  const soll = sollWerte(o, vorgaben, mfh);
   const vorschlag = istVorschlag(o);
   const gesetzt = o.nachkalkulation?.ist ?? {};
   const ist = (p: Kalkposition) => gesetzt[p] ?? vorschlag[p] ?? null;
