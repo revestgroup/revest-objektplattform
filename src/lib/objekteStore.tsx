@@ -10,7 +10,15 @@
  * Reload nicht, und Dateien im localStorage sprengen das Limit. Was Timo in
  * einer Sitzung hochlädt, bleibt in dieser Sitzung sichtbar.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 
 import type {
@@ -43,6 +51,29 @@ import { verkaufAusAltstand } from "./projekt";
 import { dateiAblegen } from "./dateispeicher";
 import { ablageAnwenden } from "./ablage";
 import { MOCK_KONTAKTE } from "./mockKontakte";
+import { useAuth } from "./auth";
+import { DATENQUELLE } from "./db/client";
+import { fehlertext, meldung } from "./db/meldungen";
+import {
+  NOCH_LOKAL,
+  dokumenteSchreiben,
+  eintraegeSchreiben,
+  objektZuZeile,
+  objekteLaden,
+  objekteSchreiben,
+  type Objektdokument,
+  type Objekteintrag,
+} from "./db/objekte";
+import { useSpiegel } from "./db/spiegel";
+
+/**
+ * Modus supabase (S4a): Objekte (Haupttabelle), Dokumente und Verlauf aus der
+ * Datenbank, keine Beispieldaten, nichts im localStorage. Kontakte-Register
+ * und die Unterlisten am Objekt folgen mit S4b — Änderungen daran melden sich.
+ */
+const DB = DATENQUELLE === "supabase";
+const abdruckNochLokal = (o: Objekt) =>
+  JSON.stringify([...NOCH_LOKAL.map((k) => o[k] ?? null), o.infos?.schluesselboxCode ?? null]);
 import {
   STANDARD_KATEGORIEN,
   istDerselbe,
@@ -260,12 +291,72 @@ function eintrag(art: Verlaufseintrag["art"], text: string, vonHand?: boolean): 
 }
 
 export function ObjekteProvider({ children }: { children: ReactNode }) {
-  const [objekte, setObjekte] = useState<Objekt[]>(START.objekte);
-  const [register, setRegister] = useState<Kontaktdatensatz[]>(START.register);
+  const [objekte, setObjekte] = useState<Objekt[]>(DB ? [] : START.objekte);
+  const [register, setRegister] = useState<Kontaktdatensatz[]>(DB ? [] : START.register);
   const [kategorien, setKategorien] = useState<Kategorie[]>(STANDARD_KATEGORIEN);
   const [bereit, setBereit] = useState(false);
 
+  // ----- Modus supabase -----
+  const { nutzer } = useAuth();
+  const nutzerId = nutzer?.id ?? null;
+  const dbAktiv = DB && bereit;
+  const dokumente = useMemo<Objektdokument[]>(
+    () => objekte.flatMap((o) => o.dokumente.map((d) => ({ ...d, objektId: o.id }))),
+    [objekte],
+  );
+  const eintraege = useMemo<Objekteintrag[]>(
+    () => objekte.flatMap((o) => o.verlauf.map((e) => ({ ...e, objektId: o.id }))),
+    [objekte],
+  );
+  const spObjekte = useSpiegel("Objekte", dbAktiv, objekte, objekteSchreiben, (o) =>
+    JSON.stringify(objektZuZeile(o)),
+  );
+  const spDokumente = useSpiegel("Dokumente", dbAktiv, dokumente, dokumenteSchreiben);
+  const spEintraege = useSpiegel("Verlauf", dbAktiv, eintraege, eintraegeSchreiben);
+  const nochLokal = useRef(new Map<string, string>());
+
   useEffect(() => {
+    if (!DB || !nutzerId) return;
+    let lebt = true;
+    objekteLaden()
+      .then((geladen) => {
+        if (!lebt) return;
+        // Wie beim Mutieren ergänzen, damit selbst angelegte Ummeldungen/Platzhalter
+        // nicht als Änderung an den S4b-Listen zählen.
+        const liste = geladen.map((o) => mitAbgleich(mitUmmeldungen(o)));
+        spObjekte.basis(liste);
+        spDokumente.basis(liste.flatMap((o) => o.dokumente.map((d) => ({ ...d, objektId: o.id }))));
+        spEintraege.basis(liste.flatMap((o) => o.verlauf.map((e) => ({ ...e, objektId: o.id }))));
+        nochLokal.current = new Map(liste.map((o) => [o.id, abdruckNochLokal(o)]));
+        setObjekte(liste);
+        setBereit(true);
+      })
+      .catch((e: unknown) => meldung(`Objekte: nicht geladen — ${fehlertext(e)}`));
+    return () => {
+      lebt = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur bei Anmeldung neu laden
+  }, [nutzerId]);
+
+  // Unterlisten, die erst mit S4b in Supabase landen: nicht still verlieren, sondern melden.
+  useEffect(() => {
+    if (!dbAktiv) return;
+    for (const o of objekte) {
+      const a = abdruckNochLokal(o);
+      const vorher = nochLokal.current.get(o.id);
+      if (vorher !== undefined && vorher !== a) {
+        nochLokal.current.set(o.id, a);
+        meldung(
+          `${o.kuerzel ?? o.strasse}: Kontakte, Einheiten und weitere Listen am Objekt werden erst mit S4b in Supabase gespeichert — diese Änderung geht beim Neuladen verloren.`,
+          "hinweis",
+        );
+      }
+      if (vorher === undefined) nochLokal.current.set(o.id, a);
+    }
+  }, [objekte, dbAktiv]);
+
+  useEffect(() => {
+    if (DB) return;
     try {
       const roh = localStorage.getItem(SPEICHER);
       const rohR = localStorage.getItem(SPEICHER_REGISTER);
@@ -286,7 +377,7 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!bereit) return;
+    if (DB || !bereit) return;
     try {
       localStorage.setItem(SPEICHER_REGISTER, JSON.stringify(register));
       localStorage.setItem(SPEICHER_KATEGORIEN, JSON.stringify(kategorien));
@@ -298,7 +389,7 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
   // Ein Kontakt, der am Objekt neu eingetragen wurde, kommt ins Register —
   // oder findet dort seinen Zwilling. An einer Stelle statt an jedem Formular.
   useEffect(() => {
-    if (!bereit) return;
+    if (DB || !bereit) return;
     const offen = objekte.some((o) =>
       o.kontakte.some(
         (k) => k.name.trim() && (!k.kontaktId || !register.some((r) => r.id === k.kontaktId)),
@@ -311,7 +402,7 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
   }, [objekte, register, bereit]);
 
   useEffect(() => {
-    if (!bereit) return;
+    if (DB || !bereit) return;
     try {
       localStorage.setItem(SPEICHER, JSON.stringify(fuerSpeicher(objekte)));
     } catch {
@@ -382,7 +473,17 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
           verlauf: verlaufstext ? [...o.verlauf, eintrag("notiz", verlaufstext, false)] : o.verlauf,
         })),
 
-      loeschen: (id) => setObjekte((alt) => alt.filter((o) => o.id !== id)),
+      loeschen: (id) => {
+        // In Supabase gibt es kein endgültiges Löschen — archiviert bleibt archiviert.
+        if (DB) {
+          meldung(
+            "Endgültig löschen gibt es in der Datenbank nicht — das Objekt bleibt im Archiv.",
+            "hinweis",
+          );
+          return;
+        }
+        setObjekte((alt) => alt.filter((o) => o.id !== id));
+      },
 
       // Ab „Angekauft“ ist das Kürzel Pflicht. Wer per Drag & Drop oder
       // Stufenknopf dorthin springt, statt den Deal-Dialog zu nehmen, bekommt
@@ -702,6 +803,8 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
         })),
 
       zuruecksetzen: () => {
+        // Nie Beispieldaten in die Datenbank schreiben.
+        if (DB) return;
         setObjekte(START.objekte);
         setRegister(START.register);
       },

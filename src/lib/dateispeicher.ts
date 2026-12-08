@@ -1,6 +1,13 @@
+import { DATENQUELLE } from "./db/client";
+import { speicherAblegen, speicherLesen, speicherVorhanden } from "./db/dateien";
+import { fehlertext, meldung } from "./db/meldungen";
+
+/** Modus supabase: Inhalte in Supabase Storage statt im Browser (S4a). */
+const IN_SUPABASE = DATENQUELLE === "supabase";
+
 /**
- * Dateiinhalte im Browser (IndexedDB) — bis S4 die Dateien in den Buckets
- * `firma` bzw. `vertraulich` liegen. Am Objekt steht weiter nur Name, Ordner
+ * Dateiinhalte — im Modus `local` im Browser (IndexedDB), im Modus `supabase`
+ * in den Buckets `firma` bzw. `vertraulich` (`db/dateien.ts`). Am Objekt steht weiter nur Name, Ordner
  * und Größe; der Inhalt hängt hier unter der Dokument-ID (bzw.
  * `unterlage:<id>` für Firmenunterlagen).
  *
@@ -26,6 +33,11 @@ function oeffnen(): Promise<IDBDatabase | null> {
 }
 
 export async function dateiAblegen(schluessel: string, datei: Blob): Promise<boolean> {
+  if (IN_SUPABASE)
+    return speicherAblegen(schluessel, datei).catch((e: unknown) => {
+      meldung(`Datei nicht hochgeladen — ${fehlertext(e)}`);
+      return false;
+    });
   const db = await oeffnen();
   if (!db) return false;
   return new Promise((fertig) => {
@@ -41,6 +53,7 @@ export async function dateiAblegen(schluessel: string, datei: Blob): Promise<boo
 }
 
 export async function dateiLesen(schluessel: string): Promise<Blob | null> {
+  if (IN_SUPABASE) return speicherLesen(schluessel);
   const db = await oeffnen();
   if (!db) return null;
   return new Promise((fertig) => {
@@ -56,6 +69,7 @@ export async function dateiLesen(schluessel: string): Promise<Blob | null> {
 
 /** Welche der Schlüssel einen Inhalt haben — für „liegt nicht im Browser“. */
 export async function vorhandene(schluessel: string[]): Promise<Set<string>> {
+  if (IN_SUPABASE) return speicherVorhanden(schluessel).catch(() => new Set<string>());
   const da = new Set<string>();
   await Promise.all(
     schluessel.map(async (s) => {

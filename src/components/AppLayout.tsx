@@ -25,7 +25,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useAuth } from "../lib/auth";
 import { useBackoffice } from "../lib/backofficeStore";
+import { bereichFuerPfad } from "../lib/bereiche";
+import { useEinstellungen } from "../lib/einstellungenStore";
 import { cn } from "../lib/utils";
+import { DbMeldung } from "./DbMeldung";
 
 /**
  * Die Reihenfolge ist der Arbeitsweg: im Cockpit sehen, was ansteht, im
@@ -70,12 +73,23 @@ export function AppLayout({ children }: { children?: ReactNode }) {
         {children}
       </main>
       <Unterleiste />
+      <DbMeldung />
     </div>
   );
 }
 
+/** Menüpunkte der freigegebenen Bereiche (Einstellungen immer). */
+function useNavigation() {
+  const { bereiche } = useEinstellungen();
+  return NAVIGATION.filter((n) => {
+    const b = bereichFuerPfad(n.zu);
+    return b === null || bereiche.includes(b);
+  });
+}
+
 function Seitenleiste() {
   const { nutzer, abmelden } = useAuth();
+  const navigation = useNavigation();
   // Ziel: Posteingang abends leer. Die Zahl steht deshalb immer im Blick.
   const { karten } = useBackoffice();
   const posteingang = karten.filter((k) => k.spalte === "posteingang").length;
@@ -93,7 +107,7 @@ function Seitenleiste() {
       </div>
 
       <nav className="flex flex-1 flex-col gap-px p-2">
-        {NAVIGATION.map(({ zu, titel, icon: Icon }) => (
+        {navigation.map(({ zu, titel, icon: Icon }) => (
           <Link
             key={zu}
             to={zu}
@@ -215,9 +229,14 @@ function Kopfzeile() {
 
 /** Auf dem Telefon wandert die Navigation nach unten — ohne Einstellungen. */
 function Unterleiste() {
+  const navigation = useNavigation().filter((n) => n.zu !== "/einstellungen");
+  // Sind nur wenige Bereiche frei (z. B. nur Backoffice), stehen sie hier unten, auch wenn sonst nicht.
+  const unten = navigation.filter((n) => n.unten);
+  const liste =
+    unten.length >= 4 ? unten : [...unten, ...navigation.filter((n) => !n.unten)].slice(0, 5);
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 flex h-14 border-t border-linie bg-flaeche pb-[env(safe-area-inset-bottom)] md:hidden">
-      {NAVIGATION.filter(({ unten }) => unten).map(({ zu, kurz, icon: Icon }) => (
+      {liste.map(({ zu, kurz, icon: Icon }) => (
         <Link
           key={zu}
           to={zu}

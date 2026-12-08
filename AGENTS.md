@@ -71,6 +71,21 @@ Profil an (GF-Adresse → `gf`, sonst `backoffice`). `auth.tsx` nutzt im Modus `
 im Modus `local` weiter die Kennwort-Tür. Backoffice-Nutzer haben im Cockpit keinen Rollenumschalter (`rolleFest`).
 In Supabase (Authentication → URL Configuration) müssen Site-URL und Redirect-URLs zur App-Adresse passen.
 
+Umstellung S4a (Modus `supabase`, Migration `20261208100018` Bucket `firma` alle Dateitypen):
+- Speicher bleiben React-State; `db/spiegel.ts` (`useSpiegel`) gleicht nach jeder Änderung ab (400 ms gesammelt),
+  schreibt nur Geändertes per upsert (Zeilen mit gleichen Feldern zusammen, `nachFeldern`), Entferntes wird
+  archiviert. Fehler erscheinen als Meldung (`db/meldungen.ts`, `components/DbMeldung.tsx`), nie still.
+- In Supabase: Aufgaben + Board (`db/aufgaben.ts`), Gesellschaften/Unterlagen/Sperren/Ablage-Regeln/Bereiche
+  (`db/einstellungen.ts`), Briefkasten = Mails (`db/posteingang.ts`, Ansicht „Briefkasten“ auf `/backoffice`),
+  Objekte-Haupttabelle + Dokumente + Verlauf (`db/objekte.ts`), Dateien in Storage (`db/dateien.ts` hinter
+  `dateispeicher.ts`: `unterlage:` → `vertraulich`, sonst `firma`). Keine Beispieldaten, kein localStorage dafür.
+- Noch lokal bis S4b (`NOCH_LOKAL`): Kontakte-Register und Unterlisten am Objekt (Einheiten, Ummeldungen …),
+  Schlüsselbox-Code; Änderungen daran melden sich. Ankauf-Eingang (Mail → Eingang wird Karte), übrige Einstellungen,
+  Cockpit-Rest, Vermietung, Kosten, Persönlich folgen in S4b–d.
+- Bereiche freigeben: `lib/bereiche.ts` (`IN_SUPABASE` wächst mit S4b–d), Einstellung nur GF (`einstellungen.bereiche`),
+  Menü (`useNavigation`), Adressschutz in `Schleuse`, Startseite = erster freier Bereich.
+- Testdaten nur revest-test: `supabase/testdaten/revest_test.sql` (erfunden, mehrfach ausführbar).
+
 ## Vereinfachung V1 (App, Modus local)
 
 - Gesellschaften: `lib/gesellschaften.ts`, gepflegt in den Einstellungen (`revest.gesellschaften.v1`),

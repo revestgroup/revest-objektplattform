@@ -13,7 +13,8 @@ import { useEffect, type ReactNode } from "react";
 
 import { AppLayout } from "../components/AppLayout";
 import { AuthProvider, useAuth } from "../lib/auth";
-import { EinstellungenProvider } from "../lib/einstellungenStore";
+import { pfadErlaubt, startpfad } from "../lib/bereiche";
+import { EinstellungenProvider, useEinstellungen } from "../lib/einstellungenStore";
 import { ObjekteProvider } from "../lib/objekteStore";
 import { AufgabenProvider } from "../lib/aufgabenStore";
 import { VermietungProvider } from "../lib/vermietungStore";
@@ -117,19 +118,24 @@ function RootComponent() {
  */
 function Schleuse() {
   const { nutzer, bereit } = useAuth();
+  const { bereiche, firmaBereit } = useEinstellungen();
   const pfad = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const istAnmeldung = pfad === "/";
+  // Nicht freigegebene Bereiche sind per Adresse nicht erreichbar (S4a).
+  const erlaubt = pfadErlaubt(pfad, bereiche);
 
   useEffect(() => {
     if (!bereit) return;
     if (!nutzer && !istAnmeldung) navigate({ to: "/", replace: true });
-  }, [bereit, nutzer, istAnmeldung, navigate]);
+    else if (nutzer && firmaBereit && !erlaubt)
+      navigate({ to: startpfad(bereiche), replace: true });
+  }, [bereit, nutzer, istAnmeldung, navigate, firmaBereit, erlaubt, bereiche]);
 
   if (istAnmeldung) return <Outlet />;
 
-  // Bis die Sitzung geprüft ist: Rahmen steht, Inhalt bleibt leer.
-  if (!bereit || !nutzer) return <AppLayout />;
+  // Bis Sitzung und Freigaben geprüft sind: Rahmen steht, Inhalt bleibt leer.
+  if (!bereit || !nutzer || !firmaBereit || !erlaubt) return <AppLayout />;
 
   return (
     <AppLayout>

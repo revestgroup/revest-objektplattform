@@ -11,6 +11,13 @@ import type { ReactNode } from "react";
 
 import { useAufgaben } from "./aufgabenStore";
 import { useAuth } from "./auth";
+import { DATENQUELLE } from "./db/client";
+import { fehlertext, meldung } from "./db/meldungen";
+import { mailsLaden, mailsSchreiben } from "./db/posteingang";
+import { useSpiegel } from "./db/spiegel";
+
+/** Modus supabase (S4a): Briefkasten-Mails aus der Datenbank; der Rest des Cockpits bis S4d im Browser. */
+const DB = DATENQUELLE === "supabase";
 import {
   STANDARD_BEREICHE,
   rolleLesen,
@@ -118,12 +125,36 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
   const rolle: Rolle = festeRolle ? "backoffice" : gewaehlt;
   const [stand, setStand] = useState<Stand>(LEER);
   const [bereit, setBereit] = useState(false);
+  const nutzerId = nutzer?.id ?? null;
+  const [mailsBereit, setMailsBereit] = useState(false);
+  const spMails = useSpiegel("Briefkasten", DB && mailsBereit, stand.mails, mailsSchreiben);
+
+  useEffect(() => {
+    if (!DB || !nutzerId) return;
+    let lebt = true;
+    mailsLaden()
+      .then((mails) => {
+        if (!lebt) return;
+        spMails.basis(mails);
+        setStand((s) => ({ ...s, mails }));
+        setMailsBereit(true);
+      })
+      .catch((e: unknown) => meldung(`Briefkasten: nicht geladen — ${fehlertext(e)}`));
+    return () => {
+      lebt = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur bei Anmeldung neu laden
+  }, [nutzerId]);
 
   useEffect(() => {
     try {
       setRolle(rolleLesen(localStorage.getItem(SPEICHER_ROLLE)));
       const roh = localStorage.getItem(SPEICHER);
-      if (roh) setStand({ ...LEER, ...(JSON.parse(roh) as Partial<Stand>) });
+      if (roh) {
+        const alt = { ...LEER, ...(JSON.parse(roh) as Partial<Stand>) };
+        // In Supabase kommen die Mails aus der Datenbank, nicht aus dem Browser.
+        setStand(DB ? { ...alt, mails: [] } : alt);
+      }
     } catch {
       // Beschädigter oder gesperrter Speicher: leer anfangen.
     }
@@ -134,7 +165,12 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
     if (!bereit) return;
     try {
       localStorage.setItem(SPEICHER_ROLLE, gewaehlt);
-      localStorage.setItem(SPEICHER, JSON.stringify(stand));
+      // Modus supabase: Mails nie in den Browser schreiben. Ein früherer lokaler Stand bleibt dabei stehen.
+      if (DB) {
+        const roh = localStorage.getItem(SPEICHER);
+        const alteMails = roh ? ((JSON.parse(roh) as Partial<Stand>).mails ?? []) : [];
+        localStorage.setItem(SPEICHER, JSON.stringify({ ...stand, mails: alteMails }));
+      } else localStorage.setItem(SPEICHER, JSON.stringify(stand));
     } catch {
       // Speicher voll oder gesperrt — die Sitzung läuft trotzdem weiter.
     }

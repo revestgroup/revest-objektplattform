@@ -21,6 +21,26 @@ import {
   type Gesellschaft,
   type Ordnersperre,
 } from "./gesellschaften";
+import { useAuth } from "./auth";
+import { freigegeben, type BereichId } from "./bereiche";
+import { DATENQUELLE } from "./db/client";
+import {
+  bereicheSchreiben,
+  firmenstandLaden,
+  gesellschaftenSchreiben,
+  regelnSchreiben,
+  sperrenSchreiben,
+  unterlagenSchreiben,
+} from "./db/einstellungen";
+import { fehlertext, meldung } from "./db/meldungen";
+import { useSpiegel } from "./db/spiegel";
+
+/**
+ * Modus supabase (S4a): Gesellschaften, Firmenunterlagen, Ordnersperren,
+ * Ablage-Regeln und Bereiche kommen aus der Datenbank. Die übrigen
+ * Einstellungen bleiben bis S4d im Browser.
+ */
+const DB = DATENQUELLE === "supabase";
 
 const SPEICHER = "revest.einstellungen.v1";
 /** Eigener Schlüssel: Zahlen statt Schalter, und ein Zurücksetzen der Schalter soll sie nicht treffen. */
@@ -39,6 +59,8 @@ const SPEICHER_ABLAGEREGELN = "revest.ablageregeln.v1";
 const SPEICHER_MFH = "revest.kalkulationsvorgaben.mfh.v1";
 /** Vorlage Übergabeprotokoll — seit V2 zentral statt je Objekt. */
 const SPEICHER_VORLAGE = "revest.uebergabevorlage.v1";
+/** Bereichsfreigabe im Modus local (in Supabase: `einstellungen.bereiche`). */
+const SPEICHER_BEREICHE = "revest.bereiche.v1";
 
 export interface Vorlagendatei {
   name: string;
@@ -104,6 +126,12 @@ interface StoreWert {
   mfhVorgabenZuruecksetzen: () => void;
   uebergabeVorlage: Vorlagendatei | null;
   uebergabeVorlageSetzen: (v: Vorlagendatei | null) => void;
+  /** Freigegebene Bereiche (Menü, Adressen) — gilt für alle. */
+  bereiche: BereichId[];
+  /** Nur GF (in Supabase per Regel geprüft). */
+  bereicheSetzen: (frei: BereichId[]) => void;
+  /** Firmendaten (Gesellschaften, Bereiche) geladen — vorher nichts umleiten. */
+  firmaBereit: boolean;
 }
 
 const Kontext = createContext<StoreWert | null>(null);
@@ -119,20 +147,57 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
   const [vorlage, setVorlage] = useState<Vorlagendatei | null>(null);
   const [mfh, setMfh] = useState<MfhVorgaben>(STANDARD_MFH_VORGABEN);
   const [ablageRegeln, setAblageRegeln] = useState<Ablageregel[]>([]);
+  const [bereicheRoh, setBereicheRoh] = useState<string[] | null>(null);
+  const [firmaBereit, setFirmaBereit] = useState(!DB);
+  const { nutzer } = useAuth();
+  const nutzerId = nutzer?.id ?? null;
+  const aktiv = DB && firmaBereit;
+  const spGes = useSpiegel("Gesellschaften", aktiv, ges.gesellschaften, gesellschaftenSchreiben);
+  const spUnt = useSpiegel("Firmenunterlagen", aktiv, ges.unterlagen, unterlagenSchreiben);
+  const spSperren = useSpiegel("Ordnersperren", aktiv, ges.sperren, sperrenSchreiben);
+  const spRegeln = useSpiegel("Ablage-Regeln", aktiv, ablageRegeln, regelnSchreiben);
+
+  useEffect(() => {
+    if (!DB || !nutzerId) return;
+    let lebt = true;
+    firmenstandLaden()
+      .then((f) => {
+        if (!lebt) return;
+        spGes.basis(f.gesellschaften);
+        spUnt.basis(f.unterlagen);
+        spSperren.basis(f.sperren);
+        spRegeln.basis(f.ablageRegeln);
+        setGes({ gesellschaften: f.gesellschaften, unterlagen: f.unterlagen, sperren: f.sperren });
+        setAblageRegeln(f.ablageRegeln);
+        setBereicheRoh(f.bereiche);
+        setFirmaBereit(true);
+      })
+      .catch((e: unknown) => {
+        meldung(`Einstellungen: nicht geladen — ${fehlertext(e)}`);
+        // Weiterarbeiten mit Standard-Freigabe; geschrieben wird ohne geladenen Stand nichts.
+        if (lebt) setFirmaBereit(true);
+      });
+    return () => {
+      lebt = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur bei Anmeldung neu laden
+  }, [nutzerId]);
 
   useEffect(() => {
     try {
       const roh = localStorage.getItem(SPEICHER);
       if (roh) setEinstellungen({ ...STANDARD, ...(JSON.parse(roh) as Partial<Einstellungen>) });
       setKalenderId(localStorage.getItem(SPEICHER_KALENDER) ?? "");
-      const rohRegeln = localStorage.getItem(SPEICHER_ABLAGEREGELN);
+      const rohBereiche = DB ? null : localStorage.getItem(SPEICHER_BEREICHE);
+      if (rohBereiche) setBereicheRoh(JSON.parse(rohBereiche) as string[]);
+      const rohRegeln = DB ? null : localStorage.getItem(SPEICHER_ABLAGEREGELN);
       if (rohRegeln) setAblageRegeln(JSON.parse(rohRegeln) as Ablageregel[]);
       const rohMfh = localStorage.getItem(SPEICHER_MFH);
       if (rohMfh)
         setMfh({ ...STANDARD_MFH_VORGABEN, ...(JSON.parse(rohMfh) as Partial<MfhVorgaben>) });
       const rohVorlage = localStorage.getItem(SPEICHER_VORLAGE);
       if (rohVorlage) setVorlage(JSON.parse(rohVorlage) as Vorlagendatei | null);
-      const rohG = localStorage.getItem(SPEICHER_GESELLSCHAFTEN);
+      const rohG = DB ? null : localStorage.getItem(SPEICHER_GESELLSCHAFTEN);
       if (rohG)
         setGes({ ...GESELLSCHAFTEN_START, ...(JSON.parse(rohG) as Partial<Gesellschaftsstand>) });
       const rohZ = localStorage.getItem(SPEICHER_ZIELE);
@@ -161,10 +226,10 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
       localStorage.setItem(SPEICHER_BANK, JSON.stringify(bank));
       localStorage.setItem(SPEICHER_ZIELE, JSON.stringify(ziele));
       localStorage.setItem(SPEICHER_KALENDER, kalenderId);
-      localStorage.setItem(SPEICHER_GESELLSCHAFTEN, JSON.stringify(ges));
+      if (!DB) localStorage.setItem(SPEICHER_GESELLSCHAFTEN, JSON.stringify(ges));
       localStorage.setItem(SPEICHER_VORLAGE, JSON.stringify(vorlage));
       localStorage.setItem(SPEICHER_MFH, JSON.stringify(mfh));
-      localStorage.setItem(SPEICHER_ABLAGEREGELN, JSON.stringify(ablageRegeln));
+      if (!DB) localStorage.setItem(SPEICHER_ABLAGEREGELN, JSON.stringify(ablageRegeln));
     } catch {
       // siehe unten
     }
@@ -249,6 +314,21 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
       uebergabeVorlageSetzen: setVorlage,
       sperreEntfernen: (id) =>
         setGes((alt) => ({ ...alt, sperren: alt.sperren.filter((x) => x.id !== id) })),
+      bereiche: freigegeben(bereicheRoh, DB ? "supabase" : "local"),
+      bereicheSetzen: (frei) => {
+        setBereicheRoh(frei);
+        if (DB)
+          bereicheSchreiben(frei).catch((e: unknown) =>
+            meldung(`Bereiche: nicht gespeichert — ${fehlertext(e)}`),
+          );
+        else
+          try {
+            localStorage.setItem(SPEICHER_BEREICHE, JSON.stringify(frei));
+          } catch {
+            /* Speicher gesperrt */
+          }
+      },
+      firmaBereit,
     }),
     [
       einstellungen,
@@ -260,6 +340,8 @@ export function EinstellungenProvider({ children }: { children: ReactNode }) {
       vorlage,
       mfh,
       ablageRegeln,
+      bereicheRoh,
+      firmaBereit,
       bereit,
       setzen,
     ],

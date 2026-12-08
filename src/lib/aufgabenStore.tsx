@@ -22,6 +22,14 @@ import {
 } from "./aufgaben";
 import { ANTWORTEN_STANDARD, type Frage, type Sprintpunkt } from "./cockpit";
 import { MOCK_AUFGABEN } from "./mockAufgaben";
+import { useAuth } from "./auth";
+import { DATENQUELLE } from "./db/client";
+import { aufgabenLaden, aufgabenSchreiben } from "./db/aufgaben";
+import { fehlertext, meldung } from "./db/meldungen";
+import { useSpiegel } from "./db/spiegel";
+
+/** Modus supabase: Datenbank statt localStorage, keine Beispieldaten. */
+const DB = DATENQUELLE === "supabase";
 
 const SPEICHER = "revest.aufgaben.v2";
 /** Bis V1 lagen Sprint-Punkte und Fragen hier; der Schlüssel bleibt unangetastet. */
@@ -65,10 +73,31 @@ function neueId(praefix: string) {
 }
 
 export function AufgabenProvider({ children }: { children: ReactNode }) {
-  const [aufgaben, setAufgaben] = useState<Aufgabe[]>(MOCK_AUFGABEN);
+  const [aufgaben, setAufgaben] = useState<Aufgabe[]>(DB ? [] : MOCK_AUFGABEN);
   const [bereit, setBereit] = useState(false);
+  const { nutzer } = useAuth();
+  const spiegel = useSpiegel("Aufgaben", DB && bereit, aufgaben, aufgabenSchreiben);
+  const nutzerId = nutzer?.id ?? null;
 
   useEffect(() => {
+    if (!DB || !nutzerId) return;
+    let aktiv = true;
+    aufgabenLaden()
+      .then((liste) => {
+        if (!aktiv) return;
+        spiegel.basis(liste);
+        setAufgaben(liste);
+      })
+      .catch((e: unknown) => meldung(`Aufgaben: nicht geladen — ${fehlertext(e)}`))
+      .finally(() => aktiv && setBereit(true));
+    return () => {
+      aktiv = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur bei Anmeldung neu laden
+  }, [nutzerId]);
+
+  useEffect(() => {
+    if (DB) return;
     try {
       const roh = localStorage.getItem(SPEICHER);
       let liste = roh ? (JSON.parse(roh) as Aufgabe[]).map(aufgabeAusAltstand) : MOCK_AUFGABEN;
@@ -85,7 +114,7 @@ export function AufgabenProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!bereit) return;
+    if (DB || !bereit) return;
     try {
       localStorage.setItem(SPEICHER, JSON.stringify(aufgaben));
     } catch {
@@ -194,7 +223,9 @@ export function AufgabenProvider({ children }: { children: ReactNode }) {
           erledigtAm: a.erledigtAm ? null : new Date().toISOString(),
         })),
 
-      zuruecksetzen: () => setAufgaben(MOCK_AUFGABEN),
+      zuruecksetzen: () => {
+        if (!DB) setAufgaben(MOCK_AUFGABEN);
+      },
     }),
     [aufgaben, bereit, mutieren],
   );

@@ -22,11 +22,14 @@ import {
   Trash2,
   Upload,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Fenster, Seitenkopf } from "../components/AppLayout";
 import { Dialog } from "../components/Dialog";
 import { Backofficearchiv } from "../components/Backofficearchiv";
+import { Briefkasten } from "../components/CockpitBackoffice";
+import { dateiLesen, dateiOeffnen } from "../lib/dateispeicher";
+import { DATENQUELLE } from "../lib/db/client";
 import { MailToBoardDialog, emlDateiLesen, istEml } from "../components/MailToBoard";
 import type { Mail } from "../lib/mailToBoard";
 import { useSeitlichScroll } from "../components/SeitlichScroll";
@@ -110,7 +113,8 @@ function BackofficeSeite() {
   // Mail to Board: offen mit optional schon gelesener .eml.
   const [mailDialog, setMailDialog] = useState<{ vorab: Mail | null } | null>(null);
   // Board oder Archiv. Ins Archiv kommt erst, was bestätigt ist.
-  const [ansicht, setAnsicht] = useState<"board" | "archiv">("board");
+  const [ansicht, setAnsicht] = useState<"board" | "briefkasten" | "archiv">("board");
+  const { mails } = useCockpit();
 
   const sichtbar = useMemo(
     () =>
@@ -238,6 +242,7 @@ function BackofficeSeite() {
           {(
             [
               ["board", "Board"],
+              ["briefkasten", `Briefkasten · ${mails.filter((m) => m.status === "offen").length}`],
               ["archiv", `Archiv · ${karten.filter((k) => k.archiviertAm).length}`],
             ] as const
           ).map(([w, t]) => (
@@ -309,7 +314,11 @@ function BackofficeSeite() {
         )}
       </div>
 
-      {ansicht === "archiv" ? (
+      {ansicht === "briefkasten" ? (
+        <div className="px-4 py-5 sm:px-6 md:px-10">
+          <Briefkasten />
+        </div>
+      ) : ansicht === "archiv" ? (
         <Backofficearchiv oeffnen={oeffnen} />
       ) : (
         /* ----- Board ----- */
@@ -647,15 +656,22 @@ function Weiterleitendialog({
   const feld =
     "h-9 w-full rounded-xl border border-linie bg-flaeche px-3 text-[0.8rem] text-tinte focus:border-linie-stark focus:outline-none";
 
-  function bestaetigen() {
+  async function bestaetigen() {
     if (ziel === "qonto") {
       weiterleiten(id, "qonto", objekt?.kuerzel ? `Label ${objekt.kuerzel}` : "");
     } else if (ziel === "projekt") {
       if (!objekt) return;
       // Im Projekt in den gewählten Ordner, im Ankauf unsortiert in die Dateien.
       const zielordner = objekt.stufe === "angekauft" ? ordner : UNSORTIERT;
+      // Den Inhalt mitnehmen: aus dem Dateispeicher der Karte ins Dokument am Objekt (kopiert, nicht verschoben).
+      const inhalt = k.datei ? await dateiLesen(`karte:${k.id}`) : null;
       dokumenteAnhaengen(objekt.id, [
-        { name: dateiname, ordner: zielordner, groesseKb: k.datei?.groesseKb ?? 1 },
+        {
+          name: dateiname,
+          ordner: zielordner,
+          groesseKb: k.datei?.groesseKb ?? 1,
+          ...(inhalt ? { datei: inhalt } : {}),
+        },
       ]);
       aendern(id, { objektId: objekt.id });
       const ordnerTitel =
@@ -872,8 +888,9 @@ function Kartenfenster({
   const setze = (teil: Partial<Backofficekarte>) => aendern(k.id, teil);
   const feld =
     "h-8 w-full rounded-lg border border-linie bg-flaeche px-2.5 text-[0.78rem] text-tinte focus:border-linie-stark focus:outline-none";
-  const pdf = k.datei?.vorschau && k.datei.typ === "application/pdf";
-  const bild = k.datei?.vorschau && k.datei.typ.startsWith("image/");
+  const vorschau = useVorschau(k);
+  const pdf = vorschau && k.datei?.typ === "application/pdf";
+  const bild = vorschau && k.datei?.typ.startsWith("image/");
 
   /** Punkt 31: aus der Karte eine Aufgabe am Objekt machen. */
   function zurAufgabe() {
@@ -907,7 +924,7 @@ function Kartenfenster({
         />
         {bild && (
           <img
-            src={k.datei!.vorschau!}
+            src={vorschau!}
             alt={k.datei!.name}
             className="max-h-[26rem] w-full rounded-2xl border border-linie object-contain"
           />
@@ -915,16 +932,19 @@ function Kartenfenster({
         {pdf && (
           <iframe
             title={k.datei!.name}
-            src={k.datei!.vorschau!}
+            src={vorschau!}
             className="h-[26rem] w-full rounded-2xl border border-linie"
           />
         )}
-        {k.datei && !k.datei.vorschau && (
-          <p className="flex items-center gap-2 rounded-xl bg-flaeche-hoch px-3 py-2.5 text-[0.72rem] text-grau">
+        {k.datei && !bild && !pdf && (
+          <button
+            type="button"
+            onClick={() => void dateiOeffnen(`karte:${k.id}`)}
+            className="flex items-center gap-2 rounded-xl bg-flaeche-hoch px-3 py-2.5 text-left text-[0.72rem] text-grau hover:text-tinte"
+          >
             <FileText size={14} />
-            {k.datei.name} · Vorschau nur in der Sitzung, in der die Datei hochgeladen wurde (bis
-            Phase 2)
-          </p>
+            {k.datei.name} · {vorschau ? "öffnen" : "keine Vorschau — öffnen, falls gespeichert"}
+          </button>
         )}
 
         <div className="grid gap-2.5 sm:grid-cols-2">
@@ -1306,6 +1326,31 @@ function nachberechnungsart(t: string): Nachberechnungsart {
 }
 
 /**
+ * Vorschau einer Karte: in dieser Sitzung hochgeladen (blob:) oder aus dem
+ * Dateispeicher geholt (Supabase bzw. Browser) — so auch nach dem Neuladen.
+ */
+function useVorschau(k: Backofficekarte): string | null {
+  const da = k.datei?.vorschau ?? null;
+  const name = k.datei?.name ?? null;
+  const [geholt, setGeholt] = useState<string | null>(null);
+  useEffect(() => {
+    if (da || !name) return;
+    let lebt = true;
+    let url: string | null = null;
+    void dateiLesen(`karte:${k.id}`).then((b) => {
+      if (!b || !lebt) return;
+      url = URL.createObjectURL(b);
+      setGeholt(url);
+    });
+    return () => {
+      lebt = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [k.id, da, name]);
+  return da ?? geholt;
+}
+
+/**
  * Rechnung zu einem gekauften oder verkauften Objekt: als Zeile der
  * Nachberechnung erfassen. Der Beleg geht trotzdem an Qonto.
  */
@@ -1313,7 +1358,8 @@ function AlsNachberechnung({ karte: k }: { karte: Backofficekarte }) {
   const { objekte, aendern } = useObjekte();
   const o = objekte.find((x) => x.id === k.objektId);
   const [erfasst, setErfasst] = useState(false);
-  if (!o) return null;
+  // Die Nachberechnung zieht erst mit S4b in Supabase um.
+  if (!o || DATENQUELLE === "supabase") return null;
   const abschnitte = [
     ...(o.besitzuebergangAm ? [{ id: null as string | null, titel: "Ankauf" }] : []),
     ...o.einheiten

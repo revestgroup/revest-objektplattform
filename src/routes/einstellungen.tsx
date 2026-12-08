@@ -35,6 +35,7 @@ import { GesellschaftenPflegen } from "../components/GesellschaftenPflegen";
 import { VorlagePflegen } from "../components/Uebergabe";
 import { KalkulationsVorgabenMfh } from "../components/KalkulationMfh";
 import { cn } from "../lib/utils";
+import { BEREICHE, freigebbar } from "../lib/bereiche";
 import { useVermietung } from "../lib/vermietungStore";
 
 export const Route = createFileRoute("/einstellungen")({ component: EinstellungenSeite });
@@ -89,6 +90,14 @@ function EinstellungenSeite() {
             </dl>
           )}
         </section>
+
+        {/* ----- Bereiche freigeben (nur GF) ----- */}
+        {nutzer?.profilRolle === "gf" && (
+          <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+            <h2 className="mini-label">Bereiche freigeben</h2>
+            <BereicheFreigeben />
+          </section>
+        )}
 
         {/* ----- Datenquelle (Phase 2) ----- */}
         <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
@@ -439,6 +448,41 @@ function Kalenderfeld() {
 }
 
 /** Phase 2, S1: Wo liegen die Daten, und erreicht die App Supabase? */
+/**
+ * Welche Bereiche sichtbar sind — für alle Nutzer, auch die GF. Im Modus
+ * supabase lassen sich nur Bereiche freigeben, die schon in Supabase speichern.
+ */
+function BereicheFreigeben() {
+  const { bereiche, bereicheSetzen } = useEinstellungen();
+  const moeglich = freigebbar(DATENQUELLE);
+  return (
+    <>
+      <p className="mt-3 max-w-prose text-[0.72rem] leading-relaxed text-grau">
+        Nicht freigegebene Bereiche stehen nicht im Menü und sind per Adresse nicht erreichbar — für
+        alle. Die Einstellungen bleiben immer erreichbar.
+      </p>
+      <div className="mt-5 -ml-2 flex max-w-3xl flex-col gap-1">
+        {BEREICHE.map((b) => {
+          const geht = moeglich.includes(b.id);
+          const an = bereiche.includes(b.id);
+          return (
+            <Regler
+              key={b.id}
+              titel={b.titel}
+              vermerk={geht ? undefined : "Noch nicht in Supabase"}
+              an={an}
+              umschalten={() => {
+                if (!geht) return;
+                bereicheSetzen(an ? bereiche.filter((x) => x !== b.id) : [...bereiche, b.id]);
+              }}
+            />
+          );
+        })}
+      </div>
+    </>
+  );
+}
+
 function Datenquellefeld() {
   const [verbindung, setVerbindung] = useState<Verbindung | null>(null);
   useEffect(() => {
@@ -467,8 +511,8 @@ function Datenquellefeld() {
         </span>
       )}
       <span className="text-[0.68rem] text-grau">
-        Umschalten über VITE_DATENQUELLE in .env.local (local | supabase). Bis zur Umstellung der
-        Module (S4) arbeitet die App in beiden Fällen mit den lokalen Daten.
+        Umschalten über VITE_DATENQUELLE in .env.local (local | supabase). Mit Supabase laufen die
+        Bereiche ohne Vermerk „Noch nicht in Supabase“ über die Datenbank, der Rest bleibt lokal.
       </span>
     </div>
   );

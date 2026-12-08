@@ -3,12 +3,15 @@ import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 
 import { ANMELDEART, useAuth } from "../lib/auth";
+import { startpfad } from "../lib/bereiche";
+import { useEinstellungen } from "../lib/einstellungenStore";
 
 export const Route = createFileRoute("/")({ component: Anmeldung });
 
 function Anmeldung() {
   const { nutzer, bereit, anmelden } = useAuth();
   const navigate = useNavigate();
+  const { bereiche, firmaBereit } = useEinstellungen();
 
   const [kennung, setKennung] = useState("");
   const [kennwort, setKennwort] = useState("");
@@ -31,10 +34,10 @@ function Anmeldung() {
     }
   }, []);
 
-  // Wer schon angemeldet ist, landet direkt im Cockpit.
+  // Wer schon angemeldet ist, landet im ersten freigegebenen Bereich.
   useEffect(() => {
-    if (bereit && nutzer) navigate({ to: "/cockpit", replace: true });
-  }, [bereit, nutzer, navigate]);
+    if (bereit && nutzer && firmaBereit) navigate({ to: startpfad(bereiche), replace: true });
+  }, [bereit, nutzer, navigate, firmaBereit, bereiche]);
 
   async function absenden(e: React.FormEvent) {
     e.preventDefault();
@@ -50,7 +53,7 @@ function Anmeldung() {
       setGesendetAn(kennung.trim().toLowerCase());
       return;
     }
-    navigate({ to: "/cockpit", replace: true });
+    // Kennwort-Tür (local): Weiterleitung übernimmt der Effekt oben.
   }
 
   return (

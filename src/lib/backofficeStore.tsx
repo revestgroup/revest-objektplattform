@@ -26,6 +26,7 @@ import { gesellschaftAusAltwert } from "./gesellschaften";
 import { useAufgaben } from "./aufgabenStore";
 import { aufgabeAlsKarte, istKarte, karteAlsAufgabe } from "./boardAufgaben";
 import { dateiAblegen } from "./dateispeicher";
+import { DATENQUELLE } from "./db/client";
 
 const SPEICHER = "revest.backoffice.v1";
 
@@ -85,6 +86,11 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     if (!aufgabenBereit || uebernommen) return;
+    // Modus supabase: keine Übernahme aus dem Browser (das macht S5 gezielt), keine Beispielkarten.
+    if (DATENQUELLE === "supabase") {
+      setUebernommen(true);
+      return;
+    }
     try {
       if (!localStorage.getItem(SPEICHER_UEBERNAHME)) {
         const roh = localStorage.getItem(SPEICHER);
@@ -216,6 +222,12 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
           uebergabe: null,
           verlauf: [{ zeitpunkt: jetzt, text: `Per Mail eingegangen${von ? ` von ${von}` : ""}` }],
         };
+        // Den ersten Anhang wie einen Scan ablegen (Browser bzw. Supabase), damit er nach dem Neuladen noch da ist.
+        if (erster?.inhalt)
+          void dateiAblegen(
+            `karte:${k.id}`,
+            new Blob([erster.inhalt as BlobPart], { type: erster.typ || undefined }),
+          );
         setKarten((alt) => [k, ...alt]);
         return k;
       },
