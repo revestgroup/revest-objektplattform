@@ -26,6 +26,7 @@ import { gesellschaftAusAltwert } from "./gesellschaften";
 import { useAufgaben } from "./aufgabenStore";
 import { aufgabeAlsKarte, istKarte, karteAlsAufgabe } from "./boardAufgaben";
 import { dateiAblegen } from "./dateispeicher";
+import { useBriefkasten } from "./briefkastenStore";
 import { DATENQUELLE } from "./db/client";
 
 const SPEICHER = "revest.backoffice.v1";
@@ -60,7 +61,6 @@ interface StoreWert {
   ) => string | null;
   archivieren: (id: string, wer?: string | null) => void;
   zurueckholen: (id: string) => void;
-  loeschen: (id: string) => void;
 }
 
 const Kontext = createContext<StoreWert | null>(null);
@@ -82,6 +82,7 @@ const SPEICHER_UEBERNAHME = "revest.backoffice.uebernahme.v1";
  */
 export function BackofficeProvider({ children }: { children: ReactNode }) {
   const { alleAufgaben, alleSetzen, bereit: aufgabenBereit } = useAufgaben();
+  const { scanAufnehmen, verbleibFuerKarte } = useBriefkasten();
   const [uebernommen, setUebernommen] = useState(false);
 
   useEffect(() => {
@@ -178,6 +179,12 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
           ],
         }));
         neu.forEach((k, i) => void dateiAblegen(`karte:${k.id}`, dateien[i]));
+        // Nur Scans kommen in den Briefkasten (Posteingangsbuch) — dort bleibt das Original unverändert.
+        if (scan)
+          dateien.forEach(
+            (d, i) =>
+              void scanAufnehmen(d, { gesellschaftId: scan.gesellschaft, karteId: neu[i].id }),
+          );
         setKarten((alt) => [...neu, ...alt]);
       },
 
@@ -264,7 +271,10 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
             : vermerk({ ...k, spalte }, `Verschoben nach ${spalte.replace("_", " ")}`),
         ),
 
-      weiterleiten: (id, ziel, details) => mutieren(id, (k) => weiterleitenRein(k, ziel, details)),
+      weiterleiten: (id, ziel, details) => {
+        mutieren(id, (k) => weiterleitenRein(k, ziel, details));
+        verbleibFuerKarte(id, ziel, details, null);
+      },
 
       uebergabeSetzen: (id, status, angaben, wer) => {
         const k = karten.find((x) => x.id === id);
@@ -272,6 +282,13 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
         try {
           const neu = uebergabeSetzenRein(k, status, angaben, new Date(), wer);
           mutieren(id, () => neu);
+          if (status === "bestaetigt" && neu.uebergabe)
+            verbleibFuerKarte(
+              id,
+              neu.uebergabe.ziel,
+              neu.uebergabe.details,
+              neu.uebergabe.link ?? null,
+            );
           return null;
         } catch (e) {
           if (e instanceof Uebergabefehler) return e.message;
@@ -281,11 +298,13 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
 
       archivieren: (id, wer) => mutieren(id, (k) => archivierenRein(k, new Date(), wer)),
 
-      zurueckholen: (id) => mutieren(id, (k) => zurueckholenRein(k)),
-
-      loeschen: (id) => setKarten((alt) => alt.filter((k) => k.id !== id)),
+      zurueckholen: (id) => {
+        const k = karten.find((x) => x.id === id);
+        mutieren(id, (x) => zurueckholenRein(x));
+        if (k?.uebergabe) verbleibFuerKarte(id, "offen", "Zurückgeholt in den Posteingang", null);
+      },
     }),
-    [karten, bereit, mutieren, setKarten],
+    [karten, bereit, mutieren, setKarten, scanAufnehmen, verbleibFuerKarte],
   );
 
   return <Kontext.Provider value={wert}>{children}</Kontext.Provider>;

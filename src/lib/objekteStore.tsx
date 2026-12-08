@@ -351,7 +351,9 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
           "hinweis",
         );
       }
-      if (vorher === undefined) nochLokal.current.set(o.id, a);
+      // Neu angelegt: Grundstand wie nach dem ersten Mutieren, sonst meldet sich die Selbstergänzung.
+      if (vorher === undefined)
+        nochLokal.current.set(o.id, abdruckNochLokal(mitAbgleich(mitUmmeldungen(o))));
     }
   }, [objekte, dbAktiv]);
 

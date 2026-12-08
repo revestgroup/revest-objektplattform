@@ -74,17 +74,18 @@ describe("Scan-Eingang", () => {
     ]);
   });
 
-  test("Dateiname nach Konvention", () => {
+  test("Dateiname nach Konvention JJJJ-MM-TT_Kürzel_Dokumentart_Beschreibung", () => {
     expect(
       dateinameVorschlag(
         "2026-11-13T10:00:00Z",
+        "MW12",
+        "Rechnung",
         "Muster Elektro GmbH",
-        "Rechnung 4711",
         endungVon("scan_0815.PDF"),
       ),
-    ).toBe("2026-11-13_Muster-Elektro_Rechnung-4711.pdf");
-    expect(dateinameVorschlag("2026-11-13", null, "Grundsteuerbescheid Stadt Ulm")).toBe(
-      "2026-11-13_Grundsteuerbescheid-Stadt-Ulm.pdf",
+    ).toBe("2026-11-13_MW12_Rechnung_Muster-Elektro.pdf");
+    expect(dateinameVorschlag("2026-11-13", null, "Behörde", "Grundsteuerbescheid Stadt Ulm")).toBe(
+      "2026-11-13_Behoerde_Grundsteuerbescheid-Stadt-Ulm.pdf",
     );
   });
 });

@@ -12,6 +12,7 @@
  */
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
+  Archive,
   CalendarClock,
   CheckSquare,
   FileText,
@@ -27,7 +28,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Fenster, Seitenkopf } from "../components/AppLayout";
 import { Dialog } from "../components/Dialog";
 import { Backofficearchiv } from "../components/Backofficearchiv";
-import { Briefkasten } from "../components/CockpitBackoffice";
+import { Mailpostfach } from "../components/CockpitBackoffice";
+import { BriefkastenAnsicht } from "../components/BriefkastenAnsicht";
+import { useBriefkasten } from "../lib/briefkastenStore";
 import { dateiLesen, dateiOeffnen } from "../lib/dateispeicher";
 import { DATENQUELLE } from "../lib/db/client";
 import { MailToBoardDialog, emlDateiLesen, istEml } from "../components/MailToBoard";
@@ -44,6 +47,7 @@ import {
   haengtFest,
   istUeberfaellig,
   ortVon,
+  titelAusName,
   uebergabestatus,
   type Backofficekarte,
   type Kartenart,
@@ -55,6 +59,10 @@ import { DOKUMENT_ORDNER, UNSORTIERT, f, ordnerVorschlag, type Objekt } from "..
 import type { Nachberechnungsart } from "../lib/nachberechnung";
 import { useObjekte } from "../lib/objekteStore";
 import { FrageAnTimo } from "../components/FrageAnTimo";
+import { ProjektKurzanlage } from "../components/ProjektKurzanlage";
+import { ArchivierenDialog, useRueckgaengig } from "../components/Archiv";
+import { kartenvorschlag, type Kartenvorschlag } from "../lib/kartenVorschlag";
+import { pdfLesen } from "../lib/pdfText";
 import { ROLLEN, ROLLEN_REIHENFOLGE, zustaendigKarte, type Zustaendig } from "../lib/cockpit";
 import { cn } from "../lib/utils";
 import { GesellschaftName, GesellschaftOptionen } from "../components/GesellschaftFeld";
@@ -106,6 +114,7 @@ function BackofficeSeite() {
   const [ueber, setUeber] = useState<string | null>(null);
   const [weiter, setWeiter] = useState<{ id: string; ziel: Weiterleitung } | null>(null);
   const [neuerTitel, setNeuerTitel] = useState<string | null>(null);
+  const [kurzanlage, setKurzanlage] = useState(false);
   const dateiRef = useRef<HTMLInputElement>(null);
   // Scan-Eingang (V6): in welchen „000 Posteingang“ gescannt wurde — daraus die Gesellschaft.
   const [scanVon, setScanVon] = useState("");
@@ -113,7 +122,8 @@ function BackofficeSeite() {
   // Mail to Board: offen mit optional schon gelesener .eml.
   const [mailDialog, setMailDialog] = useState<{ vorab: Mail | null } | null>(null);
   // Board oder Archiv. Ins Archiv kommt erst, was bestätigt ist.
-  const [ansicht, setAnsicht] = useState<"board" | "briefkasten" | "archiv">("board");
+  const [ansicht, setAnsicht] = useState<"board" | "briefkasten" | "mails" | "archiv">("board");
+  const { eintraege: briefkasten } = useBriefkasten();
   const { mails } = useCockpit();
 
   const sichtbar = useMemo(
@@ -204,6 +214,15 @@ function BackofficeSeite() {
             </span>
             <button
               type="button"
+              onClick={() => setKurzanlage(true)}
+              title="Neues Projekt: Kürzel, Adresse, Gesellschaft"
+              className="druckbar flex items-center gap-2 rounded-full border border-linie-stark px-4 py-2.5 text-[0.7rem] font-semibold tracking-[0.1em] uppercase text-tinte"
+            >
+              <Plus size={14} strokeWidth={2} />
+              Projekt
+            </button>
+            <button
+              type="button"
               onClick={() => setMailDialog({ vorab: null })}
               className="druckbar flex items-center gap-2 rounded-full border border-linie-stark px-4 py-2.5 text-[0.7rem] font-semibold tracking-[0.1em] uppercase text-tinte"
             >
@@ -242,7 +261,11 @@ function BackofficeSeite() {
           {(
             [
               ["board", "Board"],
-              ["briefkasten", `Briefkasten · ${mails.filter((m) => m.status === "offen").length}`],
+              [
+                "briefkasten",
+                `Briefkasten · ${briefkasten.filter((b) => b.verbleib === "offen").length}`,
+              ],
+              ["mails", `Mails · ${mails.filter((m) => m.status === "offen").length}`],
               ["archiv", `Archiv · ${karten.filter((k) => k.archiviertAm).length}`],
             ] as const
           ).map(([w, t]) => (
@@ -316,7 +339,11 @@ function BackofficeSeite() {
 
       {ansicht === "briefkasten" ? (
         <div className="px-4 py-5 sm:px-6 md:px-10">
-          <Briefkasten />
+          <BriefkastenAnsicht />
+        </div>
+      ) : ansicht === "mails" ? (
+        <div className="px-4 py-5 sm:px-6 md:px-10">
+          <Mailpostfach />
         </div>
       ) : ansicht === "archiv" ? (
         <Backofficearchiv oeffnen={oeffnen} />
@@ -495,6 +522,7 @@ function BackofficeSeite() {
         )}
       </Fenster>
 
+      {kurzanlage && <ProjektKurzanlage schliessen={() => setKurzanlage(false)} />}
       {mailDialog && (
         <MailToBoardDialog
           vorab={mailDialog.vorab}
@@ -634,6 +662,7 @@ function Weiterleitendialog({
 
   const [objektId, setObjektId] = useState(k.objektId ?? "");
   const [suche, setSuche] = useState("");
+  const [kurzanlage, setKurzanlage] = useState(false);
   const objekt = objekte.find((o) => o.id === objektId);
   const dateiname = k.datei?.name ?? `${k.titel}.pdf`;
   const [ordner, setOrdner] = useState(() => ordnerVorschlag(dateiname));
@@ -645,10 +674,16 @@ function Weiterleitendialog({
   const ordnerAblage =
     ablageOrdner && baum.includes(ablageOrdner) ? ablageOrdner : vorauswahl.ordner;
   const absender = absenderVon(k);
-  const [zielname, setZielname] = useState(() =>
-    dateinameVorschlag(k.eingangAm, absender, k.titel, endungVon(k.datei?.name)),
-  );
   const ges = gesellschaften.find((g) => g.id === (k.gesellschaft ?? gesellschaft));
+  const [zielname, setZielname] = useState(() =>
+    dateinameVorschlag(
+      k.eingangAm,
+      objekte.find((o) => o.id === k.objektId)?.kuerzel ?? ges?.kuerzel ?? null,
+      KARTENARTEN[k.art],
+      absender ?? k.titel,
+      endungVon(k.datei?.name),
+    ),
+  );
 
   const treffer = objekte.filter((o) =>
     objektTitel(o).toLowerCase().includes(suche.trim().toLowerCase()),
@@ -762,6 +797,23 @@ function Weiterleitendialog({
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => setKurzanlage(true)}
+              className="druckbar flex w-fit items-center gap-1.5 rounded-full border border-linie-stark px-3 py-1.5 text-[0.68rem] font-semibold text-tinte"
+            >
+              <Plus size={12} />
+              Neues Projekt
+            </button>
+            {kurzanlage && (
+              <ProjektKurzanlage
+                schliessen={() => setKurzanlage(false)}
+                angelegt={(o) => {
+                  setObjektId(o.id);
+                  setOrdner(ordnerVorschlag(dateiname));
+                }}
+              />
+            )}
             {objekt?.stufe === "angekauft" ? (
               <label className="flex flex-col gap-1.5">
                 <span className="mini-label">Zielordner (Vorschlag nach Dokumentart)</span>
@@ -880,7 +932,33 @@ function Kartenfenster({
   weiterleiten: (ziel: Weiterleitung) => void;
   schliessen: () => void;
 }) {
-  const { aendern, verschieben, loeschen, archivieren, zurueckholen } = useBackoffice();
+  const { aendern, verschieben, archivieren, zurueckholen } = useBackoffice();
+  const zeigeRueckgaengig = useRueckgaengig();
+  const [archivFrage, setArchivFrage] = useState(false);
+  const vorschlag = useKartenvorschlag(k);
+  const { gesellschaftName } = useEinstellungen();
+  const [verworfen, setVerworfen] = useState(false);
+  const offen = offeneVorschlaege(k, vorschlag);
+  const zeigen = !verworfen;
+
+  /** Alle offenen Vorschläge auf einmal; der Titel folgt, solange er noch der Dateiname ist. */
+  function allesUebernehmen() {
+    const teil: Partial<Backofficekarte> = {};
+    if (offen.gesellschaft) teil.gesellschaft = offen.gesellschaft;
+    if (offen.objektId) teil.objektId = offen.objektId;
+    if (offen.art) teil.art = offen.art;
+    if (offen.faelligAm) teil.faelligAm = offen.faelligAm;
+    if (offen.dateiname && k.datei) teil.datei = { ...k.datei, name: offen.dateiname };
+    if (vorschlag?.absender && k.datei && k.titel === titelAusName(k.datei.name))
+      teil.titel = `${KARTENARTEN[offen.art ?? k.art]} ${vorschlag.absender}`;
+    setze({
+      ...teil,
+      verlauf: [
+        ...k.verlauf,
+        { zeitpunkt: new Date().toISOString(), text: "Vorschläge aus dem PDF übernommen" },
+      ],
+    });
+  }
   const { objekte } = useObjekte();
   const { anlegen: aufgabeAnlegen } = useAufgaben();
   const { nutzer } = useAuth();
@@ -947,6 +1025,28 @@ function Kartenfenster({
           </button>
         )}
 
+        {Object.keys(offen).length > 0 && !verworfen && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#5E8F7A] bg-[#E2EFE9]/40 px-3 py-2">
+            <span className="text-[0.7rem] text-[#2D5646]">
+              Aus dem PDF erkannt: {Object.keys(offen).length} Vorschl
+              {Object.keys(offen).length === 1 ? "ag" : "äge"} (gestrichelt)
+            </span>
+            <button
+              type="button"
+              onClick={allesUebernehmen}
+              className="druckbar ml-auto rounded-full bg-[#2D5646] px-3 py-1 text-[0.66rem] font-semibold text-white"
+            >
+              Alles übernehmen
+            </button>
+            <button
+              type="button"
+              onClick={() => setVerworfen(true)}
+              className="druckbar rounded-full px-2 py-1 text-[0.66rem] text-grau"
+            >
+              Verwerfen
+            </button>
+          </div>
+        )}
         <div className="grid gap-2.5 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className="mini-label">Art</span>
@@ -961,6 +1061,12 @@ function Kartenfenster({
                 </option>
               ))}
             </select>
+            {zeigen && offen.art && (
+              <VorschlagChip
+                text={KARTENARTEN[offen.art]}
+                uebernehmen={() => setze({ art: offen.art })}
+              />
+            )}
           </label>
           <label className="flex flex-col gap-1">
             <span className="mini-label">Spalte</span>
@@ -990,6 +1096,12 @@ function Kartenfenster({
                 </option>
               ))}
             </select>
+            {zeigen && offen.objektId && (
+              <VorschlagChip
+                text={objektTitel(objekte.find((o) => o.id === offen.objektId)!)}
+                uebernehmen={() => setze({ objektId: offen.objektId })}
+              />
+            )}
           </label>
           <label className="flex flex-col gap-1">
             <span className="mini-label">Gesellschaft</span>
@@ -1001,6 +1113,12 @@ function Kartenfenster({
               <option value="">— offen —</option>
               <GesellschaftOptionen />
             </select>
+            {zeigen && offen.gesellschaft && (
+              <VorschlagChip
+                text={gesellschaftName(offen.gesellschaft)}
+                uebernehmen={() => setze({ gesellschaft: offen.gesellschaft })}
+              />
+            )}
           </label>
           <label className="flex flex-col gap-1">
             <span className="mini-label">Fällig am</span>
@@ -1010,6 +1128,12 @@ function Kartenfenster({
               onChange={(e) => setze({ faelligAm: e.target.value || null })}
               className={cn(feld, "zahl")}
             />
+            {zeigen && offen.faelligAm && (
+              <VorschlagChip
+                text={f.datum(`${offen.faelligAm}T12:00:00`)}
+                uebernehmen={() => setze({ faelligAm: offen.faelligAm })}
+              />
+            )}
           </label>
           <label className="flex flex-col gap-1">
             <span className="mini-label">Zugewiesen</span>
@@ -1037,6 +1161,18 @@ function Kartenfenster({
             </select>
           </label>
         </div>
+        {zeigen && offen.dateiname && (
+          <div className="flex flex-col gap-1">
+            <span className="mini-label">Dateiname</span>
+            <span className="zahl truncate text-[0.72rem] text-grau-stark">{k.datei?.name}</span>
+            <VorschlagChip
+              text={offen.dateiname}
+              uebernehmen={() =>
+                k.datei && setze({ datei: { ...k.datei, name: offen.dateiname! } })
+              }
+            />
+          </div>
+        )}
         <p className="zahl text-[0.66rem] text-grau">
           {KARTENQUELLEN[k.quelle]} · Eingang {f.datum(k.eingangAm)}
           {k.archiviertAm && ` · im Archiv seit ${f.datum(k.archiviertAm)}`}
@@ -1178,17 +1314,39 @@ function Kartenfenster({
           </ul>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            loeschen(k.id);
-            schliessen();
-          }}
-          className="druckbar flex w-fit items-center gap-1.5 rounded-full border border-linie px-3 py-2 text-[0.64rem] text-grau hover:text-[#9A2727]"
-        >
-          <Trash2 size={12} />
-          Karte löschen
-        </button>
+        {!k.archiviertAm && (
+          <button
+            type="button"
+            onClick={() => setArchivFrage(true)}
+            className="druckbar flex w-fit items-center gap-1.5 rounded-full border border-linie px-3 py-2 text-[0.64rem] text-grau hover:text-[#9A2727]"
+          >
+            <Archive size={12} />
+            Archivieren
+          </button>
+        )}
+        {archivFrage && (
+          <ArchivierenDialog
+            art="Karte"
+            name={k.titel}
+            hinweis="Für Fehleinträge und Doppelte. Die Karte verschwindet vom Board und lässt sich im Archiv jederzeit zurückholen. Gelöscht wird nichts — auch der Scan im Briefkasten bleibt."
+            bestaetigen={() => {
+              const vorher = k;
+              archivieren(k.id, nutzer?.name);
+              schliessen();
+              zeigeRueckgaengig(`„${k.titel}“ archiviert`, () =>
+                aendern(vorher.id, {
+                  spalte: vorher.spalte,
+                  archiviertAm: null,
+                  verlauf: [
+                    ...vorher.verlauf,
+                    { zeitpunkt: new Date().toISOString(), text: "Archivieren rückgängig gemacht" },
+                  ],
+                }),
+              );
+            }}
+            schliessen={() => setArchivFrage(false)}
+          />
+        )}
       </section>
     </div>
   );
@@ -1323,6 +1481,75 @@ function nachberechnungsart(t: string): Nachberechnungsart {
   if (/strom|gas|wasser|stadtwerke|swu|energie/.test(n)) return "versorger";
   if (/schornstein/.test(n)) return "schornsteinfeger";
   return "sonst";
+}
+
+/**
+ * Vorausfüllen Stufe 1 ohne KI (Nachtrag N4): PDF-Text im Browser lesen und
+ * nach festen Regeln Vorschläge machen. Nur solange die Karte in Arbeit ist.
+ */
+function useKartenvorschlag(k: Backofficekarte): Kartenvorschlag | null {
+  const { gesellschaften } = useEinstellungen();
+  const { objekte } = useObjekte();
+  const [text, setText] = useState<string | null>(null);
+  const name = k.datei?.name ?? "";
+  const aktiv =
+    !!k.datei &&
+    !k.archiviertAm &&
+    !k.uebergabe &&
+    (/pdf/i.test(k.datei.typ) || /\.pdf$/i.test(k.datei.name));
+  useEffect(() => {
+    if (!aktiv) return;
+    let lebt = true;
+    void dateiLesen(`karte:${k.id}`).then(async (b) => {
+      if (!b || !lebt) return;
+      const r = await pdfLesen(new File([b], name || "scan.pdf", { type: "application/pdf" }));
+      if (lebt) setText(r.text);
+    });
+    return () => {
+      lebt = false;
+    };
+    // Einmal je Karte lesen; ein neuer Dateiname ändert den Inhalt nicht.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [k.id, aktiv]);
+  return useMemo(
+    () =>
+      aktiv && text
+        ? kartenvorschlag(text, {
+            gesellschaften,
+            objekte,
+            eingangAm: k.eingangAm,
+            dateiname: name,
+            titel: k.titel,
+          })
+        : null,
+    [aktiv, text, gesellschaften, objekte, k.eingangAm, name, k.titel],
+  );
+}
+
+/** Was vom Vorschlag noch nicht in der Karte steht. */
+function offeneVorschlaege(k: Backofficekarte, v: Kartenvorschlag | null): Kartenvorschlag {
+  if (!v) return {};
+  const o: Kartenvorschlag = {};
+  if (v.gesellschaft && !k.gesellschaft) o.gesellschaft = v.gesellschaft;
+  if (v.objektId && !k.objektId) o.objektId = v.objektId;
+  if (v.art && v.art !== k.art) o.art = v.art;
+  if (v.faelligAm && !k.faelligAm) o.faelligAm = v.faelligAm;
+  if (v.dateiname && k.datei && v.dateiname !== k.datei.name) o.dateiname = v.dateiname;
+  return o;
+}
+
+/** Vorschlag unter einem Feld: gestrichelt, Klick übernimmt. */
+function VorschlagChip({ text, uebernehmen }: { text: string; uebernehmen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={uebernehmen}
+      title="Vorschlag aus dem PDF — Klick übernimmt"
+      className="druckbar w-fit max-w-full truncate rounded-full border border-dashed border-[#5E8F7A] px-2.5 py-0.5 text-left text-[0.66rem] text-[#2D5646]"
+    >
+      Vorschlag: {text}
+    </button>
+  );
 }
 
 /**

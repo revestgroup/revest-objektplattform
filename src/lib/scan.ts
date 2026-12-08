@@ -5,7 +5,7 @@
  *    der bisherige Ablagebaum für alle Gesellschaften (Timo 13.11.2026); mit
  *    Drive liest die Plattform den echten Baum live.
  *  - Vorauswahl: gelernte Regel (Absender bzw. Stichwort → Ordner), sonst nach Art.
- *  - Dateiname nach Konvention: JJJJ-MM-TT_Absender_Stichwort.pdf
+ *  - Dateiname nach Konvention (Nachtrag N4): JJJJ-MM-TT_Kürzel_Dokumentart_Beschreibung.pdf
  */
 import { ABLAGE_ORDNER, ablageOrdnerVorschlag, type Backofficekarte } from "./backoffice";
 import { ordnerSichtbar, type Ablageregel, type Ordnersperre } from "./gesellschaften";
@@ -62,16 +62,23 @@ const teil = (t: string) =>
     .map((w) => w[0].toUpperCase() + w.slice(1))
     .join("-");
 
-/** „2026-11-13_Muster-Elektro_Rechnung.pdf“ */
+/**
+ * „2026-11-13_MW12_Rechnung_Muster-Elektro.pdf“ — Kürzel ist das Objektkürzel,
+ * ohne Projekt das der Gesellschaft; fehlt etwas, fällt der Teil weg.
+ */
 export function dateinameVorschlag(
   datum: string,
-  absender: string | null,
-  stichwort: string,
+  kuerzel: string | null,
+  dokumentart: string | null,
+  beschreibung: string,
   endung = ".pdf",
 ): string {
-  const teile = [datum.slice(0, 10), absender ? teil(absender) : "", teil(stichwort)].filter(
-    Boolean,
-  );
+  const teile = [
+    datum.slice(0, 10),
+    kuerzel ? kuerzel.toUpperCase().replace(/[^A-Z0-9]/g, "") : "",
+    dokumentart ? teil(dokumentart) : "",
+    teil(beschreibung),
+  ].filter(Boolean);
   return `${teile.join("_")}${endung}`;
 }
 

@@ -114,7 +114,7 @@ describe("Objekte ↔ objekte", () => {
   });
 });
 
-describe("Briefkasten und Gesellschaften", () => {
+describe("Mails und Gesellschaften", () => {
   test("Mail hin und zurück", () => {
     const m: Posteingangsmail = {
       id: "mail-1",

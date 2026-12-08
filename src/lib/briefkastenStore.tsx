@@ -1,0 +1,212 @@
+/**
+ * Briefkasten (Nachtrag N3) — nur Scans, nur Einfügen und Lesen.
+ * Modus supabase: Tabellen `briefkasten` + `briefkasten_ereignisse`, Original im
+ * Bucket `firma` (`briefkasten/<id>`). Modus local: `revest.briefkasten.v1` und
+ * IndexedDB — gleiche Regeln, damit sich beide gleich anfühlen.
+ */
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
+
+import { useAuth } from "./auth";
+import {
+  Briefkastenfehler,
+  ereignisPruefen,
+  stand,
+  type Briefkasteneintrag,
+  type Briefkastenereignis,
+  type Briefkastenstand,
+  type Ereignisart,
+  type Verbleib,
+} from "./briefkasten";
+import { dateiAblegen } from "./dateispeicher";
+import { briefkastenLaden, ereignisEinfuegen, eintragEinfuegen } from "./db/briefkasten";
+import { DATENQUELLE } from "./db/client";
+import { fehlertext, meldung } from "./db/meldungen";
+import { absenderImText } from "./kartenVorschlag";
+import { useEinstellungen } from "./einstellungenStore";
+import { pdfLesen } from "./pdfText";
+
+const DB = DATENQUELLE === "supabase";
+const SPEICHER = "revest.briefkasten.v1";
+
+const neueId = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : `bk-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 8)}`;
+
+interface StoreWert {
+  eintraege: Briefkastenstand[];
+  bereit: boolean;
+  /** Scan festhalten (Original + Text); gibt die ID zurück oder null bei Fehler. */
+  scanAufnehmen: (
+    datei: File,
+    angaben: { gesellschaftId: string | null; karteId: string | null },
+  ) => Promise<string | null>;
+  /** Korrektur bzw. Nachtrag als Ereignis. Gibt den Fehlertext zurück, sonst null. */
+  ereignisAnlegen: (
+    briefkastenId: string,
+    art: Exclude<Ereignisart, "verbleib">,
+    wert: string | null,
+  ) => Promise<string | null>;
+  /** Verbleib zur Arbeitskarte vermerken (Weiterleiten, Bestätigen, Zurückholen). */
+  verbleibFuerKarte: (
+    karteId: string,
+    verbleib: Verbleib,
+    details: string | null,
+    link: string | null,
+  ) => void;
+}
+
+const Kontext = createContext<StoreWert | null>(null);
+
+export function BriefkastenProvider({ children }: { children: ReactNode }) {
+  const { nutzer } = useAuth();
+  const { gesellschaften } = useEinstellungen();
+  const [eintraege, setEintraege] = useState<Briefkasteneintrag[]>([]);
+  const [ereignisse, setEreignisse] = useState<Briefkastenereignis[]>([]);
+  const [bereit, setBereit] = useState(false);
+  const nutzerId = nutzer?.id ?? null;
+
+  useEffect(() => {
+    if (DB) {
+      if (!nutzerId) return;
+      let lebt = true;
+      briefkastenLaden()
+        .then((d) => {
+          if (!lebt) return;
+          setEintraege(d.eintraege);
+          setEreignisse(d.ereignisse);
+          setBereit(true);
+        })
+        .catch((e: unknown) => {
+          meldung(`Briefkasten: nicht geladen — ${fehlertext(e)}`);
+          setBereit(true);
+        });
+      return () => {
+        lebt = false;
+      };
+    }
+    try {
+      const roh = localStorage.getItem(SPEICHER);
+      if (roh) {
+        const d = JSON.parse(roh) as {
+          eintraege: Briefkasteneintrag[];
+          ereignisse: Briefkastenereignis[];
+        };
+        setEintraege(d.eintraege ?? []);
+        setEreignisse(d.ereignisse ?? []);
+      }
+    } catch {
+      // Beschädigter Stand: leer weiter.
+    }
+    setBereit(true);
+  }, [nutzerId]);
+
+  // Modus local: nur anhängen, nie umschreiben — der ganze Stand wird gespiegelt.
+  useEffect(() => {
+    if (DB || !bereit) return;
+    try {
+      localStorage.setItem(SPEICHER, JSON.stringify({ eintraege, ereignisse }));
+    } catch {
+      meldung("Briefkasten: Browser-Speicher voll — Eintrag nicht gesichert.");
+    }
+  }, [eintraege, ereignisse, bereit]);
+
+  const ereignisSpeichern = useCallback(
+    async (x: Omit<Briefkastenereignis, "am" | "von">) => {
+      const neu = DB
+        ? await ereignisEinfuegen(x)
+        : { ...x, am: new Date().toISOString(), von: nutzer?.name ?? null };
+      setEreignisse((alt) => [...alt, neu]);
+    },
+    [nutzer?.name],
+  );
+
+  const staende = useMemo(
+    () => eintraege.map((e) => stand(e, ereignisse)),
+    [eintraege, ereignisse],
+  );
+
+  const wert = useMemo<StoreWert>(
+    () => ({
+      eintraege: staende,
+      bereit,
+
+      scanAufnehmen: async (datei, { gesellschaftId, karteId }) => {
+        const id = neueId();
+        const inhalt = await pdfLesen(datei);
+        const roh: Omit<Briefkasteneintrag, "eingangAm" | "erstelltVon"> = {
+          id,
+          gesellschaftId,
+          absender: inhalt.text ? absenderImText(inhalt.text, gesellschaften) : null,
+          seiten: inhalt.seiten,
+          dateiname: datei.name,
+          dateityp: datei.type,
+          groesseKb: Math.max(1, Math.round(datei.size / 1024)),
+          volltext: inhalt.text,
+          herkunft: "scan",
+          driveDateiId: null,
+          karteId,
+        };
+        const abgelegt = await dateiAblegen(`briefkasten:${id}`, datei);
+        if (!abgelegt) {
+          meldung(`Briefkasten: Original von ${datei.name} nicht gespeichert.`);
+          return null;
+        }
+        try {
+          const neu = DB
+            ? await eintragEinfuegen(roh)
+            : { ...roh, eingangAm: new Date().toISOString(), erstelltVon: nutzer?.name ?? null };
+          setEintraege((alt) => [neu, ...alt]);
+          return id;
+        } catch (e) {
+          meldung(`Briefkasten: ${datei.name} nicht eingetragen — ${fehlertext(e)}`);
+          return null;
+        }
+      },
+
+      ereignisAnlegen: async (briefkastenId, art, wert) => {
+        const s = staende.find((x) => x.eintrag.id === briefkastenId);
+        if (!s) return "Eintrag nicht gefunden.";
+        try {
+          ereignisPruefen(s, art, wert);
+          await ereignisSpeichern({
+            id: neueId(),
+            briefkastenId,
+            art,
+            wert: wert?.trim() || null,
+            verbleib: null,
+            link: null,
+          });
+          return null;
+        } catch (e) {
+          return e instanceof Briefkastenfehler ? e.message : fehlertext(e);
+        }
+      },
+
+      verbleibFuerKarte: (karteId, verbleib, details, link) => {
+        const s = staende.find((x) => x.eintrag.karteId === karteId);
+        if (!s) return;
+        ereignisSpeichern({
+          id: neueId(),
+          briefkastenId: s.eintrag.id,
+          art: "verbleib",
+          wert: details?.trim() || null,
+          verbleib,
+          link: link?.trim() || null,
+        }).catch((e: unknown) =>
+          meldung(`Briefkasten: Verbleib nicht vermerkt — ${fehlertext(e)}`),
+        );
+      },
+    }),
+    [staende, bereit, gesellschaften, nutzer?.name, ereignisSpeichern],
+  );
+
+  return <Kontext.Provider value={wert}>{children}</Kontext.Provider>;
+}
+
+export function useBriefkasten(): StoreWert {
+  const wert = useContext(Kontext);
+  if (!wert) throw new Error("useBriefkasten braucht einen BriefkastenProvider.");
+  return wert;
+}

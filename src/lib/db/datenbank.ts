@@ -551,6 +551,157 @@ export type Database = {
           },
         ]
       }
+      briefkasten: {
+        Row: {
+          absender: string | null
+          archiviert_am: string | null
+          dateiname: string
+          dateityp: string
+          drive_datei_id: string | null
+          eingang_am: string
+          erstellt_am: string
+          erstellt_von: string | null
+          geaendert_am: string
+          geaendert_von: string | null
+          gesellschaft_id: string | null
+          groesse_kb: number
+          herkunft: string
+          id: string
+          karte_id: string | null
+          seiten: number | null
+          speicherpfad: string
+          volltext: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          absender?: string | null
+          archiviert_am?: string | null
+          dateiname: string
+          dateityp?: string
+          drive_datei_id?: string | null
+          eingang_am?: string
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          gesellschaft_id?: string | null
+          groesse_kb?: number
+          herkunft?: string
+          id?: string
+          karte_id?: string | null
+          seiten?: number | null
+          speicherpfad: string
+          volltext?: string | null
+        }
+        Update: {
+          absender?: string | null
+          archiviert_am?: string | null
+          dateiname?: string
+          dateityp?: string
+          drive_datei_id?: string | null
+          eingang_am?: string
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          gesellschaft_id?: string | null
+          groesse_kb?: number
+          herkunft?: string
+          id?: string
+          karte_id?: string | null
+          seiten?: number | null
+          speicherpfad?: string
+          volltext?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "briefkasten_erstellt_von_fkey"
+            columns: ["erstellt_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "briefkasten_geaendert_von_fkey"
+            columns: ["geaendert_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "briefkasten_gesellschaft_id_fkey"
+            columns: ["gesellschaft_id"]
+            isOneToOne: false
+            referencedRelation: "gesellschaften"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      briefkasten_ereignisse: {
+        Row: {
+          archiviert_am: string | null
+          art: string
+          briefkasten_id: string
+          erstellt_am: string
+          erstellt_von: string | null
+          geaendert_am: string
+          geaendert_von: string | null
+          id: string
+          link: string | null
+          verbleib: string | null
+          wert: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          archiviert_am?: string | null
+          art: string
+          briefkasten_id: string
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          id?: string
+          link?: string | null
+          verbleib?: string | null
+          wert?: string | null
+        }
+        Update: {
+          archiviert_am?: string | null
+          art?: string
+          briefkasten_id?: string
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          id?: string
+          link?: string | null
+          verbleib?: string | null
+          wert?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "briefkasten_ereignisse_briefkasten_id_fkey"
+            columns: ["briefkasten_id"]
+            isOneToOne: false
+            referencedRelation: "briefkasten"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "briefkasten_ereignisse_erstellt_von_fkey"
+            columns: ["erstellt_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "briefkasten_ereignisse_geaendert_von_fkey"
+            columns: ["geaendert_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       dokumente: {
         Row: {
           archiviert_am: string | null

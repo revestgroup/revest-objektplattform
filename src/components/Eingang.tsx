@@ -47,15 +47,9 @@ import {
   type Objektart,
 } from "../lib/objekte";
 import { useObjekte, type ObjektEntwurf } from "../lib/objekteStore";
-import { STADTTEIL_NAMEN, stadtteilAnPunkt } from "../lib/stadtteile";
+import { STADTKERN, STADTTEIL_NAMEN, stadtteilAnPunkt } from "../lib/stadtteile";
 import { cn } from "../lib/utils";
 import { Dialog } from "./Dialog";
-
-/** Stadtkern als Notlösung, wenn die Adresssuche nichts findet. */
-const STADTKERN: Record<string, [number, number]> = {
-  Ulm: [9.9916, 48.3984],
-  "Neu-Ulm": [10.0047, 48.3922],
-};
 
 /* ------------------------------------------------------------------ */
 /* Aus einem Angebot ein Objekt                                         */

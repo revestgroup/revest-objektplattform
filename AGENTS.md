@@ -86,6 +86,19 @@ Umstellung S4a (Modus `supabase`, Migration `20261208100018` Bucket `firma` alle
   Menü (`useNavigation`), Adressschutz in `Schleuse`, Startseite = erster freier Bereich.
 - Testdaten nur revest-test: `supabase/testdaten/revest_test.sql` (erfunden, mehrfach ausführbar).
 
+Nachtrag N1–N4 (`docs/planung/AUFTRAG_NACHTRAG.md`, lokal; Migration `20261208100019_briefkasten.sql`):
+- Projekt-Kurzanlage (`components/ProjektKurzanlage.tsx`, `lib/projektKurzanlage.ts`): Kürzel (eindeutig), Adresse,
+  Gesellschaft → echtes Objekt auf „Gekauft“. Im Backoffice-Kopf und in „→ Projekt“, also ohne Bereich Projekte erreichbar.
+- Briefkasten = Posteingangsbuch, **nur Scans** (`lib/briefkasten.ts`, `briefkastenStore.tsx`, `db/briefkasten.ts`,
+  Ansicht `components/BriefkastenAnsicht.tsx`). Tabellen `briefkasten` + `briefkasten_ereignisse` nur Einfügen und
+  Lesen; Korrekturen (Eingangsdatum genau einmal, Absender, Gesellschaft) und Verbleib sind Ereignisse. Original unter
+  `briefkasten/<id>` im Bucket `firma`, Ersetzen per Regel gesperrt; die Karte ist eine Kopie (`karte_id`).
+  Drive (Variante B) dockt über `herkunft = 'drive'` und `drive_datei_id` an. Der frühere Mail-Reiter heißt „Mails“
+  (`Mailpostfach` in `CockpitBackoffice.tsx`).
+- Karte: „Archivieren“ mit Bestätigung und 10 s Rückgängig statt Löschen. Vorschläge ohne KI aus dem PDF-Text
+  (`lib/pdfText.ts` mit pdf.js, Regeln in `lib/kartenVorschlag.ts`): gestrichelt, einzeln oder „Alles übernehmen“.
+  Dateiname überall `JJJJ-MM-TT_Kürzel_Dokumentart_Beschreibung` (`dateinameVorschlag` in `lib/scan.ts`).
+
 ## Vereinfachung V1 (App, Modus local)
 
 - Gesellschaften: `lib/gesellschaften.ts`, gepflegt in den Einstellungen (`revest.gesellschaften.v1`),

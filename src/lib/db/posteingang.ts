@@ -1,5 +1,5 @@
 /**
- * Briefkasten in Supabase (S4a): Mails des Posteingangs (`posteingang_mails`).
+ * Mails in Supabase (S4a): Posteingang der Mails (`posteingang_mails`).
  * Bis zur Gmail-Anbindung von Hand erfasst; der Vorschlag (Kategorie, Objekt,
  * Aktion, zuständig, Frist) steht in eigenen Spalten.
  */

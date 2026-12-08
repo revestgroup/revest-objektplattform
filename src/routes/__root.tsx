@@ -19,6 +19,7 @@ import { ObjekteProvider } from "../lib/objekteStore";
 import { AufgabenProvider } from "../lib/aufgabenStore";
 import { VermietungProvider } from "../lib/vermietungStore";
 import { BackofficeProvider } from "../lib/backofficeStore";
+import { BriefkastenProvider } from "../lib/briefkastenStore";
 import { EingangProvider } from "../lib/eingangStore";
 import { CockpitProvider } from "../lib/cockpitStore";
 import { PersoenlichProvider } from "../lib/persoenlichStore";
@@ -90,19 +91,21 @@ function RootComponent() {
           <ObjekteProvider>
             <AufgabenProvider>
               <VermietungProvider>
-                <BackofficeProvider>
-                  <EingangProvider>
-                    <CockpitProvider>
-                      <PersoenlichProvider>
-                        <KostenProvider>
-                          <RueckgaengigProvider>
-                            <Schleuse />
-                          </RueckgaengigProvider>
-                        </KostenProvider>
-                      </PersoenlichProvider>
-                    </CockpitProvider>
-                  </EingangProvider>
-                </BackofficeProvider>
+                <BriefkastenProvider>
+                  <BackofficeProvider>
+                    <EingangProvider>
+                      <CockpitProvider>
+                        <PersoenlichProvider>
+                          <KostenProvider>
+                            <RueckgaengigProvider>
+                              <Schleuse />
+                            </RueckgaengigProvider>
+                          </KostenProvider>
+                        </PersoenlichProvider>
+                      </CockpitProvider>
+                    </EingangProvider>
+                  </BackofficeProvider>
+                </BriefkastenProvider>
               </VermietungProvider>
             </AufgabenProvider>
           </ObjekteProvider>

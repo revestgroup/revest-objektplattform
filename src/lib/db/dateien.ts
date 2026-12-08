@@ -3,7 +3,8 @@
  * `lib/dateispeicher.ts` (Schlüssel → Inhalt). Firmenunterlagen
  * (`unterlage:<id>`) liegen im Bucket `vertraulich` (nur GF), alles andere im
  * Bucket `firma`. Pfad = Schlüssel mit „/“ statt „:“ (z. B. `karte/bo-123`).
- * Gelöscht wird nie; neu hochladen ersetzt den Inhalt.
+ * Gelöscht wird nie; neu hochladen ersetzt den Inhalt — außer im Briefkasten
+ * (`briefkasten:<id>`): das Original wird nur einmal abgelegt, nie ersetzt.
  */
 import { supabase } from "./client";
 
@@ -20,7 +21,7 @@ export async function speicherAblegen(schluessel: string, datei: Blob): Promise<
   const { error } = await supabase()
     .storage.from(bucket)
     .upload(pfad, datei, {
-      upsert: true,
+      upsert: !schluessel.startsWith("briefkasten:"),
       contentType: datei.type || "application/octet-stream",
     });
   if (error) throw error;

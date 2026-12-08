@@ -16,7 +16,7 @@ import { fehlertext, meldung } from "./db/meldungen";
 import { mailsLaden, mailsSchreiben } from "./db/posteingang";
 import { useSpiegel } from "./db/spiegel";
 
-/** Modus supabase (S4a): Briefkasten-Mails aus der Datenbank; der Rest des Cockpits bis S4d im Browser. */
+/** Modus supabase (S4a): Mails des Posteingangs aus der Datenbank; der Rest des Cockpits bis S4d im Browser. */
 const DB = DATENQUELLE === "supabase";
 import {
   STANDARD_BEREICHE,
@@ -127,7 +127,7 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
   const [bereit, setBereit] = useState(false);
   const nutzerId = nutzer?.id ?? null;
   const [mailsBereit, setMailsBereit] = useState(false);
-  const spMails = useSpiegel("Briefkasten", DB && mailsBereit, stand.mails, mailsSchreiben);
+  const spMails = useSpiegel("Mails", DB && mailsBereit, stand.mails, mailsSchreiben);
 
   useEffect(() => {
     if (!DB || !nutzerId) return;
@@ -139,7 +139,7 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
         setStand((s) => ({ ...s, mails }));
         setMailsBereit(true);
       })
-      .catch((e: unknown) => meldung(`Briefkasten: nicht geladen — ${fehlertext(e)}`));
+      .catch((e: unknown) => meldung(`Mails: nicht geladen — ${fehlertext(e)}`));
     return () => {
       lebt = false;
     };

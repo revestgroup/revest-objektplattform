@@ -275,8 +275,8 @@ function ZeitBackoffice() {
 /* Posteingang                                                          */
 /* ------------------------------------------------------------------ */
 
-/** Briefkasten: Mails vorsortieren und übernehmen — im Cockpit (Backoffice) und auf der Backoffice-Seite. */
-export function Briefkasten() {
+/** Mails vorsortieren und übernehmen — im Cockpit (Backoffice) und auf der Backoffice-Seite (Reiter „Mails“). */
+export function Mailpostfach() {
   return <Posteingang />;
 }
 
