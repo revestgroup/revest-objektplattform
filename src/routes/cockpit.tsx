@@ -34,7 +34,7 @@ export const Route = createFileRoute("/cockpit")({
 
 function CockpitSeite() {
   const { nutzer } = useAuth();
-  const { rolle, rolleSetzen, bereit } = useCockpit();
+  const { rolle, rolleSetzen, rolleFest, bereit } = useCockpit();
   const { reiter: gewuenscht } = Route.useSearch();
   const navigate = useNavigate({ from: "/cockpit" });
   const reiter = reiterWaehlen(rolle, gewuenscht);
@@ -63,32 +63,34 @@ function CockpitSeite() {
           </p>
           <h1 className="headline mt-1.5 text-[1.6rem] md:text-[2.1rem]">{titel}</h1>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <span className="text-[0.72rem] text-grau">Ich arbeite gerade als</span>
-          <div
-            role="group"
-            aria-label="Rolle"
-            className="flex gap-0.5 rounded-full border border-linie bg-flaeche-hoch p-0.5"
-          >
-            {ROLLEN_REIHENFOLGE.map((r) => (
-              <button
-                key={r}
-                type="button"
-                aria-pressed={rolle === r}
-                onClick={() => {
-                  rolleSetzen(r);
-                  navigate({ search: {}, replace: true });
-                }}
-                className={cn(
-                  "druckbar rounded-full px-3.5 py-1.5 text-[0.72rem] font-semibold",
-                  rolle === r ? "bg-tinte text-grund" : "text-grau-stark hover:text-tinte",
-                )}
-              >
-                {ROLLEN[r].titel}
-              </button>
-            ))}
+        {!rolleFest && (
+          <div className="flex flex-wrap items-center gap-2.5">
+            <span className="text-[0.72rem] text-grau">Ich arbeite gerade als</span>
+            <div
+              role="group"
+              aria-label="Rolle"
+              className="flex gap-0.5 rounded-full border border-linie bg-flaeche-hoch p-0.5"
+            >
+              {ROLLEN_REIHENFOLGE.map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  aria-pressed={rolle === r}
+                  onClick={() => {
+                    rolleSetzen(r);
+                    navigate({ search: {}, replace: true });
+                  }}
+                  className={cn(
+                    "druckbar rounded-full px-3.5 py-1.5 text-[0.72rem] font-semibold",
+                    rolle === r ? "bg-tinte text-grund" : "text-grau-stark hover:text-tinte",
+                  )}
+                >
+                  {ROLLEN[r].titel}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+        )}
       </div>
 
       {reiterFuer(rolle).length > 1 && (

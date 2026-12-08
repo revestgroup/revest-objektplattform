@@ -1,19 +1,65 @@
 /**
- * Mock-Anmeldung für Phase 1.
+ * Anmeldung.
  *
- * Es gibt genau einen Nutzer und kein Passwort-Backend. Die Sitzung liegt im
- * localStorage. In Phase 2 wird das durch Supabase Auth ersetzt — die
- * Schnittstelle (`useAuth`) bleibt dabei gleich, damit nur diese Datei
- * getauscht werden muss.
+ * Modus `local` (Phase 1): ein Zugang mit Kennwort-Tür, Sitzung im
+ * localStorage. Modus `supabase` (Phase 2, S3): Anmeldung per E-Mail-Link über
+ * die Datenschicht (`db/anmeldung.ts`), Rolle aus `profile`. Die Schnittstelle
+ * (`useAuth`) ist in beiden Modi gleich.
  */
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
+
+import { DATENQUELLE } from "./db/client";
+import {
+  abmeldenBeiSupabase,
+  anmeldelinkSenden,
+  profilLaden,
+  sitzungBeobachten,
+  type Profil,
+  type Profilrolle,
+} from "./db/anmeldung";
 
 export interface Nutzer {
   name: string;
   rolle: string;
   email: string;
   initialen: string;
+  /** Rolle aus der Datenbank; im Modus local immer gf. */
+  profilRolle: Profilrolle;
+  /** Profil-ID (auth.users.id), nur im Modus supabase. */
+  id?: string;
+}
+
+/** Wie angemeldet wird: Kennwort-Tür (local) oder E-Mail-Link (supabase). */
+export const ANMELDEART: "kennwort" | "link" = DATENQUELLE === "supabase" ? "link" : "kennwort";
+
+const ROLLENNAME: Record<Profilrolle, string> = {
+  gf: "Geschäftsführung",
+  backoffice: "Backoffice",
+};
+
+function initialenVon(text: string): string {
+  const teile = text.split(/[\s.@_-]+/).filter(Boolean);
+  return ((teile[0]?.[0] ?? "") + (teile[1]?.[0] ?? "")).toUpperCase() || "?";
+}
+
+export function nutzerAusProfil(p: Profil): Nutzer {
+  const name =
+    p.name?.trim() ||
+    p.email
+      .split("@")[0]
+      .split(/[._-]+/)
+      .filter(Boolean)
+      .map((t) => t[0].toUpperCase() + t.slice(1))
+      .join(" ");
+  return {
+    id: p.id,
+    name,
+    email: p.email,
+    rolle: ROLLENNAME[p.rolle],
+    profilRolle: p.rolle,
+    initialen: initialenVon(name),
+  };
 }
 
 const TIMO: Nutzer = {
@@ -21,6 +67,7 @@ const TIMO: Nutzer = {
   rolle: "Geschäftsführung",
   email: "timo.birk@revest-projekt.de",
   initialen: "TB",
+  profilRolle: "gf",
 };
 
 /**
@@ -44,7 +91,11 @@ const SPEICHER = "revest.sitzung";
 interface AuthWert {
   nutzer: Nutzer | null;
   bereit: boolean;
-  anmelden: (kennung: string, kennwort: string) => Promise<{ ok: boolean; fehler?: string }>;
+  /** Modus supabase: `kennwort` wird nicht gebraucht, es geht ein Link per Mail raus (`linkGesendet`). */
+  anmelden: (
+    kennung: string,
+    kennwort: string,
+  ) => Promise<{ ok: boolean; fehler?: string; linkGesendet?: boolean }>;
   abmelden: () => void;
 }
 
@@ -56,6 +107,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   // Erst nach dem Mount lesen — auf dem Server gibt es kein localStorage.
   useEffect(() => {
+    if (ANMELDEART === "link") {
+      let aktiv = true;
+      const laden = () =>
+        profilLaden()
+          .then((p) => aktiv && setNutzer(p ? nutzerAusProfil(p) : null))
+          .catch(() => aktiv && setNutzer(null))
+          .finally(() => aktiv && setBereit(true));
+      laden();
+      const aus = sitzungBeobachten(laden);
+      return () => {
+        aktiv = false;
+        aus();
+      };
+    }
     try {
       if (localStorage.getItem(SPEICHER) === "1") setNutzer(TIMO);
     } catch {
@@ -65,6 +130,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const anmelden = useCallback(async (kennung: string, kennwort: string) => {
+    if (ANMELDEART === "link") {
+      const r = await anmeldelinkSenden(kennung);
+      return r.ok ? { ok: true, linkGesendet: true } : r;
+    }
     if (!ZUGANG.kennwortHash) {
       return { ok: false, fehler: "Kein Zugang eingerichtet (VITE_ZUGANG_KENNWORT_HASH fehlt)." };
     }
@@ -82,6 +151,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const abmelden = useCallback(() => {
+    if (ANMELDEART === "link") {
+      void abmeldenBeiSupabase().finally(() => setNutzer(null));
+      return;
+    }
     try {
       localStorage.removeItem(SPEICHER);
     } catch {

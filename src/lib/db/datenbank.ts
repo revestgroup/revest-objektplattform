@@ -29,6 +29,7 @@ export type Database = {
           ordner_pfad: string
           treffer: number
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           erstellt_am?: string
@@ -103,6 +104,7 @@ export type Database = {
           von_hand: boolean | null
           zeitpunkt: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           art: string
@@ -185,6 +187,7 @@ export type Database = {
           preis: number
           quelle: string | null
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           art: string
@@ -270,6 +273,7 @@ export type Database = {
           strasse: string
           zimmer: number | null
         }
+        ComputedFields: never
         Insert: {
           absender?: string | null
           absender_email?: string | null
@@ -383,7 +387,7 @@ export type Database = {
           bezug_aufgabe_id: string | null
           bezug_mail_id: string | null
           bezug_titel: string | null
-          checkliste: Json
+          checkliste: NonNullable<Json>
           dringlichkeit: string
           ende: string | null
           erledigt_am: string | null
@@ -402,10 +406,11 @@ export type Database = {
           quelle_id: string | null
           status: string
           titel: string
-          verlauf: Json
+          verlauf: NonNullable<Json>
           zugewiesen_an: string | null
           zustaendig: string
         }
+        ComputedFields: never
         Insert: {
           antwort?: string | null
           antworten?: string[] | null
@@ -420,7 +425,7 @@ export type Database = {
           bezug_aufgabe_id?: string | null
           bezug_mail_id?: string | null
           bezug_titel?: string | null
-          checkliste?: Json
+          checkliste?: NonNullable<Json>
           dringlichkeit?: string
           ende?: string | null
           erledigt_am?: string | null
@@ -439,7 +444,7 @@ export type Database = {
           quelle_id?: string | null
           status?: string
           titel: string
-          verlauf?: Json
+          verlauf?: NonNullable<Json>
           zugewiesen_an?: string | null
           zustaendig?: string
         }
@@ -457,7 +462,7 @@ export type Database = {
           bezug_aufgabe_id?: string | null
           bezug_mail_id?: string | null
           bezug_titel?: string | null
-          checkliste?: Json
+          checkliste?: NonNullable<Json>
           dringlichkeit?: string
           ende?: string | null
           erledigt_am?: string | null
@@ -476,7 +481,7 @@ export type Database = {
           quelle_id?: string | null
           status?: string
           titel?: string
-          verlauf?: Json
+          verlauf?: NonNullable<Json>
           zugewiesen_an?: string | null
           zustaendig?: string
         }
@@ -566,6 +571,7 @@ export type Database = {
           ordner: string
           speicherpfad: string | null
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           checklistenpunkt?: string | null
@@ -667,6 +673,7 @@ export type Database = {
           wohnungs_nr: string | null
           zimmer: number | null
         }
+        ComputedFields: never
         Insert: {
           abstellraum_nr?: string | null
           archiviert_am?: string | null
@@ -762,8 +769,9 @@ export type Database = {
           geaendert_von: string | null
           id: string
           schluessel: string
-          wert: Json
+          wert: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           erstellt_am?: string
@@ -772,7 +780,7 @@ export type Database = {
           geaendert_von?: string | null
           id?: string
           schluessel: string
-          wert?: Json
+          wert?: NonNullable<Json>
         }
         Update: {
           archiviert_am?: string | null
@@ -782,7 +790,7 @@ export type Database = {
           geaendert_von?: string | null
           id?: string
           schluessel?: string
-          wert?: Json
+          wert?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -814,6 +822,7 @@ export type Database = {
           id: string
           miete: number
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           bezeichnung?: string
@@ -881,6 +890,7 @@ export type Database = {
           strasse: string
           umriss: Json | null
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           breite: number
@@ -955,6 +965,7 @@ export type Database = {
           ziel: string | null
           zustaendig: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           aufgabe_id?: string | null
@@ -1042,6 +1053,7 @@ export type Database = {
           stand_am: string | null
           titel: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           art?: string
@@ -1113,6 +1125,7 @@ export type Database = {
           qonto_beleg_email: string | null
           reihenfolge: number
         }
+        ComputedFields: never
         Insert: {
           aktiv?: boolean
           archiviert_am?: string | null
@@ -1173,6 +1186,7 @@ export type Database = {
           id: string
           text: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           besitzer_id?: string
@@ -1221,7 +1235,7 @@ export type Database = {
         Row: {
           archiviert_am: string | null
           art: string
-          daten: Json
+          daten: NonNullable<Json>
           eingefroren_am: string | null
           eingefroren_von: string | null
           erstellt_am: string
@@ -1231,10 +1245,11 @@ export type Database = {
           id: string
           objekt_id: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           art: string
-          daten?: Json
+          daten?: NonNullable<Json>
           eingefroren_am?: string | null
           eingefroren_von?: string | null
           erstellt_am?: string
@@ -1247,7 +1262,7 @@ export type Database = {
         Update: {
           archiviert_am?: string | null
           art?: string
-          daten?: Json
+          daten?: NonNullable<Json>
           eingefroren_am?: string | null
           eingefroren_von?: string | null
           erstellt_am?: string
@@ -1301,6 +1316,7 @@ export type Database = {
           verfasser: string | null
           zeitpunkt: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           erstellt_am?: string
@@ -1383,6 +1399,7 @@ export type Database = {
           typ: string
           vorname: string | null
         }
+        ComputedFields: never
         Insert: {
           angabe_am?: string | null
           anrede?: string | null
@@ -1478,6 +1495,7 @@ export type Database = {
           reihenfolge: number
           titel: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           erstellt_am?: string
@@ -1538,6 +1556,7 @@ export type Database = {
           verwendungszweck: string | null
           zugeordnet_am: string | null
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           beleg_link?: string | null
@@ -1621,6 +1640,7 @@ export type Database = {
           kalk_position: string
           treffer: number
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           empfaenger_muster: string
@@ -1682,6 +1702,7 @@ export type Database = {
           vertrag: Json | null
           zimmer_id: string | null
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           auszug_am?: string | null
@@ -1768,8 +1789,9 @@ export type Database = {
           id: string
           mieter_id: string
           nettoeinkommen: number | null
-          unterlagen: Json
+          unterlagen: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           arbeitgeber?: string | null
           archiviert_am?: string | null
@@ -1782,7 +1804,7 @@ export type Database = {
           id?: string
           mieter_id: string
           nettoeinkommen?: number | null
-          unterlagen?: Json
+          unterlagen?: NonNullable<Json>
         }
         Update: {
           arbeitgeber?: string | null
@@ -1796,7 +1818,7 @@ export type Database = {
           id?: string
           mieter_id?: string
           nettoeinkommen?: number | null
-          unterlagen?: Json
+          unterlagen?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -1845,6 +1867,7 @@ export type Database = {
           verkaufspreis: number | null
           verkauft_am: string | null
         }
+        ComputedFields: never
         Insert: {
           adresse?: string
           archiviert_am?: string | null
@@ -1945,6 +1968,7 @@ export type Database = {
           von: string | null
           zahlungseingang: string | null
         }
+        ComputedFields: never
         Insert: {
           abgerechnet_am?: string | null
           archiviert_am?: string | null
@@ -2043,6 +2067,7 @@ export type Database = {
           objekt_id: string
           schluesselbox_code: string | null
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           einheit_id?: string | null
@@ -2110,6 +2135,7 @@ export type Database = {
           objekt_id: string
           rolle: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           einheit_id?: string | null
@@ -2231,7 +2257,7 @@ export type Database = {
           objektart: string
           paket: boolean
           plz: string
-          positionen_abgeschlossen: Json
+          positionen_abgeschlossen: NonNullable<Json>
           potenzial_miete: number | null
           pruefung: Json | null
           quelle: string | null
@@ -2252,6 +2278,7 @@ export type Database = {
           zimmer: number | null
           zustand: string
         }
+        ComputedFields: never
         Insert: {
           absagegrund?: string | null
           absagegrund_art?: string | null
@@ -2308,7 +2335,7 @@ export type Database = {
           objektart: string
           paket?: boolean
           plz?: string
-          positionen_abgeschlossen?: Json
+          positionen_abgeschlossen?: NonNullable<Json>
           potenzial_miete?: number | null
           pruefung?: Json | null
           quelle?: string | null
@@ -2385,7 +2412,7 @@ export type Database = {
           objektart?: string
           paket?: boolean
           plz?: string
-          positionen_abgeschlossen?: Json
+          positionen_abgeschlossen?: NonNullable<Json>
           potenzial_miete?: number | null
           pruefung?: Json | null
           quelle?: string | null
@@ -2449,6 +2476,7 @@ export type Database = {
           ordner_name: string
           sperre: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           erstellt_am?: string
@@ -2503,12 +2531,13 @@ export type Database = {
           erstellt_von: string | null
           geaendert_am: string
           geaendert_von: string | null
-          geschaeft_quartale: Json
+          geschaeft_quartale: NonNullable<Json>
           id: string
-          impuls: Json
-          tisch_vermerke: Json
+          impuls: NonNullable<Json>
+          tisch_vermerke: NonNullable<Json>
           warum: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           besitzer_id?: string
@@ -2516,10 +2545,10 @@ export type Database = {
           erstellt_von?: string | null
           geaendert_am?: string
           geaendert_von?: string | null
-          geschaeft_quartale?: Json
+          geschaeft_quartale?: NonNullable<Json>
           id?: string
-          impuls?: Json
-          tisch_vermerke?: Json
+          impuls?: NonNullable<Json>
+          tisch_vermerke?: NonNullable<Json>
           warum?: string
         }
         Update: {
@@ -2529,10 +2558,10 @@ export type Database = {
           erstellt_von?: string | null
           geaendert_am?: string
           geaendert_von?: string | null
-          geschaeft_quartale?: Json
+          geschaeft_quartale?: NonNullable<Json>
           id?: string
-          impuls?: Json
-          tisch_vermerke?: Json
+          impuls?: NonNullable<Json>
+          tisch_vermerke?: NonNullable<Json>
           warum?: string
         }
         Relationships: [
@@ -2588,6 +2617,7 @@ export type Database = {
           verweis: string | null
           zustaendig: string
         }
+        ComputedFields: never
         Insert: {
           absender?: string
           absender_email?: string | null
@@ -2690,6 +2720,7 @@ export type Database = {
           quartale: boolean[]
           stand: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           besitzer_id?: string
@@ -2754,6 +2785,7 @@ export type Database = {
           name: string | null
           rolle: string
         }
+        ComputedFields: never
         Insert: {
           aktiv?: boolean
           archiviert_am?: string | null
@@ -2800,6 +2832,7 @@ export type Database = {
           minuten: number
           punkt_id: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           besitzer_id?: string
@@ -2873,6 +2906,7 @@ export type Database = {
           titel: string
           wochentag: number | null
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           art: string
@@ -2936,6 +2970,7 @@ export type Database = {
           status: string
           tatsaechlich: number | null
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           erstellt_am?: string
@@ -3016,6 +3051,7 @@ export type Database = {
           zielordner_id: string | null
           zielordner_pfad: string | null
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           aufgabe_id: string
@@ -3111,6 +3147,7 @@ export type Database = {
           von_stufe: string | null
           zeitpunkt: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           durch?: string | null
@@ -3180,6 +3217,7 @@ export type Database = {
           id: string
           text: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           besitzer_id?: string
@@ -3237,12 +3275,13 @@ export type Database = {
           geaendert_am: string
           geaendert_von: string | null
           id: string
-          maengel: Json
+          maengel: NonNullable<Json>
           objekt_id: string
           pdf_name: string | null
           richtung: string
-          schluessel: Json
+          schluessel: NonNullable<Json>
         }
+        ComputedFields: never
         Insert: {
           anwesende?: string[]
           archiviert_am?: string | null
@@ -3253,11 +3292,11 @@ export type Database = {
           geaendert_am?: string
           geaendert_von?: string | null
           id?: string
-          maengel?: Json
+          maengel?: NonNullable<Json>
           objekt_id: string
           pdf_name?: string | null
           richtung: string
-          schluessel?: Json
+          schluessel?: NonNullable<Json>
         }
         Update: {
           anwesende?: string[]
@@ -3269,11 +3308,11 @@ export type Database = {
           geaendert_am?: string
           geaendert_von?: string | null
           id?: string
-          maengel?: Json
+          maengel?: NonNullable<Json>
           objekt_id?: string
           pdf_name?: string | null
           richtung?: string
-          schluessel?: Json
+          schluessel?: NonNullable<Json>
         }
         Relationships: [
           {
@@ -3326,6 +3365,7 @@ export type Database = {
           zaehlernummer: string | null
           zaehlerstand: string | null
         }
+        ComputedFields: never
         Insert: {
           anbieter?: string | null
           archiviert_am?: string | null
@@ -3409,6 +3449,7 @@ export type Database = {
           reihenfolge: number
           satz: string
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           besitzer_id?: string
@@ -3477,6 +3518,7 @@ export type Database = {
           quelle: string | null
           we_nr: string | null
         }
+        ComputedFields: never
         Insert: {
           angabe_am?: string | null
           anschrift?: string | null
@@ -3567,6 +3609,7 @@ export type Database = {
           richtung: string
           stand: string | null
         }
+        ComputedFields: never
         Insert: {
           archiviert_am?: string | null
           art: string

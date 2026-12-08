@@ -10,6 +10,7 @@ import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
 import { useAufgaben } from "./aufgabenStore";
+import { useAuth } from "./auth";
 import {
   STANDARD_BEREICHE,
   rolleLesen,
@@ -67,6 +68,8 @@ interface StoreWert extends Omit<Stand, "fragen" | "sprintpunkte"> {
   rolle: Rolle;
   bereit: boolean;
   rolleSetzen: (r: Rolle) => void;
+  /** true für Backoffice-Nutzer: kein Umschalter. */
+  rolleFest: boolean;
 
   gedankeErfassen: (text: string) => void;
   /** Ziel setzen; `verweisId` ist die Aufgabe/Karte, die daraus wurde. */
@@ -108,7 +111,11 @@ function neueId(praefix: string) {
 }
 
 export function CockpitProvider({ children }: { children: ReactNode }) {
-  const [rolle, setRolle] = useState<Rolle>("gf");
+  const [gewaehlt, setRolle] = useState<Rolle>("gf");
+  // Backoffice-Nutzer (Rolle aus der Datenbank) arbeiten immer als Backoffice; nur die GF darf umschalten.
+  const { nutzer } = useAuth();
+  const festeRolle = nutzer?.profilRolle === "backoffice";
+  const rolle: Rolle = festeRolle ? "backoffice" : gewaehlt;
   const [stand, setStand] = useState<Stand>(LEER);
   const [bereit, setBereit] = useState(false);
 
@@ -126,12 +133,12 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!bereit) return;
     try {
-      localStorage.setItem(SPEICHER_ROLLE, rolle);
+      localStorage.setItem(SPEICHER_ROLLE, gewaehlt);
       localStorage.setItem(SPEICHER, JSON.stringify(stand));
     } catch {
       // Speicher voll oder gesperrt — die Sitzung läuft trotzdem weiter.
     }
-  }, [rolle, stand, bereit]);
+  }, [gewaehlt, stand, bereit]);
 
   const auf = useAufgaben();
 
@@ -147,7 +154,10 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
       sprintpunktLoeschen: auf.sprintpunktLoeschen,
       rolle,
       bereit,
-      rolleSetzen: setRolle,
+      rolleSetzen: (r: Rolle) => {
+        if (!festeRolle) setRolle(r);
+      },
+      rolleFest: festeRolle,
 
       gedankeErfassen: (text) => {
         const t = text.trim();
@@ -261,7 +271,7 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
           return { ...s, tisch };
         }),
     };
-  }, [stand, rolle, bereit, auf]);
+  }, [stand, rolle, festeRolle, bereit, auf]);
 
   return <Kontext.Provider value={wert}>{children}</Kontext.Provider>;
 }

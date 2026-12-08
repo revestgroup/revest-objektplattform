@@ -6,7 +6,8 @@ Interne Ankaufs- und Projektverwaltung der Revest Projekt GmbH.
 
 Phase 1 ist abgeschlossen: Frontend mit Mock-Daten, alle Daten im Browser (localStorage).
 Phase 2, Stufe 1 läuft: Umstellung auf Supabase (Datenbank, Anmeldung, Rechte), siehe
-„Datenbank“. Bis die Module umgestellt sind (S4), arbeitet die App weiter lokal.
+„Datenbank“. Entschieden 08.12.2026: erst S3 + S4 für alle Module fertig, dann alles auf einmal live
+(Plan `docs/planung/PLAN_S4_BACKOFFICE.md`, lokal). Module, die noch nicht umgestellt sind, speichern weiter lokal.
 
 ## Datenbank (Phase 2, Supabase)
 
@@ -63,6 +64,12 @@ Vereinfachung V1 (`2026111310001{0..3}_*.sql`, auf revest-test): `gesellschaften
 `aufgaben.zeitblock_*` sind entfernt (Freigabe Timo 13.11.2026): Sprint-Punkte, Fragen und
 Backoffice-Karten sind Aufgaben (`beginn`/`ende`, `art = frage`, `status`), private Aufgaben sieht nur
 der Besitzer. `objekte.gesellschaft` und `einheiten.kaltmiete` sind veraltet, bleiben stehen.
+
+Anmeldung (S3, `20261208100017_anmeldung.sql`): E-Mail-Link (Magic Link) über `src/lib/db/anmeldung.ts`.
+Trigger auf `auth.users`: `anmeldung_pruefen` weist alles außer `@revest-projekt.de` ab, `profil_anlegen` legt das
+Profil an (GF-Adresse → `gf`, sonst `backoffice`). `auth.tsx` nutzt im Modus `supabase` den Link (`ANMELDEART`),
+im Modus `local` weiter die Kennwort-Tür. Backoffice-Nutzer haben im Cockpit keinen Rollenumschalter (`rolleFest`).
+In Supabase (Authentication → URL Configuration) müssen Site-URL und Redirect-URLs zur App-Adresse passen.
 
 ## Vereinfachung V1 (App, Modus local)
 

@@ -176,8 +176,8 @@ export function karteZuZeilen(k: Backofficekarte): {
     quelle_art: k.quelle as Quellart,
     quelle_id: `${ART_MERKER}${k.art}`,
     gesellschaft_id: gesellschaftId,
-    checkliste: k.checkliste as unknown as Json,
-    verlauf: k.verlauf as unknown as Json,
+    checkliste: (k.checkliste ?? []) as unknown as NonNullable<Json>,
+    verlauf: (k.verlauf ?? []) as unknown as NonNullable<Json>,
   };
   const u = k.uebergabe;
   const beleg: ScanbelegZeile | null =
