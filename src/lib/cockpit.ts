@@ -11,7 +11,7 @@
  * der Timo allein an der Liste gearbeitet hat).
  */
 
-import { gewinnImZeitraum, trichter, zeitraumFuer, type Ziele } from "./auswertung";
+import { gewinnImZeitraum, trichter, zeitraumFuer, type Zeitraum, type Ziele } from "./auswertung";
 import type { Angebotseingang } from "./eingang";
 import type { EtwVorgaben } from "./kalkulationEtw";
 import type { Objekt } from "./objekte";
@@ -563,5 +563,66 @@ export function kennzahlen(
       geld: true,
       farbe: "gruen",
     },
+  ];
+}
+
+export type Quartalsstand = "erreicht" | "verfehlt" | "laeuft" | "kommt";
+
+export interface Jahresziel {
+  titel: string;
+  ist: number;
+  ziel: number | null;
+  geld: boolean;
+  /** Q1–Q4: Ist im Quartal gegen ein Viertel des Jahresziels. */
+  quartale: { ist: number; soll: number | null; stand: Quartalsstand }[];
+}
+
+/**
+ * Ankäufe und Gewinn im laufenden Jahr, je Quartal gerechnet — für „Ziele des
+ * Jahres“ im Reiter Persönlich. Die Ziele kommen aus den Einstellungen (eine
+ * Stelle für Cockpit, Persönlich und Auswertung); abgehakt wird nichts von Hand.
+ */
+export function jahresziele(
+  objekte: Objekt[],
+  eingaenge: Angebotseingang[],
+  vorgaben: EtwVorgaben,
+  ziele: Ziele,
+  heute: Date = new Date(),
+): Jahresziel[] {
+  const jahr = heute.getUTCFullYear();
+  const jetzt = Math.floor(heute.getUTCMonth() / 3);
+  const quartal = (q: number) => zeitraumFuer("quartal", new Date(Date.UTC(jahr, q * 3, 15)));
+  const ankaeufe = (z: Zeitraum) =>
+    trichter(objekte, eingaenge, z).find((t) => t.id === "angekauft")?.anzahl ?? 0;
+  const gewinn = (z: Zeitraum) => gewinnImZeitraum(objekte, vorgaben, z).summe;
+  const zeile = (
+    titel: string,
+    wert: (z: Zeitraum) => number,
+    ziel: number | null,
+    geld: boolean,
+  ) => {
+    const soll = ziel === null ? null : ziel / 4;
+    return {
+      titel,
+      ist: wert(zeitraumFuer("jahr", heute)),
+      ziel,
+      geld,
+      quartale: [0, 1, 2, 3].map((q) => {
+        const ist = q > jetzt ? 0 : wert(quartal(q));
+        const stand: Quartalsstand =
+          q > jetzt
+            ? "kommt"
+            : soll !== null && ist >= soll
+              ? "erreicht"
+              : q === jetzt
+                ? "laeuft"
+                : "verfehlt";
+        return { ist, soll, stand };
+      }),
+    };
+  };
+  return [
+    zeile("Ankäufe", ankaeufe, ziele.ankaeufeJahr, false),
+    zeile("Gewinn", gewinn, ziele.jahresgewinn, true),
   ];
 }

@@ -73,6 +73,8 @@ export const STUFEN: Record<
     tief: string;
     kurz: string;
     bereich: Stufenbereich;
+    /** Ausgangskriterium: wann das Objekt diese Stufe verlassen darf (ein Satz). */
+    ausgang: string;
   }
 > = {
   neu: {
@@ -82,6 +84,8 @@ export const STUFEN: Record<
     tief: "#8A6410",
     kurz: "NEU",
     bereich: "aktiv",
+    ausgang:
+      "Weiter, wenn das Objekt grob passt (Lage, Preis, Art) und Unterlagen beim Makler angefragt sind.",
   },
   unterlagen: {
     titel: "Unterlagen angefordert",
@@ -90,6 +94,8 @@ export const STUFEN: Record<
     tief: "#8A600C",
     kurz: "UNT",
     bereich: "aktiv",
+    ausgang:
+      "Weiter, wenn die Basis-Unterlagen da sind und eine erste Kalkulation gerechnet werden kann.",
   },
   qualifiziert: {
     titel: "Qualifiziert",
@@ -98,6 +104,7 @@ export const STUFEN: Record<
     tief: "#8A5608",
     kurz: "QUA",
     bereich: "aktiv",
+    ausgang: "Weiter, wenn die Kalkulation die Zielmarge trägt und ein Besichtigungstermin steht.",
   },
   besichtigt: {
     titel: "Terminiert/Besichtigt",
@@ -106,6 +113,8 @@ export const STUFEN: Record<
     tief: "#7A4D04",
     kurz: "BES",
     bereich: "aktiv",
+    ausgang:
+      "Weiter, wenn besichtigt ist, Prüfpunkte ohne kritischen Befund sind und Timo ein Angebot freigibt.",
   },
   angebot: {
     titel: "Angebot abgegeben",
@@ -114,6 +123,8 @@ export const STUFEN: Record<
     tief: "#6B4003",
     kurz: "ANB",
     bereich: "aktiv",
+    ausgang:
+      "Weiter, wenn das Angebot schriftlich beim Verkäufer bzw. Makler liegt und ein Datum zum Nachfassen gesetzt ist.",
   },
   nachfassen: {
     titel: "Nachfassen",
@@ -122,6 +133,7 @@ export const STUFEN: Record<
     tief: "#5A3402",
     kurz: "NAC",
     bereich: "aktiv",
+    ausgang: "Fertig, wenn der Zuschlag da ist (→ Gekauft) oder klar abgesagt wurde (→ No Deal).",
   },
   angekauft: {
     titel: "Gekauft",
@@ -130,6 +142,7 @@ export const STUFEN: Record<
     tief: "#0C5E3A",
     kurz: "GEK",
     bereich: "abschluss",
+    ausgang: "Abschluss: Notartermin und Übergabe laufen im Projekt weiter.",
   },
   watchlist: {
     titel: "Watchlist",
@@ -138,6 +151,8 @@ export const STUFEN: Record<
     tief: "#3A5068",
     kurz: "WAT",
     bereich: "ablage",
+    ausgang:
+      "Wieder aufnehmen, wenn sich Preis oder Lage ändert — sonst nach drei Monaten aussortieren.",
   },
   unqualifiziert: {
     titel: "Unqualifiziert",
@@ -146,6 +161,7 @@ export const STUFEN: Record<
     tief: "#555555",
     kurz: "UNQ",
     bereich: "ablage",
+    ausgang: "Bleibt liegen; wieder aufnehmen nur, wenn das Objekt mit neuen Eckdaten zurückkommt.",
   },
   abgesagt: {
     titel: "No Deal",
@@ -154,6 +170,7 @@ export const STUFEN: Record<
     tief: "#9A2727",
     kurz: "NOD",
     bereich: "ablage",
+    ausgang: "Abgeschlossen mit Absagegrund; kommt es wieder, als neue Preisnennung aufnehmen.",
   },
 };
 

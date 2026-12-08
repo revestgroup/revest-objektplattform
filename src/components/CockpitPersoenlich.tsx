@@ -3,11 +3,12 @@
  * Geschäftsführung sieht ihn. Tagesfokus, „Mein Warum“, täglicher Impuls,
  * Visionboard, Ziele des Jahres und Ideen. Keine Beispielinhalte.
  */
+import { Link } from "@tanstack/react-router";
 import { ArrowLeft, ArrowRight, ImagePlus, Pencil, Plus, Trash2, X } from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 
 import { useAufgaben } from "../lib/aufgabenStore";
-import { kennzahlen, tagIso } from "../lib/cockpit";
+import { jahresziele, kennzahlen, tagIso, type Jahresziel } from "../lib/cockpit";
 import { useCockpit } from "../lib/cockpitStore";
 import { useEingang } from "../lib/eingangStore";
 import { useEinstellungen } from "../lib/einstellungenStore";
@@ -529,6 +530,43 @@ function Quartale({ werte, umschalten }: { werte: boolean[]; umschalten: (q: num
   );
 }
 
+const QUARTAL_TON = {
+  erreicht: "bg-[#DBF2E6] text-[#0C5E3A]",
+  verfehlt: "bg-[#FBE2E2] text-[#9A2727]",
+  laeuft: "bg-[#FDF5E1] text-[#8A6410]",
+  kommt: "bg-flaeche-hoch text-grau",
+} as const;
+
+/** Quartale der Geschäftsziele: gerechnet, nicht abgehakt. */
+function QuartaleGerechnet({
+  ziel,
+  wert,
+}: {
+  ziel: Jahresziel;
+  wert: (n: number, geld: boolean) => string;
+}) {
+  return (
+    <span className="flex gap-1">
+      {ziel.quartale.map((q, i) => (
+        <span
+          key={i}
+          title={
+            q.stand === "kommt"
+              ? `Q${i + 1} kommt noch`
+              : `Q${i + 1}: ${wert(q.ist, ziel.geld)}${q.soll !== null ? ` von ${wert(q.soll, ziel.geld)}` : ""}`
+          }
+          className={cn(
+            "rounded-full px-2 py-0.5 text-[0.6rem] font-semibold",
+            q.soll === null ? QUARTAL_TON.kommt : QUARTAL_TON[q.stand],
+          )}
+        >
+          Q{i + 1}
+        </span>
+      ))}
+    </span>
+  );
+}
+
 function Fortschritt({ anteil }: { anteil: number }) {
   return (
     <span className="block h-1.5 overflow-hidden rounded-full bg-flaeche-aktiv">
@@ -541,49 +579,46 @@ function Fortschritt({ anteil }: { anteil: number }) {
 }
 
 function Ziele() {
-  const {
-    geschaeftQuartale,
-    geschaeftQuartalUmschalten,
-    privateZiele,
-    zielAnlegen,
-    zielAendern,
-    zielEntfernen,
-  } = usePersoenlich();
-  const { ankaeufe, gewinn } = useJahresziele();
+  const { privateZiele, zielAnlegen, zielAendern, zielEntfernen } = usePersoenlich();
+  const { objekte } = useObjekte();
+  const { eingaenge } = useEingang();
+  const { vorgaben, ziele } = useEinstellungen();
+  // Geschäftsziele kommen aus den Einstellungen (eine Stelle für alle Ziele) und
+  // rechnen sich je Quartal selbst — abgehakt wird hier nur Privates.
+  const geschaeft = useMemo(
+    () => jahresziele(objekte, eingaenge, vorgaben, ziele),
+    [objekte, eingaenge, vorgaben, ziele],
+  );
   const [neu, setNeu] = useState("");
   const jahr = new Date().getFullYear();
-  const leer = [false, false, false, false];
-
-  const geschaeft = [
-    { schluessel: `${jahr}:ankaeufe`, name: "Ankäufe", k: ankaeufe },
-    { schluessel: `${jahr}:gewinn`, name: "Gewinn", k: gewinn },
-  ];
   const wert = (n: number, geld: boolean) => (geld ? f.eurKurz(n) : n.toLocaleString("de-DE"));
 
   return (
-    <Karte titel={`Ziele ${jahr}`} zusatz="Quartale Q1 bis Q4">
+    <Karte
+      titel={`Ziele ${jahr}`}
+      zusatz={
+        <Link to="/einstellungen" className="hover:text-tinte">
+          Geschäftsziele in den Einstellungen
+        </Link>
+      }
+    >
       <ul className="divide-y divide-linie border-t border-linie">
         {geschaeft.map((g) => (
-          <li key={g.schluessel} className="flex flex-col gap-1.5 px-5 py-2.5 md:px-6">
+          <li key={g.titel} className="flex flex-col gap-1.5 px-5 py-2.5 md:px-6">
             <span className="flex items-center justify-between gap-2 text-[0.8rem]">
               <span className="flex items-center gap-2">
                 <span className="rounded-full bg-tinte px-2 py-0.5 text-[0.6rem] font-semibold text-grund">
                   Geschäft
                 </span>
-                {g.name}
+                {g.titel}
               </span>
               <span className="zahl text-[0.7rem] text-grau">
-                {wert(g.k.ist, g.k.geld)}
-                {g.k.ziel !== null
-                  ? ` / ${wert(g.k.ziel, g.k.geld)}`
-                  : " · kein Ziel in den Einstellungen"}
+                {wert(g.ist, g.geld)}
+                {g.ziel !== null ? ` / ${wert(g.ziel, g.geld)}` : " · kein Ziel"}
               </span>
             </span>
-            {g.k.ziel !== null && <Fortschritt anteil={g.k.ziel ? g.k.ist / g.k.ziel : 0} />}
-            <Quartale
-              werte={geschaeftQuartale[g.schluessel] ?? leer}
-              umschalten={(q) => geschaeftQuartalUmschalten(g.schluessel, q)}
-            />
+            {g.ziel !== null && <Fortschritt anteil={g.ziel ? g.ist / g.ziel : 0} />}
+            <QuartaleGerechnet ziel={g} wert={wert} />
           </li>
         ))}
         {privateZiele.map((z) => (

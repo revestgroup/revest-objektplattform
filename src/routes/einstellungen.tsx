@@ -189,8 +189,9 @@ function EinstellungenSeite() {
         <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
           <h2 className="mini-label">Ziele</h2>
           <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
-            Erscheinen in der Auswertung als Fortschrittsbalken, umgerechnet auf den gewählten
-            Zeitraum. Leer heißt: kein Ziel.
+            Die eine Stelle für alle Ziele: Cockpit (Zahlenleiste), Persönlich (Ziele des Jahres, je
+            Quartal gerechnet) und Auswertung (umgerechnet auf den gewählten Zeitraum) lesen von
+            hier. Leer heißt: kein Ziel.
           </p>
           <Zielfelder />
         </section>

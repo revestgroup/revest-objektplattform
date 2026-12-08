@@ -37,6 +37,7 @@ import {
 } from "../lib/ummeldungen";
 import { cn } from "../lib/utils";
 import { Objektinfofelder, Protokollfeld, Zaehlerstaende } from "./Abwicklung";
+import { FehltKopf } from "./WasFehltNoch";
 import { GesellschaftFeld } from "./GesellschaftFeld";
 import { UmmeldungEintrag } from "./Ummeldungen";
 
@@ -558,20 +559,7 @@ function WasFehltNoch({
 
   return (
     <section className="rounded-2xl border border-linie bg-flaeche lg:sticky lg:top-4">
-      <div className="px-4 pt-3.5">
-        <div className="flex items-baseline justify-between">
-          <span className="mini-label">Was fehlt noch</span>
-          <span className="zahl text-[0.66rem] text-grau-stark">
-            {fertig} von {gesamt} erledigt
-          </span>
-        </div>
-        <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-flaeche-hoch">
-          <div
-            className="h-1.5 rounded-full bg-[#17935C] transition-transform duration-200"
-            style={{ width: `${gesamt ? Math.round((fertig / gesamt) * 100) : 0}%` }}
-          />
-        </div>
-      </div>
+      <FehltKopf titel="Was fehlt noch" erledigt={fertig} gesamt={gesamt} className="px-4 pt-3.5" />
 
       {liste.length === 0 && richtung === "ankauf" && (
         <p className="px-4 pt-3 text-[0.72rem] text-grau">

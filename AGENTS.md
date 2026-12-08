@@ -99,6 +99,19 @@ Nachtrag N1–N4 (`docs/planung/AUFTRAG_NACHTRAG.md`, lokal; Migration `20261208
   (`lib/pdfText.ts` mit pdf.js, Regeln in `lib/kartenVorschlag.ts`): gestrichelt, einzeln oder „Alles übernehmen“.
   Dateiname überall `JJJJ-MM-TT_Kürzel_Dokumentart_Beschreibung` (`dateinameVorschlag` in `lib/scan.ts`).
 
+## Lücken V1–V6 (V7)
+
+- Anleitung je Checklistenpunkt: Texte zentral in `lib/anleitungen.ts` (Unterlagen, Prüfpunkte, Um-/Abmeldungen; Test
+  prüft, dass jeder Punkt einen Text hat), „?“ über `useAnleitung` (`components/Anleitung.tsx`), Text über die ganze Zeile.
+- Ausgangskriterium je Stufe: `STUFEN[…].ausgang`, steht unter der Stufenleiste und im Tooltip der Segmente.
+- Auswertung: oben nur die fünf Zahlen gegen ihr Ziel, alles Weitere (auch der Rest der Seite als `children`) unter
+  „Alle Zahlen“ zugeklappt (`Leadauswertung`).
+- Ziele an einer Stelle: `revest.ziele.v1` in den Einstellungen. Persönlich rechnet die Geschäftsziele je Quartal
+  (`jahresziele` in `lib/cockpit.ts`), abgehakt wird dort nur Privates; `geschaeftQuartale` bleibt gespeichert, wird
+  nicht mehr gezeigt.
+- „Was fehlt noch“: ein Kopf für alle fünf Listen (`FehltKopf` in `components/WasFehltNoch.tsx`) — Checkliste Ankauf,
+  Ummeldungen, Übergabe, Verkaufsunterlagen, Abschluss.
+
 ## Vereinfachung V1 (App, Modus local)
 
 - Gesellschaften: `lib/gesellschaften.ts`, gepflegt in den Einstellungen (`revest.gesellschaften.v1`),

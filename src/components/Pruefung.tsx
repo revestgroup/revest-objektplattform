@@ -43,6 +43,9 @@ import {
 } from "../lib/pruefung";
 import { cn } from "../lib/utils";
 import { Dialog } from "./Dialog";
+import { useAnleitung } from "./Anleitung";
+import { FehltKopf } from "./WasFehltNoch";
+import { ANLEITUNG_PRUEFPUNKT, ANLEITUNG_UNTERLAGE } from "../lib/anleitungen";
 import { AbsageDialog } from "./Deal";
 
 /* ------------------------------------------------------------------ */
@@ -286,48 +289,38 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
     });
   }
 
+  const [anleitung, setAnleitung] = useState<string | null>(null);
   const titelVon = Object.fromEntries(unterlagen.map((u) => [u.id, kurzTitel(u.titel)]));
 
   return (
     <div className="flex flex-col gap-3.5 px-4 py-5 md:px-7">
       {/* ----- Kopf ----- */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex flex-wrap items-baseline gap-3.5">
-          <h2 className="headline text-[1.25rem]">Checkliste Ankauf</h2>
-          <span className="zahl text-[0.8rem] text-grau-stark">
-            {s.erledigt} von {s.gesamt} erledigt
-          </span>
-          {s.kritisch.length > 0 && (
-            <span className="text-[0.74rem] font-semibold text-[#9A2727]">
-              {s.kritisch.length} kritisch
-            </span>
-          )}
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setDialog("anfordern")}
-            className="druckbar flex h-8 items-center gap-1.5 rounded-full bg-tinte px-3.5 text-[0.66rem] font-semibold text-grund"
-          >
-            <Send size={12} strokeWidth={2} />
-            Fehlende Unterlagen anfordern
-          </button>
-          <button
-            type="button"
-            onClick={() => setDialog("bankpaket")}
-            className="druckbar flex h-8 items-center gap-1.5 rounded-full border border-linie-stark px-3.5 text-[0.66rem] font-semibold text-tinte"
-          >
-            <Banknote size={12} strokeWidth={2} />
-            Bankpaket
-          </button>
-        </div>
-        <div className="h-1.5 w-full overflow-hidden rounded-full bg-linie">
-          <div
-            className="h-1.5 rounded-full bg-[#17935C] transition-[width] duration-300"
-            style={{ width: `${Math.round((s.erledigt / s.gesamt) * 100)}%` }}
-          />
-        </div>
-      </div>
+      <FehltKopf
+        titel="Checkliste Ankauf"
+        erledigt={s.erledigt}
+        gesamt={s.gesamt}
+        kritisch={s.kritisch.length}
+        rechts={
+          <>
+            <button
+              type="button"
+              onClick={() => setDialog("anfordern")}
+              className="druckbar flex h-8 items-center gap-1.5 rounded-full bg-tinte px-3.5 text-[0.66rem] font-semibold text-grund"
+            >
+              <Send size={12} strokeWidth={2} />
+              Fehlende Unterlagen anfordern
+            </button>
+            <button
+              type="button"
+              onClick={() => setDialog("bankpaket")}
+              className="druckbar flex h-8 items-center gap-1.5 rounded-full border border-linie-stark px-3.5 text-[0.66rem] font-semibold text-tinte"
+            >
+              <Banknote size={12} strokeWidth={2} />
+              Bankpaket
+            </button>
+          </>
+        }
+      />
 
       <div className="grid items-start gap-3.5 lg:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
         {/* ----- Unterlagen ----- */}
@@ -359,17 +352,36 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
               >
                 <Kreis status={status} />
                 <span className="flex min-w-0 flex-col gap-0.5">
-                  <span
-                    title={u.titel}
-                    className={cn(
-                      "min-w-0 truncate",
-                      status === "liegt_vor" || status === "entfaellt"
-                        ? "text-grau-stark"
-                        : "text-tinte",
-                      status === "entfaellt" && "line-through",
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <span
+                      title={u.titel}
+                      className={cn(
+                        "min-w-0 truncate",
+                        status === "liegt_vor" || status === "entfaellt"
+                          ? "text-grau-stark"
+                          : "text-tinte",
+                        status === "entfaellt" && "line-through",
+                      )}
+                    >
+                      {u.titel}
+                    </span>
+                    {ANLEITUNG_UNTERLAGE[u.id] && (
+                      <button
+                        type="button"
+                        onClick={() => setAnleitung((x) => (x === u.id ? null : u.id))}
+                        aria-expanded={anleitung === u.id}
+                        aria-label={`Anleitung ${u.titel}`}
+                        title="So geht's"
+                        className={cn(
+                          "druckbar grid size-4 shrink-0 place-items-center rounded-full text-[0.58rem] font-semibold",
+                          anleitung === u.id
+                            ? "bg-tinte text-white"
+                            : "bg-flaeche-hoch text-grau hover:text-tinte",
+                        )}
+                      >
+                        ?
+                      </button>
                     )}
-                  >
-                    {u.titel}
                   </span>
                   {(datei || vorschlag || u.id === "grundbuch" || u.id === "eigentuemerliste") && (
                     <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.64rem]">
@@ -484,6 +496,11 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
                     ),
                   )}
                 </span>
+                {anleitung === u.id && (
+                  <span className="col-span-full mt-1.5 mb-0.5 block rounded-xl bg-flaeche-hoch px-3 py-2 text-[0.68rem] leading-snug text-grau-stark">
+                    {ANLEITUNG_UNTERLAGE[u.id]}
+                  </span>
+                )}
               </div>
             );
           })}
@@ -504,6 +521,7 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
               <Pruefpunktzeile
                 key={pp.id}
                 titel={pp.titel}
+                anleitung={ANLEITUNG_PRUEFPUNKT[pp.id]}
                 status={punktstatus(objekt, pp.id)}
                 notiz={p.punkte?.[pp.id]?.notiz ?? ""}
                 setStatus={(v) => punkt(pp.id, { status: v })}
@@ -669,12 +687,14 @@ function Dateiblock({
 
 function Pruefpunktzeile({
   titel,
+  anleitung,
   status,
   notiz,
   setStatus,
   setNotiz,
 }: {
   titel: string;
+  anleitung?: string;
   status: Punktstatus;
   notiz: string;
   setStatus: (v: Punktstatus) => void;
@@ -683,6 +703,7 @@ function Pruefpunktzeile({
   const [text, setText] = useState(notiz);
   const [offen, setOffen] = useState(false);
   const kritisch = status === "kritisch";
+  const hilfe = useAnleitung(anleitung, titel);
   return (
     <div className="border-t border-linie px-3 py-1.5 text-[0.8rem]">
       <div className="grid min-h-6 grid-cols-[1.25rem_minmax(0,1fr)_1.6rem_1.6rem] items-center gap-x-2">
@@ -692,13 +713,14 @@ function Pruefpunktzeile({
           titel={`${titel} geprüft`}
           beiKlick={() => setStatus(status === "ok" ? "offen" : "ok")}
         />
-        <span className="flex min-w-0 items-baseline gap-2">
+        <span className="flex min-w-0 items-center gap-1.5">
           <span
             title={titel}
-            className={cn("shrink-0 truncate", status === "ok" ? "text-grau-stark" : "text-tinte")}
+            className={cn("shrink truncate", status === "ok" ? "text-grau-stark" : "text-tinte")}
           >
             {titel}
           </span>
+          {hilfe.knopf}
           {notiz && !offen && (
             <span title={notiz} className="min-w-0 truncate text-[0.66rem] text-grau">
               {notiz}
@@ -732,6 +754,7 @@ function Pruefpunktzeile({
           <AlertTriangle size={13} strokeWidth={1.75} />
         </button>
       </div>
+      {hilfe.text && <div className="mt-1.5 mb-0.5">{hilfe.text}</div>}
       {offen && (
         <input
           autoFocus

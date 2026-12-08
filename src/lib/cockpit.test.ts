@@ -5,6 +5,7 @@ import { STANDARD_VORGABEN } from "./kalkulationEtw";
 import { MOCK_EINGANG } from "./mockEingang";
 import { MOCK_OBJEKTE } from "./mockDaten";
 import {
+  jahresziele,
   googleTerminAdresse,
   jetztLage,
   kalenderwoche,
@@ -248,5 +249,19 @@ describe("Cockpit: Kalender und Kennzahlen", () => {
     expect(k[0].ziel).toBeNull();
     expect(k[4].geld).toBe(true);
     expect(k[4].ziel).toBe(STANDARD_ZIELE.jahresgewinn);
+  });
+
+  test("Jahresziele je Quartal aus denselben Zielen", () => {
+    const heute = new Date("2026-10-20T10:00:00Z");
+    const ziele = { ...STANDARD_ZIELE, ankaeufeJahr: 4 };
+    const [ank, gew] = jahresziele(MOCK_OBJEKTE, MOCK_EINGANG, STANDARD_VORGABEN, ziele, heute);
+    expect(ank.ziel).toBe(4);
+    expect(ank.quartale.map((q) => q.soll)).toEqual([1, 1, 1, 1]);
+    // Summe der Quartale = Jahr (Q4 läuft, nichts danach)
+    expect(ank.quartale.reduce((s, q) => s + q.ist, 0)).toBe(ank.ist);
+    expect(ank.quartale[3].stand === "laeuft" || ank.quartale[3].stand === "erreicht").toBe(true);
+    for (const q of ank.quartale.slice(0, 3)) expect(["erreicht", "verfehlt"]).toContain(q.stand);
+    expect(gew.geld).toBe(true);
+    expect(gew.quartale[0].soll).toBe(STANDARD_ZIELE.jahresgewinn! / 4);
   });
 });
