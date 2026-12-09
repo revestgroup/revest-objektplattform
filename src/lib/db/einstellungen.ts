@@ -87,7 +87,8 @@ export function regelAusZeile(z: Tables<"ablage_regeln">): Ablageregel {
   return {
     id: z.id,
     gesellschaftId: z.gesellschaft_id,
-    merkmalArt: z.merkmal_art === "stichwort" ? "stichwort" : "absender",
+    merkmalArt:
+      z.merkmal_art === "stichwort" || z.merkmal_art === "projekt" ? z.merkmal_art : "absender",
     merkmal: z.merkmal,
     ordnerId: z.ordner_id,
     ordnerPfad: z.ordner_pfad,

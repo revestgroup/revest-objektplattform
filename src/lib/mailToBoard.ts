@@ -10,8 +10,8 @@
 import { adresseNormalisieren } from "./eingang";
 import type { Objekt } from "./objekte";
 
-/** Platzhalter bis Phase 2 — dann die echte Eingangsadresse des Boards. */
-export const BOARD_ADRESSE = "backoffice@revest-projekt.de";
+/** Eingangsadresse des Boards — legt Karten an, sobald Gmail angebunden ist. */
+export const BOARD_ADRESSE = "board@revest-projekt.de";
 
 export interface Mailanhang {
   name: string;

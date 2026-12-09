@@ -225,6 +225,29 @@ Migration `20261209100020_nachtrag_n12_n17.sql` (revest-test): `objekte.wiedervo
   „Mein Tag“ (`BackofficeTag`: Routine, Zeit, Meine Aufgaben, Fragen an Timo).
 - Spiegel: nach einem Schreibfehler erneut bei `online` und alle 15 s, Warnung vor dem Schließen, solange etwas offen ist.
 
+## Backoffice-Karte (Auftrag Karte)
+
+Migration `20261210100021_backoffice_karte.sql` (nur revest-test, live nach Freigabe): `aufgaben.kartentyp`
+(`dokument`|`aufgabe`, alte Karten nachgetragen), `scan_belege.ziel` ohne Übergabe erlaubt, Ablage-Regel `projekt`.
+- Jede Karte ist **Dokument** oder **Aufgabe** (`kartentypVon` in `lib/karte.ts`: fehlt der Typ, gilt Datei und nicht
+  `todo` → Dokument). Ziel des Dokuments `rechnung | ablage | projekt` (`DOKUMENTZIELE`, Farben, Knöpfe);
+  `zielVon` leitet es aus Übergabe, Art, Objekt ab (dann gestrichelt = Vorschlag). Alte Arten bleiben, das Etikett
+  rechnet `etikettVon`.
+- Dokument-Ansicht `components/KarteDokument.tsx`: PDF links (`PdfAnsicht`, pdf.js: Zoom, Drehen, Laden, Vollbild),
+  rechts „Wohin?“ mit zwei Feldern je Ziel, Herkunft (aus Scan-Ordner / aus PDF / gelernt / nach Art). Zuordnen über
+  `useZuordnen`: Rechnung → Qonto-Übergabe, Ablage/Projekt → `ablegen` (Ziel, Ordner, Dateiname, Spalte Erledigt,
+  Verbleib im Briefkasten; Drive verschiebt später) und lernt Absender → Ordner (`regelLernen`, `merkmalArt
+  absender|projekt`). Danach öffnet die nächste offene Karte (`naechsteOffene`). „+ Aufgabe daraus machen“
+  (`aufgabeAusDokument`) kopiert die Datei, beide Karten zeigen aufeinander (`bezug`).
+- Aufgaben-Ansicht `components/KarteAufgabe.tsx` (Trello-Prinzip): Haken, Chips, Beschreibung, Checkliste, Dateien,
+  rechts Kommentare | Mail. „Erledigt“ mit Datei fragt einmal, wohin sie soll. `@Timo` im Kommentar legt eine Frage an.
+- Kommentare und Mails stehen im `verlauf` (jsonb) mit `art: "kommentar" | "mail"` — keine eigene Tabelle.
+- Mail to Board: je PDF-Anhang eine Dokument-Karte, ohne PDF eine Aufgabe; Adresse `board@revest-projekt.de`
+  (wirkt mit Gmail, `GMAIL_ANGEBUNDEN` in `lib/posteingang.ts`).
+- Board: Ziehen aufs Ziel-Feld ist die Abkürzung — steht alles fest (`festeZuordnung`, `fehltFuer`), sofort erledigt,
+  sonst öffnet die Karte mit `?ziel=`. Filter „Dokumente · Aufgaben“, Upload-Auswahl „Gesellschaft“ (ohne Auswahl
+  „Gesellschaft fehlt“). Ein späterer monday-Import gleicht Projekte über das Kürzel ab (noch nicht gebaut).
+
 ## Nachtrag N18 und Befunde 09.12.2026
 
 - Kontakte am Objekt nur aus dem Register (N18): `components/KontaktWahl.tsx` — `KontaktSuche` (Register-Suche,
@@ -393,7 +416,7 @@ sie ins Archiv (`archiviertAm`); `haengtFest` (2 Tage) speist die Warnung auf de
 `src/lib/mailToBoard.ts` (Tests daneben) liest eingefügten Mailtext und rohe .eml (MIME,
 RFC 2047, quoted-printable/base64, Anhänge) und erkennt das Objekt über Kürzel oder Adresse.
 Dialog `components/MailToBoard.tsx`, Karte über `mailAufnehmen` im Backoffice-Speicher.
-`BOARD_ADRESSE` ist bis Phase 2 ein Platzhalter.
+`BOARD_ADRESSE` (`board@revest-projekt.de`) legt Karten an, sobald Gmail angebunden ist.
 
 ## Mail & Aktivitäten
 

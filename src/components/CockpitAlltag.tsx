@@ -44,6 +44,7 @@ import { f, wiedervorlagenFaellig, type Objekt } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
 import { terminText } from "../lib/aktivitaeten";
 import { UMMELDEARTEN, ueberfaelligeUmmeldungen } from "../lib/ummeldungen";
+import { GMAIL_ANGEBUNDEN } from "../lib/posteingang";
 import { cn } from "../lib/utils";
 import { alsZeitraum, griffAn, gezogen, neuerBlock, type Griff } from "../lib/zeitleiste";
 
@@ -1331,9 +1332,6 @@ function Terminformular({ schliessen }: { schliessen: () => void }) {
 /* ------------------------------------------------------------------ */
 /* Postfächer                                                           */
 /* ------------------------------------------------------------------ */
-
-/** Bis zur Gmail-Anbindung bleibt der Block „Postfächer vorsortiert“ verborgen. */
-const GMAIL_ANGEBUNDEN = false;
 
 const POSTFAECHER = [
   { adresse: "ankauf@revest-projekt.de", zweck: "Angebote → Ankauf-Eingang" },

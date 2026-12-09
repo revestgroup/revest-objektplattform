@@ -116,6 +116,31 @@ export interface Uebergabe {
   externeId?: string | null;
 }
 
+/** Kartentyp (Auftrag Karte, K1): ein Dokument wird zugeordnet, eine Aufgabe erledigt. */
+export type Kartentyp = "dokument" | "aufgabe";
+
+/** Wohin ein Dokument geht. Rechnung = an Qonto. */
+export type Dokumentziel = "rechnung" | "ablage" | "projekt";
+
+/** Mail als Quelle einer Karte (Mail to Board, später Gmail). */
+export interface Kartenmail {
+  von: string | null;
+  an: string | null;
+  betreff: string | null;
+  datum: string | null;
+  text: string | null;
+  anhaenge: string[];
+}
+
+export interface Verlaufseintrag {
+  zeitpunkt: string;
+  text: string;
+  /** Fehlt = Vermerk im Verlauf. Kommentar = Unterhaltung, Mail = verknüpfte Mail. */
+  art?: "kommentar" | "mail";
+  wer?: string | null;
+  mail?: Kartenmail;
+}
+
 export interface Backofficekarte {
   id: string;
   titel: string;
@@ -137,7 +162,17 @@ export interface Backofficekarte {
    */
   zustaendig?: Zustaendig | null;
   uebergabe: Uebergabe | null;
-  verlauf: { zeitpunkt: string; text: string }[];
+  verlauf: Verlaufseintrag[];
+  /** Fehlt bei älteren Karten — dann gilt `kartentypVon` (Datei und nicht To-do = Dokument). */
+  kartentyp?: Kartentyp | null;
+  /** Dokument: gewähltes Ziel. Leer = offen (dann gilt der Vorschlag). */
+  ziel?: Dokumentziel | null;
+  /** Dokument: Ordner im Ziel (Ablage: Firmenordner, Projekt: Ordnerschlüssel). */
+  zielordner?: string | null;
+  /** Dokument: Dateiname im Ziel (JJJJ-MM-TT_Kürzel_Art_Stichwort.pdf). */
+  zielname?: string | null;
+  /** Verknüpfte Karte (Dokument ↔ daraus gemachte Aufgabe). */
+  bezug?: { id: string; titel: string } | null;
   /** Im Archiv seit — gesetzt erst mit bestätigter Übergabe bzw. bestätigtem „Erledigt“. */
   archiviertAm?: string | null;
 }

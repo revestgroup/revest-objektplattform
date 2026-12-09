@@ -8,6 +8,9 @@
 import type { Zustaendig } from "./cockpit";
 
 export const POSTFAECHER = ["ankauf@", "info@", "timo.birk@"] as const;
+
+/** Gmail-Anbindung: bis dahin Hinweise statt Postfach-Abruf (Cockpit, Backoffice „Mails“). */
+export const GMAIL_ANGEBUNDEN = false;
 export type Postfach = (typeof POSTFAECHER)[number];
 
 export const MAILKATEGORIEN = [

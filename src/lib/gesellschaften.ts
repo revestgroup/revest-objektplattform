@@ -221,7 +221,8 @@ export function ordnerSichtbar(
 export interface Ablageregel {
   id: string;
   gesellschaftId: string;
-  merkmalArt: "absender" | "stichwort";
+  /** absender/stichwort: Firmenordner; projekt: Absender → Ordner im Projekt (Ordnerschlüssel). */
+  merkmalArt: "absender" | "stichwort" | "projekt";
   merkmal: string;
   ordnerId: string | null;
   ordnerPfad: string;
