@@ -173,6 +173,8 @@ export interface Backofficekarte {
   zielname?: string | null;
   /** Verknüpfte Karte (Dokument ↔ daraus gemachte Aufgabe). */
   bezug?: { id: string; titel: string } | null;
+  /** Arbeitsdatei in Drive (Scan-Eingang) — nur gelesen, gesetzt von drive-abholen. */
+  driveDateiId?: string | null;
   /** Im Archiv seit — gesetzt erst mit bestätigter Übergabe bzw. bestätigtem „Erledigt“. */
   archiviertAm?: string | null;
 }

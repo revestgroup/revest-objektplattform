@@ -576,6 +576,7 @@ export type Database = {
       briefkasten: {
         Row: {
           absender: string | null
+          archiv_datei_id: string | null
           archiviert_am: string | null
           dateiname: string
           dateityp: string
@@ -597,6 +598,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           absender?: string | null
+          archiv_datei_id?: string | null
           archiviert_am?: string | null
           dateiname: string
           dateityp?: string
@@ -617,6 +619,7 @@ export type Database = {
         }
         Update: {
           absender?: string | null
+          archiv_datei_id?: string | null
           archiviert_am?: string | null
           dateiname?: string
           dateityp?: string
@@ -810,6 +813,67 @@ export type Database = {
             columns: ["objekt_id"]
             isOneToOne: false
             referencedRelation: "objekte"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      drive_laeufe: {
+        Row: {
+          archiviert_am: string | null
+          ausgeloest: string
+          beendet_am: string | null
+          details: NonNullable<Json>
+          erstellt_am: string
+          erstellt_von: string | null
+          fehler: string | null
+          geaendert_am: string
+          geaendert_von: string | null
+          gestartet_am: string
+          id: string
+          neu: number
+        }
+        ComputedFields: never
+        Insert: {
+          archiviert_am?: string | null
+          ausgeloest: string
+          beendet_am?: string | null
+          details?: NonNullable<Json>
+          erstellt_am?: string
+          erstellt_von?: string | null
+          fehler?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          gestartet_am?: string
+          id?: string
+          neu?: number
+        }
+        Update: {
+          archiviert_am?: string | null
+          ausgeloest?: string
+          beendet_am?: string | null
+          details?: NonNullable<Json>
+          erstellt_am?: string
+          erstellt_von?: string | null
+          fehler?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          gestartet_am?: string
+          id?: string
+          neu?: number
+        }
+        Relationships: [
+          {
+            foreignKeyName: "drive_laeufe_erstellt_von_fkey"
+            columns: ["erstellt_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "drive_laeufe_geaendert_von_fkey"
+            columns: ["geaendert_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
             referencedColumns: ["id"]
           },
         ]
@@ -1284,6 +1348,7 @@ export type Database = {
       gesellschaften: {
         Row: {
           aktiv: boolean
+          archiv_ordner_id: string | null
           archiviert_am: string | null
           drive_ordner_id: string | null
           erstellt_am: string
@@ -1301,6 +1366,7 @@ export type Database = {
         ComputedFields: never
         Insert: {
           aktiv?: boolean
+          archiv_ordner_id?: string | null
           archiviert_am?: string | null
           drive_ordner_id?: string | null
           erstellt_am?: string
@@ -1317,6 +1383,7 @@ export type Database = {
         }
         Update: {
           aktiv?: boolean
+          archiv_ordner_id?: string | null
           archiviert_am?: string | null
           drive_ordner_id?: string | null
           erstellt_am?: string

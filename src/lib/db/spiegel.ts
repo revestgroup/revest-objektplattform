@@ -51,6 +51,8 @@ export function abdruckVon<T extends { id: string }>(
 export interface Spiegel<T extends { id: string }> {
   /** Nach dem Laden aus der Datenbank: dieser Stand ist schon geschrieben. */
   basis: (liste: T[]) => void;
+  /** Von anderswo angelegt (z. B. drive-abholen): diese Einträge stehen schon in der Datenbank. */
+  dazu: (liste: T[]) => void;
 }
 
 /**
@@ -146,6 +148,10 @@ export function useSpiegel<T extends { id: string }>(
   return {
     basis: (l) => {
       stand.current = abdruckVon(l, abdruckRef.current);
+    },
+    dazu: (l) => {
+      if (!stand.current) return;
+      for (const [id, a] of abdruckVon(l, abdruckRef.current)) stand.current.set(id, a);
     },
   };
 }

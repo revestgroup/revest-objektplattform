@@ -29,6 +29,7 @@ import {
   ANGEBOTSERGEBNISSE,
   BUNDESLAND_NAMEN,
   driveOrdnerId,
+  DOKUMENT_ORDNER,
   driveOrdnerName,
   EINHEITSSTATUS,
   GEWERKE,
@@ -64,6 +65,9 @@ import {
 } from "../lib/objekte";
 import { useAufgaben } from "../lib/aufgabenStore";
 import { useEinstellungen } from "../lib/einstellungenStore";
+import { DRIVE_MOEGLICH, driveProjektordner } from "../lib/db/drive";
+import { fehlertext, meldung } from "../lib/db/meldungen";
+import { DriveOrdnerPicker } from "./DriveOrdnerWahl";
 import { SZENARIEN, SZENARIO_TITEL, berechneEtw, etwEingabe } from "../lib/kalkulationEtw";
 import { pruefstand, verknuepfungen } from "../lib/pruefung";
 import { useObjekte } from "../lib/objekteStore";
@@ -1509,26 +1513,90 @@ function DriveZeichen({ gross }: { gross?: boolean }) {
  */
 function DriveOrdner({ objekt }: { objekt: Objekt }) {
   const { aendern } = useObjekte();
+  const { gesellschaften } = useEinstellungen();
   const [link, setLink] = useState("");
+  const [laeuft, setLaeuft] = useState(false);
+  const [baum, setBaum] = useState(false);
   const id = driveOrdnerId(objekt.driveOrdnerUrl);
   const ungueltig = link.trim() !== "" && !driveOrdnerId(link);
+  // Auftrag Drive (D4): mit Firmen-Ablage legt die Plattform den Ordner selbst an bzw. verknüpft ihn.
+  const firma = gesellschaften.find((g) => g.id === objekt.gesellschaft);
+  const ueberDrive = DRIVE_MOEGLICH && !!firma?.driveOrdnerId;
+
+  async function ueberFunktion(
+    eingabe: { name: string; struktur: string[] } | { link: string },
+    text: string,
+  ) {
+    setLaeuft(true);
+    try {
+      const o = await driveProjektordner({ objektId: objekt.id, ...eingabe });
+      aendern(objekt.id, { driveOrdnerUrl: o.url }, text);
+    } catch (e) {
+      meldung(`Drive: ${fehlertext(e)}`);
+    } finally {
+      setLaeuft(false);
+    }
+  }
 
   if (!id) {
     return (
       <div className="mb-5 rounded-2xl border border-linie bg-flaeche px-4 py-4">
         <div className="flex items-center gap-2 text-[0.84rem] font-medium text-tinte">
           <DriveZeichen gross />
-          Drive-Ordner verknüpfen
+          Drive-Ordner anlegen oder verknüpfen
         </div>
         <p className="mt-1.5 text-[0.72rem] leading-relaxed text-grau">
-          Link zum Objektordner im Google Drive einfügen — danach erscheint der Ordner hier direkt.
-          Vorschlag für den Namen:{" "}
-          <span className="zahl text-grau-stark">02_Projekte/{driveOrdnerName(objekt)}</span>
+          {ueberDrive
+            ? `Neu anlegen in der Firmen-Ablage von ${firma!.name} (mit Ordnerstruktur nach Vorlage) oder einen vorhandenen Ordner wählen.`
+            : "Link zum Objektordner im Google Drive einfügen — danach erscheint der Ordner hier direkt."}{" "}
+          Name: <span className="zahl text-grau-stark">01_Projekte/{driveOrdnerName(objekt)}</span>
         </p>
+        {ueberDrive && (
+          <div className="mt-3 flex flex-wrap gap-2">
+            <button
+              type="button"
+              disabled={laeuft}
+              onClick={() =>
+                void ueberFunktion(
+                  {
+                    name: driveOrdnerName(objekt),
+                    struktur: DOKUMENT_ORDNER.map((o) => o.schluessel),
+                  },
+                  `Drive-Projektordner angelegt: ${driveOrdnerName(objekt)}`,
+                )
+              }
+              className="druckbar rounded-full bg-tinte px-4 py-2 text-[0.64rem] font-semibold tracking-[0.12em] uppercase text-grund disabled:opacity-40"
+            >
+              {laeuft ? "Legt an …" : "Drive-Ordner anlegen"}
+            </button>
+            <button
+              type="button"
+              disabled={laeuft}
+              onClick={() => setBaum(true)}
+              className="druckbar rounded-full border border-linie-stark px-4 py-2 text-[0.64rem] font-semibold tracking-[0.12em] uppercase text-tinte"
+            >
+              Vorhandenen wählen
+            </button>
+            {baum && (
+              <DriveOrdnerPicker
+                titel="Projektordner wählen"
+                start={{ id: firma!.driveOrdnerId!, name: firma!.name }}
+                gesellschaftId={firma!.id}
+                schliessen={() => setBaum(false)}
+                waehlen={(o) => {
+                  setBaum(false);
+                  void ueberFunktion({ link: o.id }, `Drive-Ordner verknüpft: ${o.name}`);
+                }}
+              />
+            )}
+          </div>
+        )}
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            if (driveOrdnerId(link)) aendern(objekt.id, { driveOrdnerUrl: link.trim() });
+            if (!driveOrdnerId(link)) return;
+            if (ueberDrive) void ueberFunktion({ link: link.trim() }, "Drive-Ordner verknüpft");
+            else aendern(objekt.id, { driveOrdnerUrl: link.trim() });
           }}
           className="mt-3 flex flex-wrap gap-2"
         >
@@ -1561,7 +1629,7 @@ function DriveOrdner({ objekt }: { objekt: Objekt }) {
       <div className="mb-2.5 flex flex-wrap items-center gap-2">
         <DriveZeichen gross />
         <span className="zahl min-w-0 flex-1 truncate text-[0.78rem] text-grau-stark">
-          02_Projekte/{driveOrdnerName(objekt)}
+          01_Projekte/{driveOrdnerName(objekt)}
         </span>
         <a
           href={objekt.driveOrdnerUrl ?? `https://drive.google.com/drive/folders/${id}`}

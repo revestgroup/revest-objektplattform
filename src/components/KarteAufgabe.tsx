@@ -178,22 +178,28 @@ export function KarteAufgabe({
         weiterleiten(k.id, "qonto", "aus Aufgabe");
       } else if (wahl === "projekt" && objekt) {
         const ordner = projektordnerVorauswahl(absender, k.datei.name, ablageRegeln).ordner;
-        await zuordnen(
-          k,
-          "projekt",
-          { gesellschaft: k.gesellschaft, objektId: objekt.id, ordner },
-          { absender },
-        );
+        if (
+          !(await zuordnen(
+            k,
+            "projekt",
+            { gesellschaft: k.gesellschaft, objektId: objekt.id, ordner },
+            { absender },
+          ))
+        )
+          return;
       } else if (wahl === "ablage") {
         const g = k.gesellschaft ?? STANDARD_GESELLSCHAFT_ID;
         const baum = ablageBaum(g, sperren, rolle === "gf");
-        const ordner = ablageordnerVorauswahl(k, g, ablageRegeln, baum).ordner;
-        await zuordnen(
-          k,
-          "ablage",
-          { gesellschaft: g, objektId: k.objektId, ordner },
-          { absender },
-        );
+        const vor = ablageordnerVorauswahl(k, g, ablageRegeln, baum);
+        if (
+          !(await zuordnen(
+            k,
+            "ablage",
+            { gesellschaft: g, objektId: k.objektId, ordner: vor.ordner },
+            { absender, driveOrdnerId: vor.regel?.ordnerId ?? null },
+          ))
+        )
+          return;
       }
     }
     erledigen(k.id, nutzer?.name);

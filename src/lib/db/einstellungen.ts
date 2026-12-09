@@ -22,6 +22,7 @@ export function gesellschaftAusZeile(z: Tables<"gesellschaften">): Gesellschaft 
     qontoBelegEmail: z.qonto_beleg_email,
     driveOrdnerId: z.drive_ordner_id,
     posteingangOrdnerId: z.posteingang_ordner_id,
+    archivOrdnerId: z.archiv_ordner_id,
     aktiv: z.aktiv ?? true,
     reihenfolge: z.reihenfolge ?? 0,
   };
@@ -36,6 +37,7 @@ export function gesellschaftZuZeile(g: Gesellschaft): TablesInsert<"gesellschaft
     qonto_beleg_email: g.qontoBelegEmail,
     drive_ordner_id: g.driveOrdnerId,
     posteingang_ordner_id: g.posteingangOrdnerId,
+    archiv_ordner_id: g.archivOrdnerId,
     aktiv: g.aktiv,
     reihenfolge: g.reihenfolge,
   };

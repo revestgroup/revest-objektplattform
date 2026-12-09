@@ -94,6 +94,8 @@ describe("Karte ↔ aufgaben + scan_belege", () => {
       zielordner: null,
       zielname: null,
       bezug: null,
+      // Drive (nur gelesen, schreibt drive-abholen): ohne Drive-Datei leer.
+      driveDateiId: null,
     });
   });
 

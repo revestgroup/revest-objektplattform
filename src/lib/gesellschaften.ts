@@ -14,17 +14,25 @@ export interface Gesellschaft {
   farbe: string;
   /** Beleg-Weiterleitung an das Qonto-Konto der Gesellschaft. */
   qontoBelegEmail: string | null;
-  /** Wurzelordner im Drive (Phase 2). */
+  /** Stammordner der Firmen-Ablage in Drive (Ziel für Ablage und 01_Projekte). */
   driveOrdnerId: string | null;
-  /** Ordner `000 Posteingang`, den der Scanner füllt (Phase 2). */
+  /** Ordner in `00 Scan-Eingang`, den der Scanner füllt. */
   posteingangOrdnerId: string | null;
+  /** Ordner in `01 Originalarchiv` (Kopie jedes Scans unter JJJJ/MM). */
+  archivOrdnerId: string | null;
   aktiv: boolean;
   reihenfolge: number;
 }
 
 export const STANDARD_GESELLSCHAFT_ID = "revest_projekt";
 
-const leer = { qontoBelegEmail: null, driveOrdnerId: null, posteingangOrdnerId: null, aktiv: true };
+const leer = {
+  qontoBelegEmail: null,
+  driveOrdnerId: null,
+  posteingangOrdnerId: null,
+  archivOrdnerId: null,
+  aktiv: true,
+};
 
 export const STANDARD_GESELLSCHAFTEN: Gesellschaft[] = [
   {
