@@ -30,7 +30,7 @@ export interface Einstellungen {
 }
 
 export const STANDARD: Einstellungen = {
-  karteLuftbild: true,
+  karteLuftbild: false,
   teilorteZeigen: false,
   vorschaublatt: true,
   punktBeschriftung: true,
