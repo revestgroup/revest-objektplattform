@@ -14,7 +14,6 @@ import { ChevronDown, ChevronRight, Download, FileText, Plus, X } from "lucide-r
 import { useEffect, useState } from "react";
 
 import { useEinstellungen } from "../lib/einstellungenStore";
-import { anzeigename, sucheKontakte } from "../lib/kontakte";
 import { f, type Einheit, type Kontakt, type Kontaktrolle, type Objekt } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
 import {
@@ -38,6 +37,7 @@ import {
 import { cn } from "../lib/utils";
 import { Objektinfofelder, Protokollfeld, Zaehlerstaende } from "./Abwicklung";
 import { FehltKopf } from "./WasFehltNoch";
+import { KontaktChip as RegisterChip, KontaktSuche } from "./KontaktWahl";
 import { GesellschaftFeld } from "./GesellschaftFeld";
 import { UmmeldungEintrag } from "./Ummeldungen";
 
@@ -408,7 +408,7 @@ function Wert({ onClick, children }: { onClick: () => void; children: React.Reac
   );
 }
 
-/** Kontakt als Chip; fehlt er, „+ Kontakt zuordnen“ mit Suche im Register. */
+/** N18: Kontakt als Chip aus dem Register; fehlt er, Suche bzw. Neu anlegen. */
 function KontaktChip({
   objekt,
   kontakt,
@@ -420,89 +420,30 @@ function KontaktChip({
   rolle: Kontaktrolle;
   einheitId: string | null;
 }) {
-  const { register, kontaktVerknuepfen } = useObjekte();
-  const [suche, setSuche] = useState<string | null>(null);
+  const [suche, setSuche] = useState(false);
 
-  if (kontakt)
-    return (
-      <span className="flex h-9 min-w-0 items-center gap-2 rounded-full border border-linie bg-grund px-1 pr-3">
-        <span className="flex size-7 shrink-0 items-center justify-center rounded-full bg-[#E2EFE9] text-[0.6rem] font-semibold text-[#2D5646]">
-          {initialen(kontakt.name)}
-        </span>
-        <span className="min-w-0 truncate text-[0.76rem] text-tinte">{kontakt.name}</span>
-        {kontakt.email && (
-          <span className="hidden truncate text-[0.66rem] text-grau xl:block">{kontakt.email}</span>
-        )}
-      </span>
-    );
+  if (kontakt) return <RegisterChip objekt={objekt} kontakt={kontakt} rolleAenderbar={false} />;
 
-  if (suche === null)
+  if (!suche)
     return (
       <button
         type="button"
-        onClick={() => setSuche("")}
-        className="druckbar flex h-9 w-fit items-center gap-1.5 rounded-full border border-dashed border-[#EFD9A6] bg-[#FDF8EC] px-3 text-[0.7rem] font-semibold text-[#8A5608]"
+        onClick={() => setSuche(true)}
+        className="druckbar flex h-9 w-fit items-center gap-1.5 rounded-full border border-dashed border-linie-stark px-3 text-[0.7rem] font-semibold text-grau-stark hover:text-tinte"
       >
         <Plus size={12} />
         Kontakt zuordnen
       </button>
     );
 
-  const treffer = sucheKontakte(register, suche).slice(0, 6);
   return (
-    <div className="relative">
-      <div className="flex items-center gap-1">
-        <input
-          autoFocus
-          value={suche}
-          onChange={(e) => setSuche(e.target.value)}
-          placeholder="Name, Firma, E-Mail …"
-          aria-label="Kontakt suchen"
-          className="h-9 w-full rounded-xl border border-linie-stark bg-grund px-3 text-[0.78rem] text-tinte focus:outline-none"
-        />
-        <button
-          type="button"
-          onClick={() => setSuche(null)}
-          aria-label="Abbrechen"
-          className="druckbar p-1 text-grau"
-        >
-          <X size={14} />
-        </button>
-      </div>
-      {suche.trim().length >= 2 && (
-        <ul className="absolute inset-x-0 top-10 z-10 overflow-hidden rounded-xl border border-linie bg-grund shadow-karte">
-          {treffer.length === 0 && (
-            <li className="px-3 py-2 text-[0.7rem] text-grau">
-              Nichts gefunden — im Reiter Übersicht anlegen.
-            </li>
-          )}
-          {treffer.map((t) => (
-            <li key={t.id}>
-              <button
-                type="button"
-                onClick={() => {
-                  kontaktVerknuepfen(objekt.id, t.id, rolle, einheitId);
-                  setSuche(null);
-                }}
-                className="druckbar block w-full truncate px-3 py-2 text-left text-[0.76rem] text-tinte hover:bg-flaeche"
-              >
-                {anzeigename(t)}
-                {t.email && <span className="ml-2 text-[0.66rem] text-grau">{t.email}</span>}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <KontaktSuche
+      objekt={objekt}
+      rolle={rolle}
+      einheitId={einheitId}
+      schliessen={() => setSuche(false)}
+    />
   );
-}
-
-function initialen(name: string): string {
-  const teile = name
-    .replace(/^(Herr|Frau)\s+/i, "")
-    .split(/[\s,]+/)
-    .filter((w) => /^\p{L}/u.test(w));
-  return ((teile[0]?.[0] ?? "") + (teile[1]?.[0] ?? "")).toUpperCase() || "?";
 }
 
 /* ------------------------------------------------------------------ */

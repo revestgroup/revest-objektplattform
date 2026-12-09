@@ -609,9 +609,9 @@ function KontaktSpalte({ objekt }: { objekt: Objekt }) {
   return (
     <section className="bg-grund px-6 py-8 md:px-9">
       <div className="mini-label">Kontakte</div>
-      {/* N12: im Ankauf als Chips, im Projekt die Kacheln untereinander. */}
+      {/* N12/N18, Befund 16: Ankauf und Projekt gleich — Chips aus dem Register. */}
       <div className="mt-3">
-        <Kontaktkacheln objekt={objekt} einspaltig={projekt} chips={!projekt} />
+        <Kontaktkacheln objekt={objekt} chips />
       </div>
       <div className="mt-7">
         <AufgabenKarte objekt={objekt} />
