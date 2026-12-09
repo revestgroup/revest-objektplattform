@@ -182,6 +182,31 @@ aktuelle Phase (`projektphase` in `lib/projekt.ts`) bekommt einen Punkt. Migrati
   Gesellschaften gleich), Vorauswahl über gelernte Regeln (`revest.ablageregeln.v1`), Dateiname
   `JJJJ-MM-TT_Absender_Stichwort.pdf` (`lib/scan.ts`). Mit Drive kommt der echte Baum live.
 
+## Nachtrag N6–N17 (ohne N14)
+
+Migration `20261209100020_nachtrag_n12_n17.sql` (revest-test): `objekte.wiedervorlage_am`, `objekte.rueckabwicklung`,
+`angebotseingang.gebaeude_id/breite/laenge/preis_qm` (berechnet), Status `gesichtet_kein_interesse`.
+- Checkliste (N6–N8, N10): mehrere Dateien je Punkt (`Dokument.checklistenpunkt`, `dateienFuer`), Soll-Anzahl
+  (`SOLL_ANZAHL`, „2 von 3“ = teilweise), Exposé „entfällt“ bei Direktangebot (`istDirektangebot`), kein Drive-Ordner
+  im Ankauf (Hinweis `kuenftigerDriveOrdner`), Farben ruhig: nur „fehlt“ bei Basis rot.
+- Ankauf-Objekt (N9–N12): vier Reiter (Übersicht · Checkliste · Kalkulation · Mail & Aktivitäten; alte über
+  `ANKAUF_UMZUG`), Zahl am Reiter nur „x offen“. Übersicht: Kontakte als Chips (`Kontaktkacheln chips`),
+  `AufgabenKarte`, `ChecklisteKarte` (ein Zähler, rot nur Basis offen ab Angebot), Kurznotiz weiß, „Alle Dateien“
+  unter der Checkliste. Stufenleiste nur die sechs aktiven Stufen (Gelbtöne `ERLEDIGT`), Ausgänge als Kontur-Knöpfe.
+  Nächster Schritt: `SCHRITT_VORSCHLAEGE` je Stufe, Datumsknöpfe, „Erledigt“ schreibt in den Verlauf; nur roter Punkt.
+- No Deal (N12): `AbsageDialog` mit `NODEAL_WAHL` (Pflicht) inkl. Unqualifiziert und Watchlist (`ablegen`,
+  Wiedervorlage 1/3/6 Monate über `inMonaten`). Fällige Wiedervorlagen (`wiedervorlagenFaellig`) stehen im Cockpit
+  unter „Heute auf dem Tisch“. Ziehen in Watchlist/Unqualifiziert öffnet denselben Dialog.
+- Pipeline (N13/N15): keine ‹ ›, Fuß mit nächstem Schritt (Watchlist: Wiedervorlage), „…“-Menü zum Verschieben.
+  Gekauft ist Einbahnstraße: Schloss, nicht ziehbar, nur 30 Tage (`inPipeline`), `stufeSetzen` verlässt „angekauft“
+  nie. „Kauf rückgängig machen“ nur GF (`profilRolle`) im „…“-Menü (`KaufRueckgaengigDialog`, `kaufRueckgaengig`):
+  Name + Grund, zurück auf Ankauf-Stufe oder No Deal, Daten bleiben, `rueckabwicklung` am Objekt. Drive-Suffix
+  `_rueckabgewickelt` folgt mit Drive.
+- Einzelobjekt (N16): `istEinzelobjekt` (ETW/EFH, kein Paket, ≤ 1 Einheit) — eine Einheit entsteht im Hintergrund
+  (`einzelEinheit`, Soll aus `sollWerte`), Verkauf-Reiter zeigt die `Verkaufskarte`, keine Teilung (Ausnahme „…“).
+- Angebote (N17, vorbereitet): `keinInteresse`, `preisJeQm`, `preisHistorie`; nie löschen. Karte als
+  Marktdatenbank ist ein eigener Auftrag.
+
 ## Design-Regeln
 
 - **Hell und freundlich.** Grund hell, Flächen leicht abgesetzt. Tokens in `src/styles.css`.
