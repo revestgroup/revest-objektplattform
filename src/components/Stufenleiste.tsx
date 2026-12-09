@@ -109,6 +109,14 @@ export function Stufenleiste({
         )}
         {inAblage && " Ein Klick auf einen Schritt holt es zurück in die Pipeline."}
       </p>
+      {objekt.rueckabwicklung && (
+        <p className="mt-1 text-[0.66rem] leading-snug text-grau">
+          <span className="font-semibold text-grau-stark">Kauf rückgängig</span> am{" "}
+          {f.datum(objekt.rueckabwicklung.am)}
+          {objekt.rueckabwicklung.von && ` von ${objekt.rueckabwicklung.von}`}:{" "}
+          {objekt.rueckabwicklung.grund}
+        </p>
+      )}
     </div>
   );
 }

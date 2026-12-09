@@ -24,7 +24,17 @@
  * der Auswertung.
  */
 import { useNavigate } from "@tanstack/react-router";
-import { Archive, Columns3, Inbox, LayoutGrid, Plus, RotateCcw, Search, X } from "lucide-react";
+import {
+  Archive,
+  Columns3,
+  Inbox,
+  LayoutGrid,
+  Plus,
+  RotateCcw,
+  Search,
+  Undo2,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Fenster, Seitenkopf } from "./AppLayout";
@@ -34,7 +44,8 @@ import { ObjektDetail, ObjektKachel } from "./ObjektDetail";
 import { ObjektFormular } from "./ObjektFormular";
 import { ObjektPipeline } from "./ObjektPipeline";
 import { ArchivierenDialog, Archivliste, useRueckgaengig } from "./Archiv";
-import { AbsageDialog } from "./Deal";
+import { AbsageDialog, KaufRueckgaengigDialog } from "./Deal";
+import { useAuth } from "../lib/auth";
 import { useCockpit } from "../lib/cockpitStore";
 import {
   STUFEN,
@@ -147,7 +158,10 @@ export function Objektliste({ bereich, oeffne }: { bereich: Bereich; oeffne?: st
   const { rolle } = useCockpit();
   const zeigeRueckgaengig = useRueckgaengig();
   const [archivAnsicht, setArchivAnsicht] = useState(false);
-  const [dialog, setDialog] = useState<"absage" | "archiv" | null>(null);
+  const [dialog, setDialog] = useState<"absage" | "archiv" | "rueckgaengig" | null>(null);
+  const { nutzer } = useAuth();
+  // N15: nur die Geschäftsführung (echte Rolle, nicht der Umschalter im Cockpit).
+  const istGf = nutzer?.profilRolle === "gf";
 
   const [suche, setSuche] = useState("");
   const [stufen, setStufen] = useState<Set<Ankaufsstufe>>(new Set());
@@ -590,6 +604,16 @@ export function Objektliste({ bereich, oeffne }: { bereich: Bereich; oeffne?: st
                 ...(gewaehlt.stufe !== "angekauft" && gewaehlt.stufe !== "abgesagt"
                   ? [{ titel: "Absagen (No Deal)", Zeichen: X, aktion: () => setDialog("absage") }]
                   : []),
+                ...(gewaehlt.stufe === "angekauft" && istGf
+                  ? [
+                      {
+                        titel: "Kauf rückgängig machen",
+                        Zeichen: Undo2,
+                        gefahr: true,
+                        aktion: () => setDialog("rueckgaengig"),
+                      },
+                    ]
+                  : []),
                 {
                   titel: "Archivieren",
                   Zeichen: Archive,
@@ -645,6 +669,13 @@ export function Objektliste({ bereich, oeffne }: { bereich: Bereich; oeffne?: st
           <ObjektDetail
             objekt={gewaehlt}
             onBearbeiten={() => wechsle({ art: "bearbeiten", id: gewaehlt.id })}
+          />
+        )}
+        {dialog === "rueckgaengig" && gewaehlt && (
+          <KaufRueckgaengigDialog
+            objekt={gewaehlt}
+            von={nutzer?.name ?? null}
+            schliessen={() => setDialog(null)}
           />
         )}
         {dialog === "absage" && gewaehlt && (

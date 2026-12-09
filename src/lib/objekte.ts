@@ -840,6 +840,17 @@ export function gekauftSeit(o: Objekt): string | null {
   return wechsel?.zeitpunkt ?? null;
 }
 
+/**
+ * N15: In der Pipeline steht „Gekauft“ nur 30 Tage — danach lebt das Objekt im
+ * Bereich Projekte. Alle anderen Stufen stehen immer.
+ */
+export function inPipeline(o: Objekt, heute: Date = new Date()): boolean {
+  if (o.stufe !== "angekauft") return true;
+  const seit = gekauftSeit(o);
+  if (!seit) return true;
+  return heute.getTime() - new Date(seit.slice(0, 10)).getTime() <= 30 * 86_400_000;
+}
+
 /** Alles, wonach man einen Kontakt suchen würde — als eine Zeile. */
 export function kontakteAlsText(o: Objekt): string {
   return o.kontakte

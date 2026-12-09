@@ -5,6 +5,7 @@ import {
   NODEAL_WAHL,
   ankaufsstandEinfrieren,
   inMonaten,
+  inPipeline,
   naechsterSchrittStand,
   schrittRot,
   wiedervorlagenFaellig,
@@ -79,5 +80,14 @@ describe("Watchlist (N12)", () => {
     expect(ids).toHaveLength(7);
     expect(ids).toContain("watchlist");
     expect(ids).toContain("unqualifiziert");
+  });
+});
+
+describe("Gekauft in der Pipeline (N15)", () => {
+  test("nur die letzten 30 Tage", () => {
+    const g = { ...basis, stufe: "angekauft" as const };
+    expect(inPipeline({ ...g, angekauftAm: "2026-10-20" }, jetzt)).toBe(true);
+    expect(inPipeline({ ...g, angekauftAm: "2026-10-01" }, jetzt)).toBe(false);
+    expect(inPipeline({ ...basis, angekauftAm: "2020-01-01" }, jetzt)).toBe(true);
   });
 });

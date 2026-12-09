@@ -15,6 +15,8 @@ import { useState } from "react";
 import {
   KUERZEL_MUSTER,
   NODEAL_WAHL,
+  STUFEN,
+  STUFEN_REIHENFOLGE,
   OBJEKTARTEN,
   STANDARD_GESELLSCHAFT,
   absagegrundTitel,
@@ -24,6 +26,8 @@ import {
   f,
   kuerzelSaeubern,
   kuerzelVorschlag,
+  type Absagegrund,
+  type Ankaufsstufe,
   type Gesellschaft,
   type NoDealWahl,
   type Objekt,
@@ -412,6 +416,121 @@ export function AbsageDialog({
           schliessen();
         }}
         titel={knopf}
+        ton="still"
+      />
+    </Dialog>
+  );
+}
+
+/**
+ * N15: „Kauf rückgängig machen“ — nur GF, über das „…“-Menü im Projekt.
+ * Name eintippen, Grund ist Pflicht. Das Projekt endet, alle Daten bleiben;
+ * das Objekt geht in eine Ankauf-Stufe (Standard: Angebot) oder auf No Deal.
+ * Das Umbenennen des Drive-Ordners (`_rueckabgewickelt`) folgt mit Drive.
+ */
+export function KaufRueckgaengigDialog({
+  objekt,
+  von,
+  schliessen,
+}: {
+  objekt: Objekt;
+  von: string | null;
+  schliessen: () => void;
+}) {
+  const { kaufRueckgaengig } = useObjekte();
+  const name = objekt.kuerzel || objekt.strasse;
+  const [eingabe, setEingabe] = useState("");
+  const [grund, setGrund] = useState("");
+  const [ziel, setZiel] = useState<Ankaufsstufe>("angebot");
+  const [absage, setAbsage] = useState<Absagegrund | null>(null);
+  const [versucht, setVersucht] = useState(false);
+  const ziele = STUFEN_REIHENFOLGE.filter((s) => STUFEN[s].bereich === "aktiv");
+  const passt = eingabe.trim().toLowerCase() === name.trim().toLowerCase();
+  const fertig = passt && grund.trim() !== "" && (ziel !== "abgesagt" || absage !== null);
+
+  return (
+    <Dialog
+      titel="Kauf rückgängig machen"
+      unterzeile={`${objekt.strasse}, ${objekt.stadt}. Das Projekt endet, alle Daten bleiben erhalten.`}
+      schliessen={schliessen}
+    >
+      <Textfeld
+        id="rueck-grund"
+        label="Grund"
+        pflicht
+        wert={grund}
+        setWert={setGrund}
+        platzhalter="Warum der Kauf nicht zustande kommt"
+        zeilen={2}
+        breit
+        fehler={versucht && !grund.trim() ? "Bitte einen Grund angeben." : undefined}
+      />
+
+      <div className="mini-label mt-5">Zurück auf</div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {[...ziele, "abgesagt" as const].map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setZiel(s)}
+            aria-pressed={ziel === s}
+            className={cn(
+              "druckbar rounded-full border px-3 py-1.5 text-[0.68rem] font-medium",
+              ziel === s
+                ? "border-tinte bg-tinte text-grund"
+                : "border-linie bg-flaeche text-grau-stark hover:border-linie-stark",
+            )}
+          >
+            {STUFEN[s].titel}
+          </button>
+        ))}
+      </div>
+      {ziel === "abgesagt" && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {NODEAL_WAHL.filter(([g]) => g !== "watchlist" && g !== "unqualifiziert").map(
+            ([g, titel]) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setAbsage(g as Absagegrund)}
+                aria-pressed={absage === g}
+                className={cn(
+                  "druckbar rounded-full border px-3 py-1.5 text-[0.66rem]",
+                  absage === g
+                    ? "border-tinte bg-tinte text-grund"
+                    : "border-dashed border-linie-stark text-grau-stark",
+                )}
+              >
+                {titel}
+              </button>
+            ),
+          )}
+        </div>
+      )}
+
+      <div className="mt-5">
+        <Textfeld
+          id="rueck-name"
+          label={`Zur Bestätigung „${name}“ eintippen`}
+          wert={eingabe}
+          setWert={setEingabe}
+          platzhalter={name}
+          breit
+        />
+      </div>
+
+      <Leiste
+        abbrechen={schliessen}
+        bestaetigen={() => {
+          if (!fertig) {
+            setVersucht(true);
+            return;
+          }
+          kaufRueckgaengig(objekt.id, { grund: grund.trim(), ziel, absagegrundArt: absage, von });
+          schliessen();
+        }}
+        gesperrt={!passt}
+        titel="Kauf rückgängig machen"
         ton="still"
       />
     </Dialog>

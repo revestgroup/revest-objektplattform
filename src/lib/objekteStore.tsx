@@ -34,6 +34,7 @@ import type {
   Verkaufsplan,
   Verlaufseintrag,
   Absagegrund,
+  Ankaufsstufe,
 } from "./objekte";
 import {
   absagegrundTitel,
@@ -206,6 +207,19 @@ interface StoreWert {
   /** Kein Deal — mit Grund, weil die Frage in zwei Jahren wiederkommt. */
   /** No Deal: Grund aus der Auswahl ist Pflicht, die Notiz frei. */
   absagen: (id: string, art: Absagegrund, notiz: string) => void;
+  /**
+   * N15: „Kauf rückgängig“ (nur GF). Das Projekt endet, alle Daten bleiben am
+   * Objekt; es geht zurück in eine Ankauf-Stufe oder auf No Deal (mit Grund).
+   */
+  kaufRueckgaengig: (
+    id: string,
+    a: {
+      grund: string;
+      ziel: Ankaufsstufe;
+      absagegrundArt?: Absagegrund | null;
+      von: string | null;
+    },
+  ) => void;
   /**
    * No Deal mit Grund „Unqualifiziert“ oder „Watchlist“ (N12): Objekt verlässt
    * die Pipeline. Watchlist mit Wiedervorlage — dann im Cockpit unter „Heute auf dem Tisch“.
@@ -608,6 +622,30 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
                 ...eintrag(
                   "status",
                   `No Deal: ${[text, notiz.trim()].filter(Boolean).join(" — ")}`,
+                ),
+                stufe: ziel,
+              },
+            ],
+          };
+        }),
+
+      kaufRueckgaengig: (id, a) =>
+        mutieren(id, (o) => {
+          if (o.stufe !== "angekauft") return o;
+          const jetzt = new Date().toISOString();
+          const ziel = a.ziel === "abgesagt" && !a.absagegrundArt ? "angebot" : a.ziel;
+          return {
+            ...o,
+            stufe: ziel,
+            absagegrundArt: ziel === "abgesagt" ? (a.absagegrundArt ?? null) : o.absagegrundArt,
+            absagegrund: ziel === "abgesagt" ? a.grund : o.absagegrund,
+            rueckabwicklung: { grund: a.grund, am: jetzt, von: a.von, ziel },
+            verlauf: [
+              ...o.verlauf,
+              {
+                ...eintrag(
+                  "status",
+                  `Kauf rückgängig: ${a.grund} — zurück auf ${STUFEN[ziel].titel}`,
                 ),
                 stufe: ziel,
               },
