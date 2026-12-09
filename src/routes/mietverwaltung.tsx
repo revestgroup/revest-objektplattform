@@ -125,7 +125,9 @@ function MietverwaltungSeite() {
               aria-current={an ? "page" : undefined}
               className={cn(
                 "druckbar -mb-px flex shrink-0 items-center gap-2 border-b-2 px-3.5 py-3.5 text-[0.76rem] font-medium whitespace-nowrap",
-                an ? "border-tinte text-tinte" : "border-transparent text-grau hover:text-grau-stark",
+                an
+                  ? "border-tinte text-tinte"
+                  : "border-transparent text-grau hover:text-grau-stark",
               )}
             >
               {r.titel}
@@ -246,7 +248,9 @@ function Garantien({
                 aria-pressed={an}
                 className={cn(
                   "druckbar flex shrink-0 items-center gap-2 rounded-full border px-3.5 py-1.5 text-[0.68rem] whitespace-nowrap",
-                  an ? "border-tinte bg-tinte text-grund" : "border-linie bg-flaeche text-grau-stark",
+                  an
+                    ? "border-tinte bg-tinte text-grund"
+                    : "border-linie bg-flaeche text-grau-stark",
                 )}
               >
                 <span
@@ -487,7 +491,11 @@ function GarantieKachel({
             className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.58rem] font-semibold tracking-[0.12em] uppercase"
             style={{ background: st.weich, color: st.tief }}
           >
-            <span aria-hidden className="size-[6px] rounded-full" style={{ background: st.farbe }} />
+            <span
+              aria-hidden
+              className="size-[6px] rounded-full"
+              style={{ background: st.farbe }}
+            />
             {st.titel}
           </span>
           <span className="rounded-full border border-linie-stark px-2.5 py-1 text-[0.58rem] font-semibold tracking-[0.12em] uppercase text-grau-stark">
@@ -551,6 +559,14 @@ function GarantieKachel({
           </div>
           <span className="zahl shrink-0 text-[0.66rem] text-grau">
             {k.belegt}/{k.plaetze} belegt
+            {/* Befund 9: belegt heißt nicht zahlend — Vertrag raus, Einzug offen. */}
+            {k.belegt > k.zahlend && (
+              <span className="text-[#8A5A08]">
+                {" "}
+                · {k.belegt - k.zahlend === 1 ? "Einzug" : `${k.belegt - k.zahlend} Einzüge`} steht
+                aus
+              </span>
+            )}
           </span>
         </div>
 
@@ -594,7 +610,11 @@ function GarantieDetail({
             className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.6rem] font-semibold tracking-[0.12em] uppercase"
             style={{ background: st.weich, color: st.tief }}
           >
-            <span aria-hidden className="size-[6px] rounded-full" style={{ background: st.farbe }} />
+            <span
+              aria-hidden
+              className="size-[6px] rounded-full"
+              style={{ background: st.farbe }}
+            />
             {st.titel}
           </span>
           <span className="rounded-full border border-linie-stark px-2.5 py-1 text-[0.6rem] font-semibold tracking-[0.12em] uppercase text-grau-stark">
@@ -1043,7 +1063,13 @@ function GarantieFormular({
  * Belegt wird nicht mehr durch Tippen eines Namens, sondern durch Auswahl
  * eines Mieters. Nur so hat der Name eine Akte hinter sich.
  */
-function Platzzeile({ garantie: g, zimmerId }: { garantie: Mietgarantie; zimmerId: string | null }) {
+function Platzzeile({
+  garantie: g,
+  zimmerId,
+}: {
+  garantie: Mietgarantie;
+  zimmerId: string | null;
+}) {
   const { mieter, aendern, zimmerSetzen, zimmerLoeschen, zuordnen, freigeben } = useVermietung();
   const [wahl, setWahl] = useState("");
 

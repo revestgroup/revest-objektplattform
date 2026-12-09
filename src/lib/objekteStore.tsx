@@ -287,6 +287,20 @@ interface StoreWert {
     /** Bei Käufern: die gekaufte Einheit. */
     einheitId?: string | null,
   ) => void;
+  /**
+   * N18: neuen Kontakt im Register anlegen und sofort mit Rolle ans Objekt
+   * hängen — in einem Zug, damit die Verknüpfung den neuen Datensatz kennt.
+   */
+  kontaktAnlegenUndVerknuepfen: (
+    objektId: string,
+    datensatz: Kontaktdatensatz,
+    rolle: Kontakt["rolle"],
+    einheitId?: string | null,
+  ) => void;
+  /** N18: Rolle an der Verknüpfung ändern (der Kontakt selbst bleibt). */
+  kontaktRolleSetzen: (objektId: string, verknuepfungId: string, rolle: Kontakt["rolle"]) => void;
+  /** N18: Verknüpfung lösen — der Kontakt bleibt im Register. */
+  kontaktLoesen: (objektId: string, verknuepfungId: string) => void;
   kategorienSetzen: (k: Kategorie[]) => void;
   /**
    * Eigentümerliste WEG speichern und jeden Eigentümer ins Register übernehmen
@@ -1029,6 +1043,52 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
           ),
         );
       },
+
+      kontaktAnlegenUndVerknuepfen: (objektId, eingabe, rolle, einheitId = null) => {
+        const k = namensfelderErgaenzen(eingabe);
+        const neu = register.some((r) => r.id === k.id)
+          ? register.map((r) => (r.id === k.id ? k : r))
+          : [...register, k];
+        setRegister(neu);
+        setObjekte((alt) =>
+          alt.map((o) => {
+            if (o.id !== objektId) return kopienAktualisieren(o, neu);
+            return kopienAktualisieren(
+              {
+                ...o,
+                kontakte: [
+                  ...o.kontakte,
+                  {
+                    id: neueId("kon"),
+                    rolle,
+                    name: "",
+                    telefon: null,
+                    email: null,
+                    notiz: null,
+                    kontaktId: k.id,
+                    einheitId,
+                  },
+                ],
+                verlauf: [...o.verlauf, eintrag("notiz", "Kontakte gepflegt", false)],
+              },
+              neu,
+            );
+          }),
+        );
+      },
+
+      kontaktRolleSetzen: (objektId, verknuepfungId, rolle) =>
+        mutieren(objektId, (o) => ({
+          ...o,
+          kontakte: o.kontakte.map((k) => (k.id === verknuepfungId ? { ...k, rolle } : k)),
+        })),
+
+      kontaktLoesen: (objektId, verknuepfungId) =>
+        mutieren(objektId, (o) => ({
+          ...o,
+          kontakte: o.kontakte.filter((k) => k.id !== verknuepfungId),
+          verlauf: [...o.verlauf, eintrag("notiz", "Kontakte gepflegt", false)],
+        })),
 
       kategorienSetzen: (k) => setKategorien(k),
     }),

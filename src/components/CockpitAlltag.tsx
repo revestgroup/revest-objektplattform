@@ -155,7 +155,8 @@ export function CockpitAlltag() {
         </div>
         <div className="flex min-w-0 flex-col gap-3">
           <KalenderHeute />
-          <Postfaecher />
+          {/* Befund 12: erst zeigen, wenn Gmail angebunden ist. */}
+          {GMAIL_ANGEBUNDEN && <Postfaecher />}
         </div>
       </div>
     </div>
@@ -175,6 +176,7 @@ function Kennzahlleiste() {
     [objekte, eingaenge, vorgaben, ziele],
   );
   const wert = (n: number, geld: boolean) => (geld ? f.eurKurz(n) : n.toLocaleString("de-DE"));
+  const navigate = useNavigate();
 
   return (
     <Link
@@ -209,7 +211,19 @@ function Kennzahlleiste() {
                 />
               </span>
             ) : (
-              <span className="text-[0.6rem] text-grau">kein Ziel gesetzt</span>
+              // Befund 11: statt „kein Ziel gesetzt“ ein leiser Weg dorthin.
+              <span
+                role="link"
+                tabIndex={0}
+                onClick={(ev) => {
+                  ev.preventDefault();
+                  ev.stopPropagation();
+                  void navigate({ to: "/einstellungen", search: { reiter: "ziele" } });
+                }}
+                className="w-fit text-[0.6rem] text-grau underline-offset-2 hover:text-tinte hover:underline"
+              >
+                Ziel setzen
+              </span>
             )}
           </div>
         );
@@ -470,7 +484,8 @@ function Sprint() {
               className="pointer-events-none absolute top-0 bottom-6 z-10 border-l-[1.5px] border-dashed border-[#C94A4A]"
               style={{ left: `calc(${LABEL_BREITE} + (100% - ${LABEL_BREITE}) * ${jetzt})` }}
             >
-              <span className="zahl absolute -top-0.5 left-1 rounded bg-flaeche px-1 text-[0.58rem] font-bold text-[#B03A3A]">
+              {/* Befund 4: Beschriftung unter der Stundenleiste — oben verdeckte sie die Stundenzahl. */}
+              <span className="zahl absolute top-[1.15rem] left-1 rounded bg-flaeche px-1 text-[0.58rem] font-bold whitespace-nowrap text-[#B03A3A]">
                 jetzt{" "}
                 {new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}
               </span>
@@ -512,7 +527,13 @@ function Sprint() {
                 onClick={(e) => freiGeklickt(e, z.bereich)}
                 title="Klick in eine freie Stelle legt einen Block an"
                 className="relative cursor-copy"
-                style={{ height: `${0.4 + z.spuren * 2.85}rem` }}
+                // Befund 13: leere Zeilen schmal — klickbar bleiben sie.
+                style={{
+                  height:
+                    z.balken.length === 0 && neu?.bereich !== z.bereich
+                      ? "1.6rem"
+                      : `${0.4 + z.spuren * 2.85}rem`,
+                }}
               >
                 {z.balken.map((b, i) => {
                   const zieht = ziehen?.schluessel === schluesselVon(b) && ziehen.bewegt;
@@ -1310,6 +1331,9 @@ function Terminformular({ schliessen }: { schliessen: () => void }) {
 /* ------------------------------------------------------------------ */
 /* Postfächer                                                           */
 /* ------------------------------------------------------------------ */
+
+/** Bis zur Gmail-Anbindung bleibt der Block „Postfächer vorsortiert“ verborgen. */
+const GMAIL_ANGEBUNDEN = false;
 
 const POSTFAECHER = [
   { adresse: "ankauf@revest-projekt.de", zweck: "Angebote → Ankauf-Eingang" },

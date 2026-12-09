@@ -644,11 +644,12 @@ export function Kategoriechips({
       {kategorien.map((k) => {
         const g = KATEGORIEGRUPPEN[gruppeVon(k)];
         return (
+          // Befund 14: grau, die Farbe nur als kleiner Punkt.
           <span
             key={k}
-            className="rounded-full px-2 py-0.5 text-[0.6rem] font-semibold whitespace-nowrap"
-            style={{ background: g.weich, color: g.tief }}
+            className="flex items-center gap-1 rounded-full bg-flaeche-hoch px-2 py-0.5 text-[0.6rem] font-medium whitespace-nowrap text-grau-stark"
           >
+            <span className="size-1.5 shrink-0 rounded-full" style={{ background: g.farbe }} />
             {k}
           </span>
         );
@@ -798,60 +799,74 @@ function Kontaktfenster({
           {(d.typ ?? "person") === "person" && (
             <>
               <div className="grid grid-cols-[6rem_minmax(0,1fr)_5.5rem] gap-2">
-                <select
-                  className={FELD}
-                  aria-label="Anrede"
-                  value={d.anrede ?? ""}
-                  onChange={(e) => setzeTeil({ anrede: (e.target.value || null) as Anrede | null })}
-                >
-                  <option value="">Anrede</option>
-                  {(Object.keys(ANREDEN) as Anrede[]).map((a) => (
-                    <option key={a} value={a}>
-                      {ANREDEN[a]}
-                    </option>
-                  ))}
-                </select>
-                <input
-                  className={FELD}
-                  placeholder="Titel (Dr., Prof.)"
-                  aria-label="Titel"
-                  value={d.titel ?? ""}
-                  onChange={(e) => setzeTeil({ titel: leer(e.target.value) })}
-                />
-                <select
-                  className={FELD}
-                  aria-label="Sie oder Du"
-                  value={d.duSie ?? "sie"}
-                  onChange={(e) => setze({ duSie: e.target.value as "sie" | "du" })}
-                >
-                  <option value="sie">Sie</option>
-                  <option value="du">Du</option>
-                </select>
+                <Feldtitel titel="Anrede">
+                  <select
+                    className={FELD}
+                    aria-label="Anrede"
+                    value={d.anrede ?? ""}
+                    onChange={(e) =>
+                      setzeTeil({ anrede: (e.target.value || null) as Anrede | null })
+                    }
+                  >
+                    <option value="">Anrede</option>
+                    {(Object.keys(ANREDEN) as Anrede[]).map((a) => (
+                      <option key={a} value={a}>
+                        {ANREDEN[a]}
+                      </option>
+                    ))}
+                  </select>
+                </Feldtitel>
+                <Feldtitel titel="Titel">
+                  <input
+                    className={FELD}
+                    placeholder="Titel (Dr., Prof.)"
+                    aria-label="Titel"
+                    value={d.titel ?? ""}
+                    onChange={(e) => setzeTeil({ titel: leer(e.target.value) })}
+                  />
+                </Feldtitel>
+                <Feldtitel titel="Ansprache">
+                  <select
+                    className={FELD}
+                    aria-label="Sie oder Du"
+                    value={d.duSie ?? "sie"}
+                    onChange={(e) => setze({ duSie: e.target.value as "sie" | "du" })}
+                  >
+                    <option value="sie">Sie</option>
+                    <option value="du">Du</option>
+                  </select>
+                </Feldtitel>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <input
-                  className={FELD}
-                  placeholder="Vorname"
-                  aria-label="Vorname"
-                  value={d.vorname ?? ""}
-                  onChange={(e) => setzeTeil({ vorname: leer(e.target.value) })}
-                />
-                <input
-                  className={FELD}
-                  placeholder="Nachname"
-                  aria-label="Nachname"
-                  value={d.nachname ?? ""}
-                  onChange={(e) => setzeTeil({ nachname: leer(e.target.value) })}
-                />
+                <Feldtitel titel="Vorname">
+                  <input
+                    className={FELD}
+                    placeholder="Vorname"
+                    aria-label="Vorname"
+                    value={d.vorname ?? ""}
+                    onChange={(e) => setzeTeil({ vorname: leer(e.target.value) })}
+                  />
+                </Feldtitel>
+                <Feldtitel titel="Nachname">
+                  <input
+                    className={FELD}
+                    placeholder="Nachname"
+                    aria-label="Nachname"
+                    value={d.nachname ?? ""}
+                    onChange={(e) => setzeTeil({ nachname: leer(e.target.value) })}
+                  />
+                </Feldtitel>
               </div>
-              <input
-                className={FELD}
-                placeholder="Anzeigename"
-                aria-label="Name"
-                title="Ergibt sich aus Anrede, Titel, Vor- und Nachname; frei änderbar"
-                value={d.name}
-                onChange={(e) => setze({ name: e.target.value })}
-              />
+              <Feldtitel titel="Anzeigename">
+                <input
+                  className={FELD}
+                  placeholder="Anzeigename"
+                  aria-label="Name"
+                  title="Ergibt sich aus Anrede, Titel, Vor- und Nachname; frei änderbar"
+                  value={d.name}
+                  onChange={(e) => setze({ name: e.target.value })}
+                />
+              </Feldtitel>
               <p className="text-[0.66rem] text-grau">
                 Briefanrede:{" "}
                 <span className="text-grau-stark">
@@ -860,60 +875,72 @@ function Kontaktfenster({
               </p>
             </>
           )}
-          <input
-            className={FELD}
-            placeholder="Firma"
-            aria-label="Firma"
-            list="firmen-vorschlaege"
-            value={d.firma ?? ""}
-            onChange={(e) => setze({ firma: leer(e.target.value) })}
-          />
+          <Feldtitel titel="Firma">
+            <input
+              className={FELD}
+              placeholder="Firma"
+              aria-label="Firma"
+              list="firmen-vorschlaege"
+              value={d.firma ?? ""}
+              onChange={(e) => setze({ firma: leer(e.target.value) })}
+            />
+          </Feldtitel>
           <datalist id="firmen-vorschlaege">
             {firmen.map((fi) => (
               <option key={fi} value={fi} />
             ))}
           </datalist>
           <div className="grid grid-cols-2 gap-2">
-            <input
-              className={FELD}
-              placeholder="Telefon"
-              aria-label="Telefon"
-              inputMode="tel"
-              value={d.telefon ?? ""}
-              onChange={(e) => setze({ telefon: leer(e.target.value) })}
-            />
-            <input
-              className={FELD}
-              placeholder="Mobil"
-              aria-label="Mobil"
-              inputMode="tel"
-              value={d.mobil ?? ""}
-              onChange={(e) => setze({ mobil: leer(e.target.value) })}
-            />
+            <Feldtitel titel="Telefon">
+              <input
+                className={FELD}
+                placeholder="Telefon"
+                aria-label="Telefon"
+                inputMode="tel"
+                value={d.telefon ?? ""}
+                onChange={(e) => setze({ telefon: leer(e.target.value) })}
+              />
+            </Feldtitel>
+            <Feldtitel titel="Mobil">
+              <input
+                className={FELD}
+                placeholder="Mobil"
+                aria-label="Mobil"
+                inputMode="tel"
+                value={d.mobil ?? ""}
+                onChange={(e) => setze({ mobil: leer(e.target.value) })}
+              />
+            </Feldtitel>
           </div>
-          <input
-            className={FELD}
-            placeholder="E-Mail"
-            aria-label="E-Mail"
-            inputMode="email"
-            value={d.email ?? ""}
-            onChange={(e) => setze({ email: leer(e.target.value) })}
-          />
+          <Feldtitel titel="E-Mail">
+            <input
+              className={FELD}
+              placeholder="E-Mail"
+              aria-label="E-Mail"
+              inputMode="email"
+              value={d.email ?? ""}
+              onChange={(e) => setze({ email: leer(e.target.value) })}
+            />
+          </Feldtitel>
           <div className="grid grid-cols-2 gap-2">
-            <input
-              className={FELD}
-              placeholder="Ort / Region"
-              aria-label="Ort"
-              value={d.ort ?? ""}
-              onChange={(e) => setze({ ort: leer(e.target.value) })}
-            />
-            <input
-              className={FELD}
-              placeholder="Quelle"
-              aria-label="Quelle"
-              value={d.quelle ?? ""}
-              onChange={(e) => setze({ quelle: leer(e.target.value) })}
-            />
+            <Feldtitel titel="Ort / Region">
+              <input
+                className={FELD}
+                placeholder="Ort / Region"
+                aria-label="Ort"
+                value={d.ort ?? ""}
+                onChange={(e) => setze({ ort: leer(e.target.value) })}
+              />
+            </Feldtitel>
+            <Feldtitel titel="Quelle">
+              <input
+                className={FELD}
+                placeholder="Quelle"
+                aria-label="Quelle"
+                value={d.quelle ?? ""}
+                onChange={(e) => setze({ quelle: leer(e.target.value) })}
+              />
+            </Feldtitel>
           </div>
           <div className="grid grid-cols-2 gap-2">
             <select
@@ -1199,5 +1226,15 @@ export function KategorienPflegen() {
         </button>
       </form>
     </div>
+  );
+}
+
+/** Befund 15: kleine Beschriftung über dem Feld — der Platzhalter verschwindet beim Tippen. */
+function Feldtitel({ titel, children }: { titel: string; children: React.ReactNode }) {
+  return (
+    <label className="flex min-w-0 flex-col gap-0.5">
+      <span className="text-[0.58rem] tracking-[0.12em] uppercase text-grau">{titel}</span>
+      {children}
+    </label>
   );
 }

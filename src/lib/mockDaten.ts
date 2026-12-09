@@ -79,6 +79,8 @@ function einheiten(
     kaeuferKontakt: null,
     verkaufspreis: preis ?? null,
     verkauftAm: status === "verkauft" ? tage(-60) : null,
+    // Befund 23: passt zum Verlauf „… Übergabe erfolgt“ (vor 42 Tagen).
+    uebergabeAm: status === "verkauft" ? tage(-42) : null,
   }));
 }
 

@@ -196,7 +196,13 @@ export function Leadauswertung({
                     </div>
                   </>
                 ) : (
-                  <div className="mt-2 text-[0.64rem] text-grau">kein Ziel gesetzt</div>
+                  <Link
+                    to="/einstellungen"
+                    search={{ reiter: "ziele" }}
+                    className="mt-2 block text-[0.64rem] text-grau underline-offset-2 hover:text-tinte hover:underline"
+                  >
+                    Ziel setzen
+                  </Link>
                 )}
               </li>
             );

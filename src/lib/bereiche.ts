@@ -35,7 +35,7 @@ export const BEREICHE: Bereich[] = [
   { id: "ankauf", titel: "Ankauf", pfade: ["/ankauf", "/objekte"] },
   { id: "projekte", titel: "Projekte", pfade: ["/projekte"] },
   { id: "kontakte", titel: "Kontakte", pfade: ["/kontakte"] },
-  { id: "aufgaben", titel: "To Do's", pfade: ["/aufgaben"] },
+  { id: "aufgaben", titel: "Aufgaben", pfade: ["/aufgaben"] },
   { id: "backoffice", titel: "Backoffice", pfade: ["/backoffice"] },
   { id: "mietverwaltung", titel: "Mietverwaltung", pfade: ["/mietverwaltung", "/leads"] },
   { id: "karte", titel: "Karte", pfade: ["/karte"] },

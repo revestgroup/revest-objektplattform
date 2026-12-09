@@ -45,12 +45,18 @@ export function Bildflaeche({ eintrag, className }: { eintrag: string; className
   return (
     <div
       // Beschriftung mittig: an den Rändern liegen Plakette und Preispille.
-      className={cn("relative flex size-full items-center justify-center overflow-hidden p-4", className)}
+      className={cn(
+        "@container relative flex size-full items-center justify-center overflow-hidden p-2",
+        className,
+      )}
       style={{
         background: `repeating-linear-gradient(135deg, rgb(${g} ${g} ${g}) 0px, rgb(${g} ${g} ${g}) 7px, rgb(${g - 6} ${g - 6} ${g - 6}) 7px, rgb(${g - 6} ${g - 6} ${g - 6}) 14px)`,
       }}
     >
-      <span className="mini-label line-clamp-2 text-center !text-grau">{eintrag}</span>
+      {/* Befund 6: in kleinen Feldern kleiner und umbrechend statt über den Rand. */}
+      <span className="mini-label line-clamp-2 max-w-full text-center !text-[0.5rem] !tracking-[0.08em] [overflow-wrap:anywhere] !text-grau @[9rem]:!text-[0.6rem] @[9rem]:!tracking-[0.18em]">
+        {eintrag}
+      </span>
     </div>
   );
 }
@@ -295,9 +301,7 @@ export function Bilderfeld({
         )}
       >
         <ImagePlus size={18} strokeWidth={1.75} className="text-grau" />
-        <span className="text-[0.75rem] text-grau-stark">
-          Bilder hierher ziehen oder klicken
-        </span>
+        <span className="text-[0.75rem] text-grau-stark">Bilder hierher ziehen oder klicken</span>
         <span className="text-[0.62rem] text-grau">
           Erstes Bild wird das Titelbild · JPG, PNG, WebP
         </span>

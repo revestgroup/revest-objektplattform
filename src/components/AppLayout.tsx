@@ -24,6 +24,7 @@ import {
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useAuth } from "../lib/auth";
+import { useCockpit } from "../lib/cockpitStore";
 import { useBackoffice } from "../lib/backofficeStore";
 import { bereichFuerPfad } from "../lib/bereiche";
 import { useEinstellungen } from "../lib/einstellungenStore";
@@ -46,7 +47,7 @@ const NAVIGATION = [
   { zu: "/ankauf", titel: "Ankauf", kurz: "Ankauf", icon: Search, unten: true },
   { zu: "/projekte", titel: "Projekte", kurz: "Projekte", icon: Building2, unten: true },
   { zu: "/kontakte", titel: "Kontakte", kurz: "Kontakte", icon: Users, unten: true },
-  { zu: "/aufgaben", titel: "To Do's", kurz: "To Do's", icon: ListChecks, unten: true },
+  { zu: "/aufgaben", titel: "Aufgaben", kurz: "Aufgaben", icon: ListChecks, unten: true },
   { zu: "/backoffice", titel: "Backoffice", kurz: "Post", icon: Inbox, unten: false },
   { zu: "/mietverwaltung", titel: "Mietverwaltung", kurz: "Miete", icon: KeyRound, unten: true },
   { zu: "/karte", titel: "Karte", kurz: "Karte", icon: Map, unten: false },
@@ -231,7 +232,13 @@ function Kopfzeile() {
 function Unterleiste() {
   const navigation = useNavigation().filter((n) => n.zu !== "/einstellungen");
   // Sind nur wenige Bereiche frei (z. B. nur Backoffice), stehen sie hier unten, auch wenn sonst nicht.
-  const unten = navigation.filter((n) => n.unten);
+  // Befund 20: Wer als Backoffice arbeitet, braucht unten das Backoffice statt der Miete.
+  const { rolle } = useCockpit();
+  const unten = navigation.filter((n) =>
+    rolle === "backoffice"
+      ? (n.unten && n.zu !== "/mietverwaltung") || n.zu === "/backoffice"
+      : n.unten,
+  );
   const liste =
     unten.length >= 4 ? unten : [...unten, ...navigation.filter((n) => !n.unten)].slice(0, 5);
   return (

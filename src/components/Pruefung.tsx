@@ -429,7 +429,12 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
                             status === "teilweise" ? "text-[#8A5A08]" : "text-grau",
                           )}
                         >
-                          {Math.min(dateien.length, soll)} von {soll}
+                          {/* Befund 1: von Hand „liegt vor“ ohne genug Dateien — kein „0 von 3“. */}
+                          {status === "liegt_vor" && dateien.length < soll
+                            ? dateien.length === 0
+                              ? "ohne Datei bestätigt"
+                              : `${dateien.length} von ${soll} · bestätigt`
+                            : `${Math.min(dateien.length, soll)} von ${soll}`}
                         </span>
                       )}
                       {eingeklappt ? (
@@ -478,11 +483,12 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
                         <button
                           type="button"
                           onClick={() => verknuepfen(u.id, vorschlag.id)}
-                          title="Vorschlag aus dem Dateinamen — Klick verknüpft"
-                          className="druckbar flex min-w-0 items-center gap-1 rounded-full border border-dashed border-linie-stark px-2 py-px text-grau-stark hover:border-tinte hover:text-tinte"
+                          title="Vorschlag aus dem Dateinamen — noch nicht verknüpft. Klick übernimmt."
+                          className="druckbar flex min-w-0 items-center gap-1 rounded-full border border-dashed border-linie-stark px-2 py-px text-grau hover:border-tinte hover:text-tinte"
                         >
-                          <span className="min-w-0 truncate">{anzeigeName(vorschlag.name)}?</span>
-                          <Check size={10} className="shrink-0" />
+                          <span className="shrink-0 italic">Vorschlag:</span>
+                          <span className="min-w-0 truncate">{anzeigeName(vorschlag.name)}</span>
+                          <span className="shrink-0 font-semibold text-tinte">übernehmen</span>
                         </button>
                       )}
                       {u.id === "grundbuch" && (grundbuch.datum || status === "liegt_vor") && (

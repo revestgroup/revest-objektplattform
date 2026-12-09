@@ -24,6 +24,7 @@ import {
 } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
 import { cn } from "../lib/utils";
+import { KontaktChips } from "./KontaktWahl";
 
 let zaehler = 0;
 function neueId() {
@@ -56,6 +57,11 @@ export function Kontaktkacheln({
   /** N12: in der Ankauf-Übersicht als Chips (Initialen, Rolle) mit „+ Kontakt“. */
   chips?: boolean;
 }) {
+  if (chips) return <KontaktChips objekt={objekt} />;
+  return <Kacheln objekt={objekt} einspaltig={einspaltig} />;
+}
+
+function Kacheln({ objekt, einspaltig }: { objekt: Objekt; einspaltig?: boolean }) {
   const { objekte, aendern, register, kontaktSpeichern, kontaktVerknuepfen } = useObjekte();
   const navigate = useNavigate();
   const [offen, setOffen] = useState<string | "neu" | null>(null);
@@ -120,43 +126,14 @@ export function Kontaktkacheln({
         </p>
       )}
 
-      {chips && (
-        <div className="flex flex-wrap gap-1.5">
-          {kontakte.map((k) => (
-            <button
-              key={k.id}
-              type="button"
-              onClick={() => setOffen(offen === k.id ? null : k.id)}
-              title={[k.telefon, k.email].filter(Boolean).join(" · ") || undefined}
-              aria-pressed={offen === k.id}
-              className="druckbar flex items-center gap-2 rounded-full border border-linie bg-grund py-1 pr-3 pl-1 text-left hover:border-linie-stark"
-            >
-              <span className="flex size-6 items-center justify-center rounded-full bg-flaeche-hoch text-[0.58rem] font-semibold text-grau-stark">
-                {initialen(k.name)}
-              </span>
-              <span className="text-[0.74rem] font-medium text-tinte">{k.name}</span>
-              <span className="text-[0.62rem] text-grau">{KONTAKTROLLEN[k.rolle]}</span>
-            </button>
-          ))}
-          <button
-            type="button"
-            onClick={() => setOffen("neu")}
-            className="druckbar flex items-center gap-1 rounded-full border border-dashed border-linie-stark px-3 py-1 text-[0.7rem] font-medium text-grau-stark hover:text-tinte"
-          >
-            <Plus size={12} strokeWidth={2} />
-            Kontakt
-          </button>
-        </div>
-      )}
-
       <div
         className={cn(
           "grid gap-2.5",
-          einspaltig || chips ? "grid-cols-1" : "grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]",
+          einspaltig ? "grid-cols-1" : "grid-cols-[repeat(auto-fill,minmax(16rem,1fr))]",
         )}
       >
         {kontakte.map((k) =>
-          chips && offen !== k.id ? null : offen === k.id ? (
+          offen === k.id ? (
             <Kontaktformular
               key={k.id}
               start={k}
@@ -202,7 +179,7 @@ export function Kontaktkacheln({
               setOffen(null);
             }}
           />
-        ) : chips ? null : (
+        ) : (
           <button
             type="button"
             onClick={() => setOffen("neu")}
@@ -427,12 +404,4 @@ function Kontaktformular({
       </div>
     </form>
   );
-}
-
-function initialen(name: string): string {
-  const teile = name.trim().split(/\s+/).filter(Boolean);
-  if (teile.length === 0) return "?";
-  const erste = teile[0][0] ?? "";
-  const letzte = teile.length > 1 ? (teile[teile.length - 1][0] ?? "") : "";
-  return (erste + letzte).toUpperCase();
 }

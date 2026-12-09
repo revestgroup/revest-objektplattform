@@ -374,7 +374,7 @@ function Kartenfuss({
       : stand === null
         ? null
         : stand === "fehlt"
-          ? "Nächster Schritt fehlt"
+          ? "Schritt fehlt"
           : `${objekt.naechsterSchritt} · ${f.datum(objekt.naechsterSchrittAm!)}`;
 
   return (

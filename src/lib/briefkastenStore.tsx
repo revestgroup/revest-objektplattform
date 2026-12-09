@@ -24,9 +24,29 @@ import { DATENQUELLE } from "./db/client";
 import { fehlertext, meldung } from "./db/meldungen";
 import { absenderImText } from "./kartenVorschlag";
 import { useEinstellungen } from "./einstellungenStore";
+import { MOCK_BACKOFFICE } from "./mockBackoffice";
 import { pdfLesen } from "./pdfText";
 
 const DB = DATENQUELLE === "supabase";
+
+/** Beispiel-Scans (nur Modus local): dieselben wie die Scan-Karten im Backoffice. */
+function beispielEintraege(): Briefkasteneintrag[] {
+  return MOCK_BACKOFFICE.filter((k) => k.quelle === "scan" && k.datei).map((k) => ({
+    id: `bk-${k.id}`,
+    eingangAm: k.eingangAm,
+    gesellschaftId: k.gesellschaft ?? null,
+    absender: null,
+    seiten: 1,
+    dateiname: k.datei!.name,
+    dateityp: k.datei!.typ,
+    groesseKb: k.datei!.groesseKb,
+    volltext: null,
+    herkunft: "scan",
+    driveDateiId: null,
+    karteId: k.id,
+    erstelltVon: "Beispiel",
+  }));
+}
 const SPEICHER = "revest.briefkasten.v1";
 
 const neueId = () =>
@@ -88,12 +108,15 @@ export function BriefkastenProvider({ children }: { children: ReactNode }) {
     }
     try {
       const roh = localStorage.getItem(SPEICHER);
+      // Befund 8: ohne gespeicherten Stand die Beispiel-Scans aus dem Backoffice
+      // führen — so ist die Ansicht im Modus local testbar. Nie in Supabase.
+      if (!roh) setEintraege(beispielEintraege());
       if (roh) {
         const d = JSON.parse(roh) as {
           eintraege: Briefkasteneintrag[];
           ereignisse: Briefkastenereignis[];
         };
-        setEintraege(d.eintraege ?? []);
+        setEintraege(d.eintraege?.length ? d.eintraege : beispielEintraege());
         setEreignisse(d.ereignisse ?? []);
       }
     } catch {

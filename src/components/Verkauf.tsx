@@ -4,6 +4,7 @@
  * dann die eine Einheitenliste mit Soll-Preis und Verkaufsstatus, darunter
  * Teilung und Vertriebsplanung.
  */
+import { Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { useEinstellungen } from "../lib/einstellungenStore";
@@ -22,6 +23,7 @@ import { verkaufsstandVon } from "../lib/projekt";
 import { sollWerte } from "../lib/projektabschluss";
 import { sollpreis } from "../lib/zahlen";
 import { cn } from "../lib/utils";
+import { KontaktChip, KontaktSuche } from "./KontaktWahl";
 import { Teilung } from "./Teilung";
 import { Verkaufsplanung } from "./Verkaufsplanung";
 
@@ -140,8 +142,10 @@ function Verkaufskarte({
 }) {
   const { einheitenSetzen, einheitVerkaufen, einheitVerkaufZurueck } = useObjekte();
   const stand = verkaufsstandVon(e);
-  const [kaeufer, setKaeufer] = useState(e.kaeufer ?? "");
-  const [kontakt, setKontakt] = useState(e.kaeuferKontakt ?? "");
+  const [kaeuferSuche, setKaeuferSuche] = useState(false);
+  const kaeuferKontakt = objekt.kontakte.find(
+    (k) => k.rolle === "kaeufer" && k.einheitId === e.id && k.name.trim(),
+  );
   const [termin, setTermin] = useState(e.verkauftAm?.slice(0, 10) ?? "");
   const [ist, setIst] = useState(e.verkaufspreisIst != null ? String(e.verkaufspreisIst) : "");
   const [fehler, setFehler] = useState<string | null>(null);
@@ -164,13 +168,13 @@ function Verkaufskarte({
     setFehler(null);
     const verkauft = !!e.verkauftAm;
     if ((neu === "beurkundet" || neu === "uebergeben") && !verkauft) {
-      if (!kaeufer.trim() || !termin) {
+      if (!kaeuferKontakt || !termin) {
         setFehler("Für „beurkundet“ bitte Käufer und Notartermin eintragen.");
         return;
       }
       einheitVerkaufen(objekt.id, e.id, {
-        kaeufer: kaeufer.trim(),
-        kontakt: kontakt.trim() || null,
+        kaeufer: kaeuferKontakt.name,
+        kontakt: kaeuferKontakt.email ?? kaeuferKontakt.telefon ?? null,
         preis: zahl(ist) ?? sollpreis(e),
         datum: termin,
       });
@@ -294,26 +298,30 @@ function Verkaufskarte({
               className={cn(feld, "mt-1.5")}
             />
           </label>
-          <label className="block">
+          {/* N18: Käufer aus dem Kontaktregister, an dieser Einheit. */}
+          <div className="sm:col-span-2">
             <span className="mini-label">Käufer</span>
-            <input
-              value={kaeufer}
-              onChange={(ev) => setKaeufer(ev.target.value)}
-              onBlur={() => e.verkauftAm && kaeufer.trim() && aendern({ kaeufer: kaeufer.trim() })}
-              placeholder="Name"
-              className={cn(feld, "mt-1.5")}
-            />
-          </label>
-          <label className="block">
-            <span className="mini-label">Käufer-Kontakt</span>
-            <input
-              value={kontakt}
-              onChange={(ev) => setKontakt(ev.target.value)}
-              onBlur={() => e.verkauftAm && aendern({ kaeuferKontakt: kontakt.trim() || null })}
-              placeholder="E-Mail oder Telefon"
-              className={cn(feld, "mt-1.5")}
-            />
-          </label>
+            <div className="mt-1.5">
+              {kaeuferKontakt ? (
+                <KontaktChip objekt={objekt} kontakt={kaeuferKontakt} rolleAenderbar={false} />
+              ) : kaeuferSuche ? (
+                <KontaktSuche
+                  objekt={objekt}
+                  rolle="kaeufer"
+                  einheitId={e.id}
+                  schliessen={() => setKaeuferSuche(false)}
+                />
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setKaeuferSuche(true)}
+                  className="druckbar flex h-9 items-center gap-1.5 rounded-full border border-dashed border-linie-stark px-3 text-[0.7rem] font-semibold text-grau-stark hover:text-tinte"
+                >
+                  <Plus size={12} /> Käufer zuordnen
+                </button>
+              )}
+            </div>
+          </div>
         </div>
       </div>
     </div>

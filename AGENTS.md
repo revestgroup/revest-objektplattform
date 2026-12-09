@@ -207,6 +207,19 @@ Migration `20261209100020_nachtrag_n12_n17.sql` (revest-test): `objekte.wiedervo
 - Angebote (N17, vorbereitet): `keinInteresse`, `preisJeQm`, `preisHistorie`; nie löschen. Karte als
   Marktdatenbank ist ein eigener Auftrag.
 
+## Nachtrag N18 und Befunde 09.12.2026
+
+- Kontakte am Objekt nur aus dem Register (N18): `components/KontaktWahl.tsx` — `KontaktSuche` (Register-Suche,
+  „Neu anlegen: ‚…‘“, Dublettenhinweis „Meinst du …?“), `KontaktChip` (Klick → Kontaktkarte, Rolle am Chip, × löst nur),
+  `KontaktChips` für die Übersicht in Ankauf und Projekt. Auch in Übergabe (Verkäufer/Käufer/Hausverwaltung) und
+  Verkaufskarte (Käufer). Speicher: `kontaktAnlegenUndVerknuepfen`, `kontaktRolleSetzen`, `kontaktLoesen`.
+  Verkäufer = Rolle `eigentuemer` (Anzeige „Eigentümer / Verkäufer“, `rollenTitel`) — keine eigene Rolle in der DB.
+- Cockpit-Eingang: Dublette zu einem Objekt zeigt „bereits als Objekt vorhanden → öffnen“ (`wiedererkennen`), Angebote
+  „kein Interesse“ statt „erledigt“.
+- Einstellungen in Unterreitern (`?reiter=allgemein|gesellschaften|ankauf|backoffice|darstellung|ziele`, `Teil`).
+- „Aufgaben“ statt „To Do's“ überall. Handy-Leiste: Backoffice-Rolle sieht Backoffice statt Miete.
+- „Postfächer vorsortiert“ verborgen bis Gmail (`GMAIL_ANGEBUNDEN`). Kartenlegende unten links.
+
 ## Design-Regeln
 
 - **Hell und freundlich.** Grund hell, Flächen leicht abgesetzt. Tokens in `src/styles.css`.
