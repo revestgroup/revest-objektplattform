@@ -5,6 +5,10 @@
  * `anmeldung_pruefen` auf `auth.users`); die Prüfung hier ist nur ein früher,
  * freundlicher Hinweis. Das Profil (Rolle gf/backoffice) legt der Trigger
  * `profil_anlegen` an.
+ *
+ * Konten nur per Einladung (Live): `shouldCreateUser: false` — der Link geht
+ * nur an Adressen, die Timo im Dashboard eingeladen hat. Unbekannte Adressen
+ * bekommen eine verständliche Meldung statt eines neuen Kontos.
  */
 import { supabase } from "./client";
 
@@ -35,11 +39,16 @@ export async function anmeldelinkSenden(email: string): Promise<{ ok: boolean; f
     return { ok: false, fehler: "Bitte die Adresse @revest-projekt.de verwenden." };
   const { error } = await supabase().auth.signInWithOtp({
     email: adresse,
-    options: { emailRedirectTo: rueckkehrAdresse(), shouldCreateUser: true },
+    options: { emailRedirectTo: rueckkehrAdresse(), shouldCreateUser: false },
   });
   if (!error) return { ok: true };
   if (/rate|too many|seconds/i.test(error.message))
     return { ok: false, fehler: "Zu viele Versuche — bitte kurz warten und erneut senden." };
+  if (/signups? not allowed|user not found|otp_disabled/i.test(`${error.message} ${error.code ?? ""}`))
+    return {
+      ok: false,
+      fehler: "Für diese Adresse gibt es noch kein Konto. Bitte von Timo einladen lassen.",
+    };
   if (/saving new user|revest-projekt/i.test(error.message))
     return { ok: false, fehler: "Diese Adresse ist für die Plattform nicht freigeschaltet." };
   return { ok: false, fehler: "Der Link konnte nicht gesendet werden." };

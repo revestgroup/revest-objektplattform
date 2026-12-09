@@ -37,6 +37,8 @@ export interface Routinen {
 
 /** Abgehakter Punkt — Minuten und Kategorie werden beim Haken festgeschrieben. */
 export interface Routinehaken {
+  /** Seit dem Live-Backoffice: Schlüssel der Zeile in `routine_haken`. Ältere lokale Haken haben keinen. */
+  id?: string;
   punktId: string;
   datum: string;
   minuten: number;
