@@ -31,6 +31,7 @@ import {
   LayoutGrid,
   Plus,
   RotateCcw,
+  Scale,
   Search,
   Undo2,
   X,
@@ -52,6 +53,7 @@ import {
   STUFEN_REIHENFOLGE,
   berechneKennzahlen,
   gekauftSeit,
+  istEinzelobjekt,
   kontakteAlsText,
   type Ankaufsstufe,
   type Objekt,
@@ -154,6 +156,7 @@ export function Objektliste({ bereich, oeffne }: { bereich: Bereich; oeffne?: st
     anlegen,
     aendern,
     dokumenteAnhaengen,
+    teilungSetzen,
   } = useObjekte();
   const { rolle } = useCockpit();
   const zeigeRueckgaengig = useRueckgaengig();
@@ -603,6 +606,24 @@ export function Objektliste({ bereich, oeffne }: { bereich: Bereich; oeffne?: st
             ? [
                 ...(gewaehlt.stufe !== "angekauft" && gewaehlt.stufe !== "abgesagt"
                   ? [{ titel: "Absagen (No Deal)", Zeichen: X, aktion: () => setDialog("absage") }]
+                  : []),
+                // N16: Teilung bei Einzelobjekten nur als Ausnahme über „…“.
+                ...(gewaehlt.stufe === "angekauft" && istEinzelobjekt(gewaehlt) && !gewaehlt.teilung
+                  ? [
+                      {
+                        titel: "Teilung anstoßen (Ausnahme)",
+                        Zeichen: Scale,
+                        aktion: () =>
+                          teilungSetzen(gewaehlt.id, {
+                            gestartetAm: new Date().toISOString().slice(0, 10),
+                            status: "vorbereitung",
+                            notar: gewaehlt.kontakte.find((k) => k.rolle === "notar")?.name ?? null,
+                            einheiten: gewaehlt.anzahlEinheiten,
+                            erwartetAm: null,
+                            notiz: null,
+                          }),
+                      },
+                    ]
                   : []),
                 ...(gewaehlt.stufe === "angekauft" && istGf
                   ? [

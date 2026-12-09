@@ -22,6 +22,7 @@ import {
   absagegrundTitel,
   andereKuerzel,
   inMonaten,
+  istEinzelobjekt,
   istEinzelwohnung,
   f,
   kuerzelSaeubern,
@@ -252,22 +253,24 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
         )}
       </div>
 
-      {/* ----- Teilungserklärung ----- */}
-      <div className="mt-7 border-t border-linie pt-6">
-        <div className="mini-label">Teilungserklärung</div>
-        <div className="mt-3.5">
-          <Schalter
-            label="Teilungserklärung jetzt anstoßen"
-            hinweis={
-              !wohnung && etwWert > 0
-                ? "Für den Verkauf einzelner Wohnungen ist sie Voraussetzung."
-                : "Kann später im Objekt nachgeholt werden."
-            }
-            an={teilung}
-            setAn={setTeilung}
-          />
+      {/* ----- Teilungserklärung ----- (N16: nicht bei Einzelobjekten) */}
+      {!istEinzelobjekt(objekt) && (
+        <div className="mt-7 border-t border-linie pt-6">
+          <div className="mini-label">Teilungserklärung</div>
+          <div className="mt-3.5">
+            <Schalter
+              label="Teilungserklärung jetzt anstoßen"
+              hinweis={
+                !wohnung && etwWert > 0
+                  ? "Für den Verkauf einzelner Wohnungen ist sie Voraussetzung."
+                  : "Kann später im Objekt nachgeholt werden."
+              }
+              an={teilung}
+              setAn={setTeilung}
+            />
+          </div>
         </div>
-      </div>
+      )}
 
       {objekt.dokumente.length > 0 && <Ablagevorschau objekt={{ ...objekt, kuerzel }} />}
 

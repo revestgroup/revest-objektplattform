@@ -717,6 +717,35 @@ export function hatTeilung(o: Objekt): boolean {
  * Deal gestellt wird: bei einer Wohnung „ETW oder WG?", bei einem Haus
  * „wie viele wovon?".
  */
+/**
+ * N16: Einzelobjekt — genau eine verkaufbare Einheit (ETW, EFH). Keine
+ * Teilung, im Verkauf eine einfache Verkaufskarte statt Einheitenliste.
+ * Pakete und Objekte mit mehreren Einheiten sind nie Einzelobjekte.
+ */
+export function istEinzelobjekt(o: Objekt): boolean {
+  if (o.paket) return false;
+  if (o.objektart !== "etw" && o.objektart !== "efh") return false;
+  return o.einheiten.length <= 1;
+}
+
+/** Die eine Einheit eines Einzelobjekts, aus den Objektdaten (N16). */
+export function einzelEinheit(o: Objekt, soll: number | null): Einheit {
+  return {
+    id: `${o.id}-einheit`,
+    bezeichnung: o.objektart === "efh" ? "Haus" : (o.bezeichnung?.trim() || "Wohnung"),
+    geschoss: o.etage ?? "",
+    wohnflaeche: o.wohnflaeche ?? 0,
+    zimmer: o.zimmer ?? 0,
+    kaltmiete: null,
+    status: "geplant",
+    kaeufer: null,
+    kaeuferKontakt: null,
+    verkaufspreis: soll,
+    verkauftAm: null,
+    verkaufsstatus: "frei",
+  };
+}
+
 export function istEinzelwohnung(o: Objekt): boolean {
   return o.objektart === "etw";
 }

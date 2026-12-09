@@ -5,7 +5,9 @@ import {
   NODEAL_WAHL,
   ankaufsstandEinfrieren,
   inMonaten,
+  einzelEinheit,
   inPipeline,
+  istEinzelobjekt,
   naechsterSchrittStand,
   schrittRot,
   wiedervorlagenFaellig,
@@ -89,5 +91,25 @@ describe("Gekauft in der Pipeline (N15)", () => {
     expect(inPipeline({ ...g, angekauftAm: "2026-10-20" }, jetzt)).toBe(true);
     expect(inPipeline({ ...g, angekauftAm: "2026-10-01" }, jetzt)).toBe(false);
     expect(inPipeline({ ...basis, angekauftAm: "2020-01-01" }, jetzt)).toBe(true);
+  });
+});
+
+describe("Einzelobjekt (N16)", () => {
+  test("ETW und EFH ohne Paket mit höchstens einer Einheit", () => {
+    expect(istEinzelobjekt({ ...basis, objektart: "etw", paket: false, einheiten: [] })).toBe(true);
+    expect(istEinzelobjekt({ ...basis, objektart: "efh", paket: false, einheiten: [] })).toBe(true);
+    expect(istEinzelobjekt({ ...basis, objektart: "mfh", einheiten: [] })).toBe(false);
+    const e = einzelEinheit({ ...basis, objektart: "etw" }, 300_000);
+    expect(istEinzelobjekt({ ...basis, objektart: "etw", paket: true, einheiten: [] })).toBe(false);
+    expect(istEinzelobjekt({ ...basis, objektart: "etw", einheiten: [e, { ...e, id: "x" }] })).toBe(
+      false,
+    );
+  });
+  test("die eine Einheit trägt Soll und Stand frei", () => {
+    const e = einzelEinheit({ ...basis, objektart: "efh", wohnflaeche: 120 }, 450_000);
+    expect(e.bezeichnung).toBe("Haus");
+    expect(e.verkaufspreis).toBe(450_000);
+    expect(e.wohnflaeche).toBe(120);
+    expect(e.verkaufsstatus).toBe("frei");
   });
 });

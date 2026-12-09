@@ -40,7 +40,9 @@ import {
   STUFEN_REIHENFOLGE,
   ZUSTAENDE,
   absagegrundTitel,
+  einzelEinheit,
   istAktiv,
+  istEinzelobjekt,
   adresse,
   aufteilungText,
   NUTZUNGEN,
@@ -72,7 +74,7 @@ import { Dateiliste, Dokumentenablage, Einsortieren } from "./Dokumente";
 import { AktivitaetenReiter, AktivitaetenSpalte } from "./Aktivitaeten";
 import { Nachberechnungsblatt } from "./Nachberechnung";
 import { Abschlussblatt } from "./Abschluss";
-import { abschlussstand } from "../lib/projektabschluss";
+import { abschlussstand, sollWerte } from "../lib/projektabschluss";
 import { verkaufspreisePruefen } from "../lib/kalkulationEtw";
 import { Kontaktkacheln } from "./Kontaktkacheln";
 import { AufgabenKarte, Objektaufgaben } from "./Objektaufgaben";
@@ -242,7 +244,18 @@ export function ObjektDetail({
     return () => beobachter.disconnect();
   }, []);
   const { garantien: alleGarantien } = useVermietung();
-  const { vorgaben: etwVorgaben } = useEinstellungen();
+  const { vorgaben: etwVorgaben, mfhVorgaben } = useEinstellungen();
+  const { einheitenSetzen } = useObjekte();
+  // N16: Ein gekauftes Einzelobjekt (ETW, EFH) hat genau eine Einheit — sie
+  // entsteht im Hintergrund, mit dem Soll aus der Kalkulation.
+  const einzelFehlt = projekt && istEinzelobjekt(objekt) && objekt.einheiten.length === 0;
+  useEffect(() => {
+    if (!einzelFehlt) return;
+    const soll = sollWerte(objekt, etwVorgaben, mfhVorgaben).verkauf;
+    einheitenSetzen(objekt.id, [einzelEinheit(objekt, soll)]);
+    // Nur beim Fehlen der Einheit — nicht bei jeder Änderung am Objekt.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [einzelFehlt, objekt.id]);
   const abschluss = useMemo(
     () =>
       projekt
@@ -336,7 +349,7 @@ export function ObjektDetail({
             </div>
 
             <div className="flex shrink-0 flex-wrap justify-end gap-1.5">
-              {projekt && <TeilungAnstossen objekt={objekt} />}
+              {projekt && !istEinzelobjekt(objekt) && <TeilungAnstossen objekt={objekt} />}
               {onAufKarte && (
                 <button
                   type="button"
