@@ -6,15 +6,17 @@
 import { defineConfig } from "@lovable.dev/vite-tanstack-config";
 
 /**
- * GitHub-Pages-Build: `PAGES_BASE=/repo-name/ bun run build`.
- * Erzeugt eine statische SPA unter .output/public — ohne PAGES_BASE bleibt
- * alles beim Lovable-Standard (Cloudflare-Target, Basis "/").
+ * Statische SPA ohne Server:
+ * - Cloudflare Pages: `bun run build:cloudflare` (SPA_BUILD=1, Basis "/") → .output/public
+ * - GitHub Pages (bis Cloudflare läuft): `PAGES_BASE=/repo-name/ bun run build`
+ * Ohne beides bleibt alles beim Lovable-Standard (Nitro/Cloudflare-Target mit Server).
  */
 const pagesBase = process.env.PAGES_BASE;
+const spa = pagesBase !== undefined || process.env.SPA_BUILD === "1";
 
 export default defineConfig({
   vite: { base: pagesBase ?? "/" },
-  ...(pagesBase
+  ...(spa
     ? {
         tanstackStart: { spa: { enabled: true } },
         nitro: false,

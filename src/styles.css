@@ -346,3 +346,14 @@ body {
     transform: none;
   }
 }
+
+/* Ablaufbalken unter „Rückgängig“ (components/Archiv.tsx). Hier statt eines Inline-<style>,
+   das beim statischen Build die Hydration störte. */
+@keyframes schwinden {
+  from {
+    transform: scaleX(1);
+  }
+  to {
+    transform: scaleX(0);
+  }
+}

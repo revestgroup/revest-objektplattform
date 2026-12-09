@@ -8,6 +8,7 @@ import {
   useNavigate,
   useRouterState,
   type ErrorComponentProps,
+  ClientOnly,
 } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 
@@ -98,7 +99,11 @@ function RootComponent() {
                         <PersoenlichProvider>
                           <KostenProvider>
                             <RueckgaengigProvider>
-                              <Schleuse />
+                              {/* Erst im Browser: Die statische Hülle (SPA-Build) ist immer „/“, die Adresse
+                                  kann jede sein — sonst passt das erste Bild nicht zur Hülle (Hydration). */}
+                              <ClientOnly>
+                                <Schleuse />
+                              </ClientOnly>
                             </RueckgaengigProvider>
                           </KostenProvider>
                         </PersoenlichProvider>

@@ -7,6 +7,8 @@
     "dev": "vite dev",
     "build": "vite build",
     "build:dev": "vite build --mode development",
+    "build:cloudflare": "SPA_BUILD=1 vite build && bun scripts/cloudflare-nachbau.ts",
+    "vorschau:cloudflare": "bun scripts/vorschau-cloudflare.ts",
     "preview": "vite preview",
     "lint": "eslint .",
     "test": "bun test",
