@@ -3,6 +3,7 @@ import { describe, expect, test } from "bun:test";
 import type { Backofficekarte } from "./backoffice";
 import type { Ablageregel } from "./gesellschaften";
 import {
+  anzeigeTitel,
   etikettVon,
   erwaehntTimo,
   fehltFuer,
@@ -195,5 +196,28 @@ describe("Kleinkram", () => {
   test("@Timo", () => {
     expect(erwaehntTimo("@Timo passt das?")).toBe(true);
     expect(erwaehntTimo("Timo fragen")).toBe(false);
+  });
+});
+
+describe("anzeigeTitel", () => {
+  test("Dokument: führende Art fällt weg, gespeichert wird nichts", () => {
+    const k = { ...basis, titel: "Sonstiges DHL Paket GmbH" };
+    expect(anzeigeTitel(k)).toBe("DHL Paket GmbH");
+    expect(k.titel).toBe("Sonstiges DHL Paket GmbH");
+    expect(anzeigeTitel({ ...basis, titel: "Rechnung_Musterbau GmbH" })).toBe("Musterbau GmbH");
+    expect(anzeigeTitel({ ...basis, titel: "Behörde – Stadt Musterstadt" })).toBe(
+      "Stadt Musterstadt",
+    );
+  });
+  test("erkannter Absender geht vor, Aufgaben bleiben wie sie sind", () => {
+    expect(anzeigeTitel({ ...basis, titel: "Sonstiges Scan" }, "Musterbau GmbH")).toBe(
+      "Musterbau GmbH",
+    );
+    expect(anzeigeTitel({ ...basis, datei: null, art: "todo", titel: "Rechnung prüfen" })).toBe(
+      "Rechnung prüfen",
+    );
+    expect(anzeigeTitel({ ...basis, titel: "Rechnungsprüfung Musterweg" })).toBe(
+      "Rechnungsprüfung Musterweg",
+    );
   });
 });
