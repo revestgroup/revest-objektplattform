@@ -8,9 +8,9 @@
  * Ein Schalter, der heute nichts bewirkt, trägt sichtbar „Phase 2“. Lieber
  * ein ehrlicher Vermerk als die Täuschung, man hätte gerade etwas umgestellt.
  */
-import { createFileRoute } from "@tanstack/react-router";
+import { Link, createFileRoute } from "@tanstack/react-router";
 import { Check, Minus, RotateCcw } from "lucide-react";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 
 import { Seitenkopf } from "../components/AppLayout";
 import { Regler } from "../components/Felder";
@@ -38,7 +38,26 @@ import { cn } from "../lib/utils";
 import { BEREICHE, freigebbar } from "../lib/bereiche";
 import { useVermietung } from "../lib/vermietungStore";
 
-export const Route = createFileRoute("/einstellungen")({ component: EinstellungenSeite });
+const REITER = [
+  ["allgemein", "Allgemein"],
+  ["gesellschaften", "Gesellschaften"],
+  ["ankauf", "Ankauf / Suchprofil"],
+  ["backoffice", "Backoffice"],
+  ["darstellung", "Darstellung"],
+  ["ziele", "Ziele"],
+] as const;
+type Reiter = (typeof REITER)[number][0];
+
+export const Route = createFileRoute("/einstellungen")({
+  component: EinstellungenSeite,
+  validateSearch: (s: Record<string, unknown>): { reiter?: Reiter } =>
+    REITER.some(([id]) => id === s.reiter) ? { reiter: s.reiter as Reiter } : {},
+});
+
+const ReiterKontext = createContext<Reiter>("allgemein");
+function Teil({ r, children }: { r: Reiter; children: ReactNode }) {
+  return useContext(ReiterKontext) === r ? <>{children}</> : null;
+}
 
 const PHASE_2 = [
   "Supabase als Datenbank — Objekte, Einheiten und Verlauf werden echt gespeichert",
@@ -50,6 +69,7 @@ const PHASE_2 = [
 ];
 
 function EinstellungenSeite() {
+  const reiter = Route.useSearch().reiter ?? "allgemein";
   const { nutzer } = useAuth();
   const { objekte, zuruecksetzen: objekteZurueck } = useObjekte();
   const { garantien, mieter, zuruecksetzen: garantienZurueck } = useVermietung();
@@ -68,286 +88,349 @@ function EinstellungenSeite() {
     <>
       <Seitenkopf titel="Einstellungen" />
 
+      {/* Befund 17: Unterreiter statt einer langen Seite. */}
+      <nav className="flex flex-wrap gap-1.5 border-b border-linie px-4 py-3 sm:px-6 md:px-10">
+        {REITER.map(([id, titel]) => (
+          <Link
+            key={id}
+            to="/einstellungen"
+            search={{ reiter: id }}
+            className={cn(
+              "druckbar rounded-full border px-3.5 py-1.5 text-[0.7rem] font-medium",
+              reiter === id
+                ? "border-tinte bg-tinte text-grund"
+                : "border-linie bg-flaeche text-grau-stark hover:text-tinte",
+            )}
+          >
+            {titel}
+          </Link>
+        ))}
+      </nav>
+
       {/* Trennlinien nur zwischen den Großabschnitten — innerhalb reicht der
           Abstand. Jede Zeile ihre eigene Linie ergäbe ein Gitter aus Strichen. */}
-      <div className="divide-y divide-linie">
-        {/* ----- Konto ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Zugang</h2>
-          {nutzer && (
-            <dl className="mt-5 grid gap-x-10 gap-y-5 sm:grid-cols-2 lg:max-w-2xl">
-              {[
-                ["Name", nutzer.name],
-                ["Rolle", nutzer.rolle],
-                ["E-Mail", nutzer.email],
-                ["Gesellschaft", "Revest Projekt GmbH"],
-              ].map(([titel, wert]) => (
-                <div key={titel}>
-                  <dt className="mini-label">{titel}</dt>
-                  <dd className="mt-1.5 text-[0.84rem] text-tinte">{wert}</dd>
-                </div>
-              ))}
-            </dl>
-          )}
-        </section>
+      <ReiterKontext.Provider value={reiter}>
+        <div className="divide-y divide-linie">
+          {/* ----- Konto ----- */}
+          <Teil r="allgemein">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Zugang</h2>
+              {nutzer && (
+                <dl className="mt-5 grid gap-x-10 gap-y-5 sm:grid-cols-2 lg:max-w-2xl">
+                  {[
+                    ["Name", nutzer.name],
+                    ["Rolle", nutzer.rolle],
+                    ["E-Mail", nutzer.email],
+                    ["Gesellschaft", "Revest Projekt GmbH"],
+                  ].map(([titel, wert]) => (
+                    <div key={titel}>
+                      <dt className="mini-label">{titel}</dt>
+                      <dd className="mt-1.5 text-[0.84rem] text-tinte">{wert}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+            </section>
+          </Teil>
 
-        {/* ----- Bereiche freigeben (nur GF) ----- */}
-        {nutzer?.profilRolle === "gf" && (
-          <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-            <h2 className="mini-label">Bereiche freigeben</h2>
-            <BereicheFreigeben />
-          </section>
-        )}
-
-        {/* ----- Datenquelle (Phase 2) ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Datenquelle</h2>
-          <Datenquellefeld />
-        </section>
-
-        {/* ----- Schalter ----- */}
-        {GRUPPEN.map((gruppe) => (
-          <section key={gruppe.titel} className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-            <h2 className="mini-label">{gruppe.titel}</h2>
-            {/* Weder Kästen noch Striche: die Zeilen gehören zusammen, und der
-                Schalter rechts markiert den Rand jeder Zeile schon selbst. */}
-            <div className="mt-6 -ml-2 flex max-w-3xl flex-col gap-1">
-              {gruppe.eintraege.map((e) => (
-                <Regler
-                  key={e.schluessel}
-                  titel={e.titel}
-                  vermerk={e.wirkt ? undefined : "Phase 2"}
-                  an={einstellungen[e.schluessel]}
-                  umschalten={() => umschalten(e.schluessel)}
-                />
-              ))}
-            </div>
-          </section>
-        ))}
-
-        {/* ----- Gesellschaften ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Gesellschaften</h2>
-          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
-            Eine Liste für Deal, Objekt, Backoffice, Bankpaket und Qonto. Entfernt wird nichts —
-            „aktiv“ aus nimmt eine Gesellschaft aus den Auswahllisten.
-          </p>
-          <GesellschaftenPflegen />
-        </section>
-
-        {/* ----- Übergabe ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Vorlage Übergabeprotokoll</h2>
-          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
-            Einmal für alle Projekte. Im Reiter Übergabe steht dann nur noch „Vorlage öffnen“.
-          </p>
-          <VorlagePflegen />
-        </section>
-
-        {/* ----- Kontakte ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Kontaktkategorien</h2>
-          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
-            Aus monday übernommen, in vier Gruppen. Genutzte Kategorien lassen sich nicht entfernen.
-          </p>
-          <KategorienPflegen />
-        </section>
-
-        {/* ----- Ankauf-Eingang ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Suchprofil Ankauf</h2>
-          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
-            Was nicht passt, steht im Eingang unten und ist markiert — aussortiert wird es nicht
-            automatisch.
-          </p>
-          <SuchprofilPflegen />
-        </section>
-
-        {/* ----- Backoffice-Routine ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Backoffice-Routine</h2>
-          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
-            Checkliste in der Backoffice-Ansicht des Cockpits, täglich frisch. Minuten und Kategorie
-            ergeben die Zeit je Woche und die Hochrechnung pro Monat.
-          </p>
-          <RoutinenPflegen />
-        </section>
-
-        {/* ----- Kalender ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Google Kalender</h2>
-          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
-            Kalender-ID für „Kalender“ und die Termine auf der Startseite. Zu finden in Google
-            Kalender → Einstellungen → Kalender auswählen → „Kalender integrieren“ → Kalender-ID
-            (beim eigenen Kalender die E-Mail-Adresse). Ein privater Kalender ist nur sichtbar, wenn
-            du im selben Browser bei Google angemeldet bist.
-          </p>
-          <Kalenderfeld />
-        </section>
-
-        {/* ----- Ziele ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Ziele</h2>
-          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
-            Die eine Stelle für alle Ziele: Cockpit (Zahlenleiste), Persönlich (Ziele des Jahres, je
-            Quartal gerechnet) und Auswertung (umgerechnet auf den gewählten Zeitraum) lesen von
-            hier. Leer heißt: kein Ziel.
-          </p>
-          <Zielfelder />
-        </section>
-
-        {/* ----- Bankverbindung ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Bankverbindung für Abrechnungen</h2>
-          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
-            Steht in der Abrechnung an Käufer (Nachberechnung). Nur in diesem Browser gespeichert.
-          </p>
-          <Bankfelder />
-        </section>
-
-        {/* ----- Kalkulation ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Kalkulation ETW</h2>
-          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
-            Standardwerte für jede neue Kalkulation. Ein Objekt, das einen Wert selbst überschreibt,
-            behält ihn. Leere Felder rechnen mit der Vorlage aus Timos Excel.
-          </p>
-          <KalkulationsVorgaben />
-        </section>
-
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Kalkulation MFH</h2>
-          <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
-            Standardwerte für Mehrfamilien- und Wohn-/Geschäftshäuser (Timos Excel „Grundkalkulation
-            MFH“). Ein Objekt, das einen Wert selbst überschreibt, behält ihn.
-          </p>
-          <KalkulationsVorgabenMfh />
-        </section>
-
-        {/* ----- Region ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Region</h2>
-          <dl className="mt-5 grid gap-x-10 gap-y-5 sm:grid-cols-3 lg:max-w-2xl">
-            {[
-              ["Ulm", `${ulm} Stadtteile`, `Grunderwerbsteuer ${f.prozent(GRUNDERWERBSTEUER.BW)}`],
-              [
-                "Neu-Ulm",
-                `${neuUlm} Stadtteile`,
-                `Grunderwerbsteuer ${f.prozent(GRUNDERWERBSTEUER.BY)}`,
-              ],
-              ["Objekte", `${objekte.length} erfasst`, "in dieser Vorschau"],
-            ].map(([titel, wert, unten]) => (
-              <div key={titel}>
-                <dt className="mini-label">{titel}</dt>
-                <dd className="zahl mt-1.5 text-[0.84rem] text-tinte">{wert}</dd>
-                <div className="mt-0.5 text-[0.65rem] text-grau">{unten}</div>
-              </div>
-            ))}
-          </dl>
-          <p className="mt-5 text-[0.68rem] text-grau">
-            Steuersätze hinterlegt für{" "}
-            {Object.keys(GRUNDERWERBSTEUER)
-              .map((k) => `${BUNDESLAND_NAMEN[k]} ${f.prozent(GRUNDERWERBSTEUER[k])}`)
-              .join(" · ")}
-          </p>
-        </section>
-
-        {/* ----- Ordner ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Ordnerstruktur</h2>
-          {/* So wie im Google Drive: Hauptordner mit eingerückten Unterordnern.
-              Die Nummer kommt aus dem Drive-Namen und trägt die Ordnung. */}
-          <ol className="mt-5 flex flex-col gap-y-3 lg:max-w-2xl">
-            {DOKUMENT_ORDNER.map((o) => (
-              <li
-                key={o.schluessel}
-                className={cn(
-                  "flex items-baseline gap-3.5 text-[0.78rem]",
-                  o.tiefe === 0 ? "text-tinte" : "text-grau-stark",
-                )}
-                style={{ paddingLeft: `${o.tiefe * 1.5}rem` }}
-              >
-                <span className="zahl shrink-0 text-[0.62rem] text-grau">{o.nummer}</span>
-                {o.titel}
-              </li>
-            ))}
-          </ol>
-        </section>
-
-        {/* ----- Phase 2 ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Was Phase 2 bringt</h2>
-          <ul className="mt-5 flex max-w-2xl flex-col gap-3.5">
-            <li className="flex items-start gap-3">
-              <Spur fertig />
-              <span className="text-[0.8rem] text-tinte">
-                Vollständiges Frontend — Karte, Anlagemaske, Einheiten, Dokumente, Verlauf
-              </span>
-            </li>
-            {PHASE_2.map((t) => (
-              <li key={t} className="flex items-start gap-3">
-                <Spur />
-                <span className="text-[0.8rem] leading-relaxed text-grau">{t}</span>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        {/* ----- Daten ----- */}
-        <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-          <h2 className="mini-label">Vorschaudaten</h2>
-          <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-5">
-            {[
-              ["Objekte", objekte.length],
-              ["Mietgarantien", garantien.length],
-              ["Mieter", mieter.length],
-              ["Schalter aktiv", aktiveSchalter],
-            ].map(([titel, anzahl]) => (
-              <div key={titel}>
-                <dt className="mini-label">{titel}</dt>
-                <dd className="zahl mt-1 text-[0.84rem] text-tinte">{anzahl}</dd>
-              </div>
-            ))}
-          </dl>
-
-          <div className="mt-6 flex flex-wrap items-center gap-3">
-            {!frage ? (
-              <button
-                type="button"
-                onClick={() => setFrage(true)}
-                className="druckbar flex items-center gap-2 rounded-full border border-linie-stark px-4 py-2.5 text-[0.66rem] font-medium tracking-[0.14em] uppercase text-tinte"
-              >
-                <RotateCcw size={13} strokeWidth={2} />
-                Zurücksetzen
-              </button>
-            ) : (
-              <div className="eintritt flex flex-wrap items-center gap-3">
-                <span className="text-[0.76rem] text-tinte">Eigene Eingaben verwerfen?</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    objekteZurueck();
-                    garantienZurueck();
-                    einstellungenZurueck();
-                    eingangZurueck();
-                    setFrage(false);
-                  }}
-                  className="druckbar rounded-full bg-tinte px-4 py-2.5 text-[0.66rem] font-semibold tracking-[0.14em] uppercase text-grund shadow-karte"
-                >
-                  Ja, zurücksetzen
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setFrage(false)}
-                  className="druckbar rounded-full px-3 py-2.5 text-[0.66rem] tracking-[0.14em] uppercase text-grau hover:text-tinte"
-                >
-                  Abbrechen
-                </button>
-              </div>
+          {/* ----- Bereiche freigeben (nur GF) ----- */}
+          <Teil r="allgemein">
+            {nutzer?.profilRolle === "gf" && (
+              <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+                <h2 className="mini-label">Bereiche freigeben</h2>
+                <BereicheFreigeben />
+              </section>
             )}
-          </div>
-        </section>
-      </div>
+          </Teil>
+
+          {/* ----- Datenquelle (Phase 2) ----- */}
+          <Teil r="allgemein">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Datenquelle</h2>
+              <Datenquellefeld />
+            </section>
+          </Teil>
+
+          {/* ----- Schalter ----- */}
+          <Teil r="darstellung">
+            {GRUPPEN.map((gruppe) => (
+              <section key={gruppe.titel} className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+                <h2 className="mini-label">{gruppe.titel}</h2>
+                {/* Weder Kästen noch Striche: die Zeilen gehören zusammen, und der
+                Schalter rechts markiert den Rand jeder Zeile schon selbst. */}
+                <div className="mt-6 -ml-2 flex max-w-3xl flex-col gap-1">
+                  {gruppe.eintraege.map((e) => (
+                    <Regler
+                      key={e.schluessel}
+                      titel={e.titel}
+                      vermerk={e.wirkt ? undefined : "Phase 2"}
+                      an={einstellungen[e.schluessel]}
+                      umschalten={() => umschalten(e.schluessel)}
+                    />
+                  ))}
+                </div>
+              </section>
+            ))}
+          </Teil>
+
+          {/* ----- Gesellschaften ----- */}
+          <Teil r="gesellschaften">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Gesellschaften</h2>
+              <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+                Eine Liste für Deal, Objekt, Backoffice, Bankpaket und Qonto. Entfernt wird nichts —
+                „aktiv“ aus nimmt eine Gesellschaft aus den Auswahllisten.
+              </p>
+              <GesellschaftenPflegen />
+            </section>
+          </Teil>
+
+          {/* ----- Übergabe ----- */}
+          <Teil r="ankauf">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Vorlage Übergabeprotokoll</h2>
+              <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+                Einmal für alle Projekte. Im Reiter Übergabe steht dann nur noch „Vorlage öffnen“.
+              </p>
+              <VorlagePflegen />
+            </section>
+          </Teil>
+
+          {/* ----- Kontakte ----- */}
+          <Teil r="ankauf">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Kontaktkategorien</h2>
+              <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+                Aus monday übernommen, in vier Gruppen. Genutzte Kategorien lassen sich nicht
+                entfernen.
+              </p>
+              <KategorienPflegen />
+            </section>
+          </Teil>
+
+          {/* ----- Ankauf-Eingang ----- */}
+          <Teil r="ankauf">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Suchprofil Ankauf</h2>
+              <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+                Was nicht passt, steht im Eingang unten und ist markiert — aussortiert wird es nicht
+                automatisch.
+              </p>
+              <SuchprofilPflegen />
+            </section>
+          </Teil>
+
+          {/* ----- Backoffice-Routine ----- */}
+          <Teil r="backoffice">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Backoffice-Routine</h2>
+              <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+                Checkliste in der Backoffice-Ansicht des Cockpits, täglich frisch. Minuten und
+                Kategorie ergeben die Zeit je Woche und die Hochrechnung pro Monat.
+              </p>
+              <RoutinenPflegen />
+            </section>
+          </Teil>
+
+          {/* ----- Kalender ----- */}
+          <Teil r="backoffice">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Google Kalender</h2>
+              <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+                Kalender-ID für „Kalender“ und die Termine auf der Startseite. Zu finden in Google
+                Kalender → Einstellungen → Kalender auswählen → „Kalender integrieren“ → Kalender-ID
+                (beim eigenen Kalender die E-Mail-Adresse). Ein privater Kalender ist nur sichtbar,
+                wenn du im selben Browser bei Google angemeldet bist.
+              </p>
+              <Kalenderfeld />
+            </section>
+          </Teil>
+
+          {/* ----- Ziele ----- */}
+          <Teil r="ziele">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Ziele</h2>
+              <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+                Die eine Stelle für alle Ziele: Cockpit (Zahlenleiste), Persönlich (Ziele des
+                Jahres, je Quartal gerechnet) und Auswertung (umgerechnet auf den gewählten
+                Zeitraum) lesen von hier. Leer heißt: kein Ziel.
+              </p>
+              <Zielfelder />
+            </section>
+          </Teil>
+
+          {/* ----- Bankverbindung ----- */}
+          <Teil r="gesellschaften">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Bankverbindung für Abrechnungen</h2>
+              <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+                Steht in der Abrechnung an Käufer (Nachberechnung). Nur in diesem Browser
+                gespeichert.
+              </p>
+              <Bankfelder />
+            </section>
+          </Teil>
+
+          {/* ----- Kalkulation ----- */}
+          <Teil r="ankauf">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Kalkulation ETW</h2>
+              <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+                Standardwerte für jede neue Kalkulation. Ein Objekt, das einen Wert selbst
+                überschreibt, behält ihn. Leere Felder rechnen mit der Vorlage aus Timos Excel.
+              </p>
+              <KalkulationsVorgaben />
+            </section>
+          </Teil>
+
+          <Teil r="ankauf">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Kalkulation MFH</h2>
+              <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
+                Standardwerte für Mehrfamilien- und Wohn-/Geschäftshäuser (Timos Excel
+                „Grundkalkulation MFH“). Ein Objekt, das einen Wert selbst überschreibt, behält ihn.
+              </p>
+              <KalkulationsVorgabenMfh />
+            </section>
+          </Teil>
+
+          {/* ----- Region ----- */}
+          <Teil r="allgemein">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Region</h2>
+              <dl className="mt-5 grid gap-x-10 gap-y-5 sm:grid-cols-3 lg:max-w-2xl">
+                {[
+                  [
+                    "Ulm",
+                    `${ulm} Stadtteile`,
+                    `Grunderwerbsteuer ${f.prozent(GRUNDERWERBSTEUER.BW)}`,
+                  ],
+                  [
+                    "Neu-Ulm",
+                    `${neuUlm} Stadtteile`,
+                    `Grunderwerbsteuer ${f.prozent(GRUNDERWERBSTEUER.BY)}`,
+                  ],
+                  ["Objekte", `${objekte.length} erfasst`, "in dieser Vorschau"],
+                ].map(([titel, wert, unten]) => (
+                  <div key={titel}>
+                    <dt className="mini-label">{titel}</dt>
+                    <dd className="zahl mt-1.5 text-[0.84rem] text-tinte">{wert}</dd>
+                    <div className="mt-0.5 text-[0.65rem] text-grau">{unten}</div>
+                  </div>
+                ))}
+              </dl>
+              <p className="mt-5 text-[0.68rem] text-grau">
+                Steuersätze hinterlegt für{" "}
+                {Object.keys(GRUNDERWERBSTEUER)
+                  .map((k) => `${BUNDESLAND_NAMEN[k]} ${f.prozent(GRUNDERWERBSTEUER[k])}`)
+                  .join(" · ")}
+              </p>
+            </section>
+          </Teil>
+
+          {/* ----- Ordner ----- */}
+          <Teil r="allgemein">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Ordnerstruktur</h2>
+              {/* So wie im Google Drive: Hauptordner mit eingerückten Unterordnern.
+              Die Nummer kommt aus dem Drive-Namen und trägt die Ordnung. */}
+              <ol className="mt-5 flex flex-col gap-y-3 lg:max-w-2xl">
+                {DOKUMENT_ORDNER.map((o) => (
+                  <li
+                    key={o.schluessel}
+                    className={cn(
+                      "flex items-baseline gap-3.5 text-[0.78rem]",
+                      o.tiefe === 0 ? "text-tinte" : "text-grau-stark",
+                    )}
+                    style={{ paddingLeft: `${o.tiefe * 1.5}rem` }}
+                  >
+                    <span className="zahl shrink-0 text-[0.62rem] text-grau">{o.nummer}</span>
+                    {o.titel}
+                  </li>
+                ))}
+              </ol>
+            </section>
+          </Teil>
+
+          {/* ----- Phase 2 ----- */}
+          <Teil r="allgemein">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Was Phase 2 bringt</h2>
+              <ul className="mt-5 flex max-w-2xl flex-col gap-3.5">
+                <li className="flex items-start gap-3">
+                  <Spur fertig />
+                  <span className="text-[0.8rem] text-tinte">
+                    Vollständiges Frontend — Karte, Anlagemaske, Einheiten, Dokumente, Verlauf
+                  </span>
+                </li>
+                {PHASE_2.map((t) => (
+                  <li key={t} className="flex items-start gap-3">
+                    <Spur />
+                    <span className="text-[0.8rem] leading-relaxed text-grau">{t}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          </Teil>
+
+          {/* ----- Daten ----- */}
+          <Teil r="allgemein">
+            <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+              <h2 className="mini-label">Vorschaudaten</h2>
+              <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-5">
+                {[
+                  ["Objekte", objekte.length],
+                  ["Mietgarantien", garantien.length],
+                  ["Mieter", mieter.length],
+                  ["Schalter aktiv", aktiveSchalter],
+                ].map(([titel, anzahl]) => (
+                  <div key={titel}>
+                    <dt className="mini-label">{titel}</dt>
+                    <dd className="zahl mt-1 text-[0.84rem] text-tinte">{anzahl}</dd>
+                  </div>
+                ))}
+              </dl>
+
+              <div className="mt-6 flex flex-wrap items-center gap-3">
+                {!frage ? (
+                  <button
+                    type="button"
+                    onClick={() => setFrage(true)}
+                    className="druckbar flex items-center gap-2 rounded-full border border-linie-stark px-4 py-2.5 text-[0.66rem] font-medium tracking-[0.14em] uppercase text-tinte"
+                  >
+                    <RotateCcw size={13} strokeWidth={2} />
+                    Zurücksetzen
+                  </button>
+                ) : (
+                  <div className="eintritt flex flex-wrap items-center gap-3">
+                    <span className="text-[0.76rem] text-tinte">Eigene Eingaben verwerfen?</span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        objekteZurueck();
+                        garantienZurueck();
+                        einstellungenZurueck();
+                        eingangZurueck();
+                        setFrage(false);
+                      }}
+                      className="druckbar rounded-full bg-tinte px-4 py-2.5 text-[0.66rem] font-semibold tracking-[0.14em] uppercase text-grund shadow-karte"
+                    >
+                      Ja, zurücksetzen
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFrage(false)}
+                      className="druckbar rounded-full px-3 py-2.5 text-[0.66rem] tracking-[0.14em] uppercase text-grau hover:text-tinte"
+                    >
+                      Abbrechen
+                    </button>
+                  </div>
+                )}
+              </div>
+            </section>
+          </Teil>
+        </div>
+      </ReiterKontext.Provider>
     </>
   );
 }

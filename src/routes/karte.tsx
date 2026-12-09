@@ -49,11 +49,7 @@ import {
   type Objekt,
 } from "../lib/objekte";
 import { useObjekte, type ObjektEntwurf } from "../lib/objekteStore";
-import {
-  ausschnittVon,
-  bilanzJeStadtteil,
-  type StadtteilBilanz,
-} from "../lib/stadtteile";
+import { ausschnittVon, bilanzJeStadtteil, type StadtteilBilanz } from "../lib/stadtteile";
 import { cn } from "../lib/utils";
 
 export const Route = createFileRoute("/karte")({ component: KarteSeite });
@@ -200,7 +196,9 @@ function KarteSeite() {
         aria-pressed={stufen.has(s)}
         className={cn(
           "druckbar flex shrink-0 items-center gap-2 rounded-full border px-3 py-2 text-left transition-opacity duration-150 ease-out md:w-full md:shrink",
-          aktiv ? "border-linie bg-flaeche opacity-100" : "border-transparent bg-flaeche opacity-40",
+          aktiv
+            ? "border-linie bg-flaeche opacity-100"
+            : "border-transparent bg-flaeche opacity-40",
         )}
       >
         <span
@@ -270,7 +268,9 @@ function KarteSeite() {
               className={cn(
                 KNOPF,
                 "size-11",
-                ansicht === "luftbild" ? "border-tinte bg-tinte text-grund" : "border-linie text-tinte",
+                ansicht === "luftbild"
+                  ? "border-tinte bg-tinte text-grund"
+                  : "border-linie text-tinte",
               )}
             >
               {ansicht === "luftbild" ? (
@@ -321,6 +321,9 @@ function KarteSeite() {
           </div>
         )}
       </div>
+
+      {/* Befund 18: kleine Legende unten links (neben der Stadtteil-Liste) — was die Farben heißen. */}
+      <Legende />
 
       {/* ================= Desktop: Ansicht, Filter, Schließen oben rechts ================= */}
       <div className="absolute top-5 right-5 z-20 hidden md:block">
@@ -470,9 +473,7 @@ function KarteSeite() {
       <Schublade
         offen={modus.art !== "zu" && modus.art !== "vorschau"}
         schliessen={() => setModus({ art: "zu" })}
-        titel={
-          modus.art === "bearbeiten" ? "Objekt bearbeiten" : (gewaehlt?.strasse ?? "Objekt")
-        }
+        titel={modus.art === "bearbeiten" ? "Objekt bearbeiten" : (gewaehlt?.strasse ?? "Objekt")}
       >
         {modus.art === "bearbeiten" && gewaehlt && (
           <ObjektFormular
@@ -725,6 +726,33 @@ function Bilanzfeld({
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+function Legende() {
+  const ankauf = (
+    ["neu", "unterlagen", "qualifiziert", "besichtigt", "angebot", "nachfassen"] as const
+  ).map((st) => STUFEN[st].farbe);
+  const einzeln = (["angekauft", "watchlist", "unqualifiziert", "abgesagt"] as const).map(
+    (st) => [STUFEN[st].titel, STUFEN[st].farbe] as const,
+  );
+  return (
+    <div className="pointer-events-none absolute bottom-20 left-3 z-20 flex flex-col gap-1 rounded-xl border border-linie bg-flaeche/95 px-3 py-2 text-[0.62rem] text-grau-stark shadow-karte backdrop-blur-sm md:bottom-5 md:left-[332px]">
+      <span className="flex items-center gap-1.5">
+        <span
+          aria-hidden
+          className="h-2 w-6 rounded-full"
+          style={{ background: `linear-gradient(90deg, ${ankauf.join(", ")})` }}
+        />
+        Im Ankauf (hell = früh, dunkel = weit)
+      </span>
+      {einzeln.map(([titel, farbe]) => (
+        <span key={titel} className="flex items-center gap-1.5">
+          <span aria-hidden className="ml-2 size-2 rounded-full" style={{ background: farbe }} />
+          <span className="ml-2">{titel}</span>
+        </span>
+      ))}
     </div>
   );
 }

@@ -1,5 +1,5 @@
 /**
- * To Do's als Kanban: eine Spalte je Objekt oder je Kategorie (Aufgabenart).
+ * Aufgaben als Kanban: eine Spalte je Objekt oder je Kategorie (Aufgabenart).
  *
  * Eine Karte in eine andere Spalte ziehen hängt die Aufgabe um — an ein
  * anderes Objekt bzw. in eine andere Kategorie. „+“ im Spaltenkopf legt eine
@@ -183,7 +183,7 @@ export function AufgabenKanban({
                 <button
                   type="button"
                   onClick={() => neu(s.vorgabe)}
-                  aria-label={`To Do in ${s.titel} anlegen`}
+                  aria-label={`Aufgabe in ${s.titel} anlegen`}
                   className="druckbar flex size-7 shrink-0 items-center justify-center rounded-full text-grau-stark hover:bg-flaeche hover:text-tinte"
                 >
                   <Plus size={14} strokeWidth={2.2} />

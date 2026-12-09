@@ -133,7 +133,7 @@ function AufgabenSeite() {
   return (
     <>
       <Seitenkopf
-        titel="To Do's"
+        titel="Aufgaben"
         aktion={
           <button
             type="button"
@@ -141,7 +141,7 @@ function AufgabenSeite() {
             className="druckbar flex items-center gap-2 rounded-full bg-tinte px-5 py-3 text-[0.68rem] font-semibold tracking-[0.14em] uppercase text-grund shadow-karte"
           >
             <Plus size={14} strokeWidth={2.25} />
-            To Do erstellen
+            Aufgabe
           </button>
         }
       />
@@ -344,7 +344,7 @@ function AufgabenSeite() {
         </section>
       )}
 
-      <Schublade offen={anlegen} schliessen={() => setAnlegen(false)} titel="To Do erstellen">
+      <Schublade offen={anlegen} schliessen={() => setAnlegen(false)} titel="Neue Aufgabe">
         <AufgabenFormular
           key={JSON.stringify(vorgabe) + String(anlegen)}
           vorgabe={vorgabe}
@@ -645,7 +645,7 @@ function AufgabenFormular({
           type="submit"
           className="druckbar flex-1 rounded-full bg-tinte px-5 py-3 text-[0.68rem] font-semibold tracking-[0.14em] uppercase text-grund shadow-karte"
         >
-          To Do erstellen
+          Aufgabe anlegen
         </button>
         <button
           type="button"
