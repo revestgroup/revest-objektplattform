@@ -83,3 +83,45 @@ describe("Bankpaket", () => {
     });
   });
 });
+
+describe("Bankpaket: mehrere Dateien je Punkt (N6) und Exposé-Ersatz (N8)", () => {
+  test("Protokolle als 08a_, 08b_; ohne Exposé steht die Beschreibung auf dem Deckblatt", () => {
+    const mehr: Objekt = {
+      ...o,
+      notiz: "Helle 2-Zimmer-Wohnung im 1. OG.",
+      dokumente: [
+        {
+          id: "p1",
+          name: "ETV_2025.pdf",
+          ordner: "",
+          groesseKb: 1,
+          hochgeladenAm: "2026-11-01",
+          checklistenpunkt: "weg_protokolle",
+        },
+        {
+          id: "p2",
+          name: "ETV_2024.pdf",
+          ordner: "",
+          groesseKb: 1,
+          hochgeladenAm: "2026-11-01",
+          checklistenpunkt: "weg_protokolle",
+        },
+      ],
+      pruefung: {},
+    };
+    const p = bankpaketInhalt(
+      mehr,
+      STANDARD_VORGABEN,
+      [],
+      "Revest Projekt GmbH",
+      new Date("2026-12-09"),
+    );
+    const prot = p.eintraege.find((e) => e.id === "weg_protokolle")!;
+    expect(prot.dateien.map((x) => x.zipName)).toEqual([
+      `${String(prot.nr).padStart(2, "0")}a_Protokolle_Eigentuemerversammlung.pdf`,
+      `${String(prot.nr).padStart(2, "0")}b_Protokolle_Eigentuemerversammlung.pdf`,
+    ]);
+    expect(p.deckblatt.beschreibung).toBe("Helle 2-Zimmer-Wohnung im 1. OG.");
+    expect(bankpaketInhalt(o, STANDARD_VORGABEN, [], "x").deckblatt.beschreibung).toBeNull();
+  });
+});

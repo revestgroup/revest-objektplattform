@@ -859,6 +859,8 @@ export interface Dokument {
   hochgeladenAm: string;
   /** Name nach Konvention (Ablageplan bei „Gekauft“) — umbenannt wird mit der Drive-Anbindung. */
   zielName?: string | null;
+  /** Checklistenpunkt (Unterlagen-ID aus `pruefung.ts`), zu dem die Datei gehört — beliebig viele je Punkt (N6). */
+  checklistenpunkt?: string | null;
 }
 
 export interface Verlaufseintrag {

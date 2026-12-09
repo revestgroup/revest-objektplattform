@@ -20,8 +20,8 @@ import {
   UNTERLAGENSTATUS,
   grundbuchstand,
   unterlagenFuer,
+  dateienFuer,
   unterlagenstatus,
-  zugeordneteDatei,
   type Unterlagenstatus,
 } from "./pruefung";
 
@@ -30,9 +30,12 @@ export interface Paketeintrag {
   id: string;
   titel: string;
   status: Unterlagenstatus;
+  /** Erste (jüngste) Datei — null, wenn keine da ist. */
   datei: Dokument | null;
   /** Name in der ZIP, z. B. „03_Grundbuchauszug_2026-11-02.pdf“. Null, wenn die Datei fehlt. */
   zipName: string | null;
+  /** Alle Dateien des Punkts (N6); ab zwei als „05a_…“, „05b_…“ nummeriert. */
+  dateien: { datei: Dokument; zipName: string }[];
   hinweis: string | null;
 }
 
@@ -49,6 +52,8 @@ export interface Bankpaket {
   firmen: Firmeneintrag[];
   deckblatt: {
     titel: string;
+    /** Objektbeschreibung als Ersatz, wenn kein Exposé dabei ist. */
+    beschreibung: string | null;
     objekt: [string, string][];
     kalkulation: [string, string][];
   };
@@ -88,16 +93,23 @@ export function bankpaketInhalt(
     .map((u, i) => {
       const nr = i + 1;
       const status = unterlagenstatus(o, u.id);
-      const datei = status === "entfaellt" ? null : zugeordneteDatei(o, u.id);
+      const alle = status === "entfaellt" ? [] : dateienFuer(o, u.id);
       const basis = ABLAGEZIEL[u.id]?.name ?? dateiTeil(u.titel);
       const datum = u.id === "grundbuch" && gb.datum ? `_${gb.datum}` : "";
+      const dateien = alle.map((d, j) => ({
+        datei: d,
+        zipName: `${zwei(nr)}${alle.length > 1 ? String.fromCharCode(97 + j) : ""}_${basis}${
+          j === 0 ? datum : ""
+        }${endung(d.name)}`,
+      }));
       return {
         nr,
         id: u.id,
         titel: u.titel.replace(/\s*\(.*\)\s*$/, ""),
         status,
-        datei,
-        zipName: datei ? `${zwei(nr)}_${basis}${datum}${endung(datei.name)}` : null,
+        datei: dateien[0]?.datei ?? null,
+        zipName: dateien[0]?.zipName ?? null,
+        dateien,
         hinweis: u.id === "grundbuch" && gb.alt ? "älter als 3 Monate — neu anfordern" : null,
       };
     });
@@ -168,6 +180,9 @@ export function bankpaketInhalt(
     firmen,
     deckblatt: {
       titel: `Bankpaket · ${o.bezeichnung?.trim() || o.strasse}`,
+      // Ohne Exposé (z. B. Direktangebot, N8) steht die Objektbeschreibung auf dem Deckblatt.
+      beschreibung:
+        !eintraege.find((e) => e.id === "expose")?.datei && o.notiz?.trim() ? o.notiz.trim() : null,
       objekt: [
         ["Adresse", adresse(o)],
         ["Objektart", OBJEKTARTEN[o.objektart]],

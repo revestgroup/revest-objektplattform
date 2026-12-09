@@ -11,7 +11,6 @@ import {
   ArrowUpRight,
   Check,
   ChevronDown,
-  Copy,
   Crosshair,
   Hammer,
   Lock,
@@ -29,7 +28,6 @@ import {
   ANGEBOTSARTEN,
   ANGEBOTSERGEBNISSE,
   BUNDESLAND_NAMEN,
-  ankaufsOrdner,
   driveOrdnerId,
   driveOrdnerName,
   EINHEITSSTATUS,
@@ -1539,59 +1537,28 @@ function DriveOrdner({ objekt }: { objekt: Objekt }) {
   );
 }
 
+/** Vorschau des Drive-Ordners, der bei „Gekauft“ entsteht: `JJJJ-MM_Ort_Straße Nr` (Monat = heute). */
+function kuenftigerDriveOrdner(o: Objekt): string {
+  return `${new Date().toISOString().slice(0, 7)}_${o.stadt}_${o.strasse}`;
+}
+
 function Dokumente({ objekt, projekt }: { objekt: Objekt; projekt: boolean }) {
   const { dokumenteAnhaengen, dokumentLoeschen, dokumenteEinsortieren } = useObjekte();
-  const ordnerName = projekt ? `02_Projekte/${driveOrdnerName(objekt)}` : ankaufsOrdner(objekt);
-  const [kopiert, setKopiert] = useState(false);
-
-  async function kopieren() {
-    try {
-      await navigator.clipboard.writeText(ordnerName);
-      setKopiert(true);
-      setTimeout(() => setKopiert(false), 1600);
-    } catch {
-      // Ohne Zwischenablage-Recht bleibt der Name zum Abschreiben stehen.
-    }
-  }
-
   const archiv = objekt.stufe === "abgesagt" || objekt.stufe === "unqualifiziert";
 
   return (
     <div className="px-4 py-5 sm:px-6 md:px-9">
       {projekt && <DriveOrdner objekt={objekt} />}
-      {/* Brücke zum Drive: der Ordner nach Konvention zum Kopieren, und
-          sobald er verknüpft ist, der direkte Weg dorthin. Im Projekt
-          übernimmt das der eingebettete Ordner darüber. */}
+      {/* N7: Im Ankauf gibt es keinen Drive-Ordner (VEREINFACHUNG 9). Er entsteht bei „Gekauft“. */}
       {!projekt && (
-        <div className="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-linie bg-flaeche px-4 py-3">
-          <div className="min-w-0 flex-1">
-            <div className="mini-label">Ordner im Drive</div>
-            <div className="zahl mt-1 truncate text-[0.76rem] text-grau-stark">{ordnerName}</div>
-            {archiv && (
-              <div className="mt-0.5 text-[0.64rem] text-grau">
-                Liegt im Archiv — gelöscht wird nichts.
-              </div>
-            )}
-          </div>
-          <button
-            type="button"
-            onClick={kopieren}
-            aria-label="Ordnernamen kopieren"
-            title="Ordnernamen kopieren"
-            className="druckbar flex size-8 shrink-0 items-center justify-center rounded-full text-grau hover:text-tinte"
-          >
-            {kopiert ? <Check size={14} strokeWidth={2} /> : <Copy size={14} strokeWidth={1.75} />}
-          </button>
-          {objekt.driveOrdnerUrl && (
-            <a
-              href={objekt.driveOrdnerUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="druckbar flex items-center gap-1.5 rounded-full border border-linie-stark px-3.5 py-2 text-[0.66rem] font-medium tracking-[0.1em] uppercase text-tinte"
-            >
-              Im Drive öffnen
-              <ArrowUpRight size={12} strokeWidth={2} />
-            </a>
+        <div className="mb-4 rounded-2xl border border-linie bg-flaeche px-4 py-3 text-[0.74rem] leading-relaxed text-grau-stark">
+          Dateien liegen in der Plattform. Der Drive-Ordner{" "}
+          <span className="zahl font-medium text-tinte">{kuenftigerDriveOrdner(objekt)}</span> wird
+          bei „Gekauft“ in der Ablage der Gesellschaft unter 01_Projekte angelegt.
+          {archiv && (
+            <span className="mt-0.5 block text-[0.64rem] text-grau">
+              Liegt im Archiv — gelöscht wird nichts.
+            </span>
           )}
         </div>
       )}

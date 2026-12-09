@@ -215,6 +215,7 @@ export function dokumentZuZeile(d: Objektdokument): TablesInsert<"dokumente"> {
     // Inhalt im Bucket firma unter datei/<id> (lib/db/dateien.ts).
     speicherpfad: `datei/${d.id}`,
     drive_link: null,
+    checklistenpunkt: d.checklistenpunkt ?? null,
   };
 }
 
@@ -225,6 +226,7 @@ export function zeileZuDokument(z: Tables<"dokumente">): Dokument {
     ordner: z.ordner ?? "",
     groesseKb: z.groesse_kb ?? 0,
     hochgeladenAm: z.hochgeladen_am ?? z.erstellt_am,
+    checklistenpunkt: z.checklistenpunkt ?? null,
   };
 }
 

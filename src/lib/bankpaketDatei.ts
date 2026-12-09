@@ -12,9 +12,11 @@ export async function zipBauen(p: Bankpaket, imBrowser: Set<string>): Promise<Bl
   const zip = new JSZip();
   zip.file("00_Deckblatt.pdf", await deckblattPdf(p, imBrowser));
   for (const e of p.eintraege) {
-    if (!e.datei || !e.zipName || !imBrowser.has(e.datei.id)) continue;
-    const b = await dateiLesen(e.datei.id);
-    if (b) zip.file(e.zipName, b);
+    for (const x of e.dateien) {
+      if (!imBrowser.has(x.datei.id)) continue;
+      const b = await dateiLesen(x.datei.id);
+      if (b) zip.file(x.zipName, b);
+    }
   }
   for (const x of p.firmen) {
     const b = await dateiLesen(unterlagenSchluessel(x.unterlage.id));
@@ -67,6 +69,27 @@ export async function deckblattPdf(p: Bankpaket, imBrowser: Set<string>): Promis
     y -= 12;
   };
   block("Objekt", p.deckblatt.objekt);
+  if (p.deckblatt.beschreibung) {
+    // Kein Exposé dabei: die Beschreibung aus dem Steckbrief, umbrochen, höchstens 12 Zeilen.
+    zeile("OBJEKTBESCHREIBUNG", { groesse: 8, schrift: fett, farbe: grau });
+    y -= 16;
+    const zeilen: string[] = [];
+    for (const absatz of p.deckblatt.beschreibung.split(/\n+/)) {
+      let akt = "";
+      for (const wort of absatz.split(/\s+/)) {
+        if ((akt + " " + wort).trim().length > 95) {
+          zeilen.push(akt);
+          akt = wort;
+        } else akt = (akt + " " + wort).trim();
+      }
+      if (akt) zeilen.push(akt);
+    }
+    for (const z of zeilen.slice(0, 12)) {
+      zeile(z);
+      y -= 14;
+    }
+    y -= 12;
+  }
   block("Kalkulation (Kurzform)", p.deckblatt.kalkulation);
 
   zeile("ENTHALTENE UNTERLAGEN", { groesse: 8, schrift: fett, farbe: grau });

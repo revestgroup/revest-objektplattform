@@ -14,7 +14,7 @@ import {
   type Dokument,
   type Objekt,
 } from "./objekte";
-import { ABLAGEZIEL, grundbuchstand, verknuepfungen } from "./pruefung";
+import { ABLAGEZIEL, dateienFuer, datumAusName, grundbuchstand, verknuepfungen } from "./pruefung";
 
 export interface Ablageschritt {
   dokument: Dokument;
@@ -36,7 +36,15 @@ export function ablageplan(o: Objekt): { driveOrdner: string; schritte: Ablagesc
     const u = verknuepft[d.id] ?? null;
     const ziel = u ? ABLAGEZIEL[u] : undefined;
     if (ziel) {
-      const datum = u === "grundbuch" && gb ? `_${gb}` : "";
+      // Mehrere Dateien je Punkt (N6): Datum aus dem Namen, sonst laufende Nummer.
+      const gruppe = dateienFuer(o, u!);
+      const j = gruppe.findIndex((x) => x.id === d.id);
+      const datum =
+        gruppe.length > 1
+          ? `_${datumAusName(d.name) ?? j + 1}`
+          : u === "grundbuch" && gb
+            ? `_${gb}`
+            : "";
       return {
         dokument: d,
         unterlage: u,

@@ -6,6 +6,7 @@ import {
   AlertTriangle,
   Banknote,
   Check,
+  ChevronDown,
   GripVertical,
   Send,
   StickyNote,
@@ -25,7 +26,11 @@ import {
   UNTERLAGENGRUPPEN,
   UNTERLAGENSTATUS,
   grundbuchstand,
-  type Unterlagengruppe,
+  anzeigeName,
+  dateiAnzahl,
+  dateienFuer,
+  istDirektangebot,
+  kannEntfallen,
   pruefpunkteFuer,
   pruefstand,
   punktstatus,
@@ -144,7 +149,9 @@ function Kreis({ status }: { status: Unterlagenstatus }) {
           ? "border-[#17935C] bg-[#17935C]"
           : status === "entfaellt"
             ? "border-[#C9CDD3] bg-[#C9CDD3]"
-            : "border-linie-stark",
+            : status === "teilweise"
+              ? "border-[#C48A00] bg-[linear-gradient(90deg,#C48A00_50%,transparent_50%)]"
+              : "border-linie-stark",
       )}
     >
       {status === "liegt_vor" && (
@@ -163,21 +170,16 @@ function Kreis({ status }: { status: Unterlagenstatus }) {
   );
 }
 
-const UNTERLAGE_TON: Record<Unterlagenstatus, string> = {
-  fehlt: "bg-[#FBE2E2] text-[#9A2727] font-semibold",
-  angefordert: "bg-[#FBEBD1] text-[#8A5A08] font-semibold",
-  liegt_vor: "bg-[#DBF2E6] text-[#0C5E3A] font-semibold",
-  entfaellt: "bg-flaeche text-grau-stark font-semibold",
-};
+/** N10: gewählter Zustand weiß/schwarz; nur „fehlt“ bei Basis bleibt (dezent) rot. */
+const GEWAEHLT = "bg-flaeche text-tinte font-semibold shadow-[0_1px_2px_rgba(16,19,26,0.12)]";
 
-/** Kleine Etiketten statt B/X/Z — Basis kräftig, Intern zurückhaltend. */
-const GRUPPE_TON: Record<Unterlagengruppe, string> = {
-  basis: "bg-[#FBEBD1] text-[#8A5A08]",
-  objektart: "bg-[#E4EAF2] text-[#38506E]",
-  intern: "bg-flaeche-hoch text-grau-stark",
-};
+/** N10: Etiketten nur als graue Kontur. */
+const GRUPPE_TON = "border border-linie-stark text-grau";
 
 const ALLE_STATUS: Unterlagenstatus[] = ["fehlt", "angefordert", "liegt_vor", "entfaellt"];
+
+/** Ab so vielen Dateien stehen die Chips eingeklappt („3 Dateien ▾“). */
+const EINKLAPPEN_AB = 3;
 
 /** Kennung beim Ziehen einer Datei aus dem Block „Dateien“ auf einen Punkt. */
 const ZIEH_TYP = "text/revest-dokument";
@@ -202,39 +204,74 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
   const uZaehlen = unterlagen.filter((u) => unterlagenstatus(objekt, u.id) !== "entfaellt").length;
   const pErledigt = punkte.filter((pp) => punktstatus(objekt, pp.id) === "ok").length;
 
-  function unterlage(
+  /** Prüfeintrag eines Punkts ändern (Status, Datum, alte 1:1-Verknüpfung). */
+  function eintragNeu(
     id: string,
-    status: Unterlagenstatus,
-    dokumentId?: string | null,
-    datum?: string | null,
-  ) {
-    const alt = p.unterlagen?.[id];
-    const dok =
-      dokumentId !== undefined
-        ? dokumentId
-        : alt?.dokumentId !== undefined
-          ? alt.dokumentId
-          : (zugeordneteDatei(objekt, id)?.id ?? null);
-    // Grundbuch: Datum setzt sich selbst, sobald er vorliegt (aus dem Dateinamen, sonst heute).
-    let d = datum !== undefined ? datum : (alt?.datum ?? null);
-    if (id === "grundbuch" && status === "liegt_vor" && !d)
-      d = grundbuchDatum(objekt.dokumente.find((x) => x.id === dok) ?? null);
-    aendern(objekt.id, {
-      pruefung: {
-        ...p,
-        unterlagen: { ...p.unterlagen, [id]: { status, dokumentId: dok, datum: d } },
+    teil: { status?: Unterlagenstatus; dokumentId?: string | null; datum?: string | null },
+    basis: Pruefung = p,
+  ): Pruefung {
+    const alt = basis.unterlagen?.[id];
+    return {
+      ...basis,
+      unterlagen: {
+        ...basis.unterlagen,
+        [id]: {
+          status: teil.status ?? alt?.status ?? "fehlt",
+          dokumentId: teil.dokumentId !== undefined ? teil.dokumentId : alt?.dokumentId,
+          datum: teil.datum !== undefined ? teil.datum : (alt?.datum ?? null),
+        },
       },
+    };
+  }
+
+  /** Klick auf den Schalter. „teilweise“ ergibt sich nur aus den Dateien. */
+  function unterlage(id: string, status: Unterlagenstatus, datum?: string | null) {
+    let d = datum;
+    // Grundbuch: Datum setzt sich selbst, sobald er vorliegt (aus dem Dateinamen, sonst heute).
+    if (id === "grundbuch" && status === "liegt_vor" && d === undefined && !grundbuch.datum)
+      d = grundbuchDatum(zugeordneteDatei(objekt, id));
+    aendern(objekt.id, { pruefung: eintragNeu(id, { status, datum: d }) });
+  }
+
+  /** Datei an einen Punkt hängen (N6: beliebig viele). Hing sie woanders, wandert sie. */
+  function verknuepfen(id: string, dokumentId: string) {
+    const datei = objekt.dokumente.find((x) => x.id === dokumentId);
+    if (!datei) return;
+    let neu = p;
+    // Alte 1:1-Verknüpfung derselben Datei an einem anderen Punkt lösen.
+    for (const [pid, e] of Object.entries(p.unterlagen ?? {}))
+      if (pid !== id && e.dokumentId === dokumentId)
+        neu = eintragNeu(pid, { dokumentId: null }, neu);
+    if (id === "grundbuch") {
+      const juengste = [datei, ...dateienFuer(objekt, id)]
+        .map((x) => grundbuchDatum(x))
+        .sort()
+        .at(-1);
+      neu = eintragNeu(id, { datum: juengste ?? null }, neu);
+    }
+    aendern(objekt.id, {
+      dokumente: objekt.dokumente.map((x) =>
+        x.id === dokumentId ? { ...x, checklistenpunkt: id } : x,
+      ),
+      pruefung: neu,
     });
   }
 
-  function verknuepfen(id: string, dokumentId: string) {
-    const datei = objekt.dokumente.find((x) => x.id === dokumentId) ?? null;
-    unterlage(id, "liegt_vor", dokumentId, id === "grundbuch" ? grundbuchDatum(datei) : undefined);
-  }
-
-  function loesen(id: string) {
-    const st = unterlagenstatus(objekt, id);
-    unterlage(id, st === "liegt_vor" ? "fehlt" : st, null, id === "grundbuch" ? null : undefined);
+  function loesen(id: string, dokumentId: string) {
+    const rest = dateienFuer(objekt, id).filter((x) => x.id !== dokumentId);
+    const alt = p.unterlagen?.[id];
+    const teil: { status?: Unterlagenstatus; dokumentId?: string | null; datum?: string | null } =
+      {};
+    if (alt?.dokumentId === dokumentId || (alt && alt.dokumentId === undefined))
+      teil.dokumentId = null;
+    if (rest.length === 0 && alt?.status === "liegt_vor") teil.status = "fehlt";
+    if (id === "grundbuch") teil.datum = rest.length ? grundbuchDatum(rest[0]) : null;
+    aendern(objekt.id, {
+      dokumente: objekt.dokumente.map((x) =>
+        x.id === dokumentId ? { ...x, checklistenpunkt: null } : x,
+      ),
+      pruefung: alt || teil.datum !== undefined ? eintragNeu(id, teil) : p,
+    });
   }
 
   function ablegen(id: string, e: React.DragEvent) {
@@ -244,32 +281,25 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
     if (dokId) return verknuepfen(id, dokId);
     const dateien = Array.from(e.dataTransfer.files);
     if (dateien.length === 0) return;
-    const ids = dokumenteAnhaengen(
+    // Alle gezogenen Dateien hängen am Punkt (N6).
+    dokumenteAnhaengen(
       objekt.id,
       dateien.map((d) => ({
         name: d.name,
         ordner: UNSORTIERT,
         groesseKb: Math.max(1, Math.round(d.size / 1024)),
+        checklistenpunkt: id,
         datei: d,
       })),
     );
-    // Der Store schreibt asynchron — verknüpft wird mit den bekannten IDs.
-    if (ids[0]) {
-      const datei = { name: dateien[0].name };
-      aendern(objekt.id, {
-        pruefung: {
-          ...p,
-          unterlagen: {
-            ...p.unterlagen,
-            [id]: {
-              status: "liegt_vor",
-              dokumentId: ids[0],
-              datum:
-                id === "grundbuch" ? grundbuchDatum(datei) : (p.unterlagen?.[id]?.datum ?? null),
-            },
-          },
-        },
-      });
+    if (id === "grundbuch") {
+      const juengste =
+        dateien
+          .map((d) => grundbuchDatum(d))
+          .sort()
+          .at(-1) ?? null;
+      if (!grundbuch.datum || (juengste && juengste > grundbuch.datum))
+        aendern(objekt.id, { pruefung: eintragNeu(id, { datum: juengste }) });
     }
   }
 
@@ -290,6 +320,7 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
   }
 
   const [anleitung, setAnleitung] = useState<string | null>(null);
+  const [aufgeklappt, setAufgeklappt] = useState<string | null>(null);
   const titelVon = Object.fromEntries(unterlagen.map((u) => [u.id, kurzTitel(u.titel)]));
 
   return (
@@ -333,8 +364,10 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
           </div>
           {unterlagen.map((u) => {
             const status = unterlagenstatus(objekt, u.id);
-            const datei = zugeordneteDatei(objekt, u.id);
+            const dateien = dateienFuer(objekt, u.id);
+            const { soll } = dateiAnzahl(objekt, u.id);
             const vorschlag = vorschlagFuer(objekt, u.id);
+            const eingeklappt = dateien.length >= EINKLAPPEN_AB && aufgeklappt !== u.id;
             return (
               <div
                 key={u.id}
@@ -383,36 +416,72 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
                       </button>
                     )}
                   </span>
-                  {(datei || vorschlag || u.id === "grundbuch" || u.id === "eigentuemerliste") && (
+                  {(dateien.length > 0 ||
+                    vorschlag ||
+                    soll > 1 ||
+                    u.id === "grundbuch" ||
+                    u.id === "eigentuemerliste") && (
                     <span className="flex min-w-0 flex-wrap items-center gap-1.5 text-[0.64rem]">
-                      {datei && (
-                        <span className="flex min-w-0 items-center gap-1 rounded-full bg-[#E2EFE9] py-px pr-1 pl-2 text-[#2D5646]">
-                          <button
-                            type="button"
-                            onClick={() => void dateiOeffnen(datei.id)}
-                            title="Öffnen (wenn der Inhalt im Browser liegt)"
-                            className="druckbar min-w-0 truncate"
-                          >
-                            {datei.name}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => loesen(u.id)}
-                            aria-label={`Datei von ${u.titel} lösen`}
-                            className="druckbar shrink-0 rounded-full p-0.5 hover:bg-[#CDE5DA]"
-                          >
-                            <X size={10} />
-                          </button>
+                      {soll > 1 && status !== "entfaellt" && (
+                        <span
+                          className={cn(
+                            "zahl shrink-0 font-semibold",
+                            status === "teilweise" ? "text-[#8A5A08]" : "text-grau",
+                          )}
+                        >
+                          {Math.min(dateien.length, soll)} von {soll}
                         </span>
                       )}
-                      {!datei && vorschlag && (
+                      {eingeklappt ? (
+                        <button
+                          type="button"
+                          onClick={() => setAufgeklappt(u.id)}
+                          className="druckbar flex items-center gap-1 rounded-full bg-flaeche-hoch px-2 py-px text-grau-stark"
+                        >
+                          {dateien.length} Dateien <ChevronDown size={10} />
+                        </button>
+                      ) : (
+                        dateien.map((datei) => (
+                          <span
+                            key={datei.id}
+                            className="flex max-w-full min-w-0 items-center gap-1 rounded-full bg-flaeche-hoch py-px pr-1 pl-2 text-grau-stark"
+                          >
+                            <button
+                              type="button"
+                              onClick={() => void dateiOeffnen(datei.id)}
+                              title={`${datei.name} — öffnen (wenn der Inhalt im Browser liegt)`}
+                              className="druckbar min-w-0 truncate"
+                            >
+                              {anzeigeName(datei.name)}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => loesen(u.id, datei.id)}
+                              aria-label={`${anzeigeName(datei.name)} von ${u.titel} lösen`}
+                              className="druckbar shrink-0 rounded-full p-0.5 hover:bg-linie"
+                            >
+                              <X size={10} />
+                            </button>
+                          </span>
+                        ))
+                      )}
+                      {dateien.length >= EINKLAPPEN_AB && aufgeklappt === u.id && (
+                        <button
+                          type="button"
+                          onClick={() => setAufgeklappt(null)}
+                          className="druckbar text-grau hover:text-tinte"
+                        >
+                          einklappen
+                        </button>
+                      )}
+                      {vorschlag && (
                         <button
                           type="button"
                           onClick={() => verknuepfen(u.id, vorschlag.id)}
                           title="Vorschlag aus dem Dateinamen — Klick verknüpft"
-                          className="druckbar flex min-w-0 items-center gap-1 rounded-full border border-dashed border-[#17935C] px-2 py-px text-[#0C5E3A] hover:bg-[#E2EFE9]"
+                          className="druckbar flex min-w-0 items-center gap-1 rounded-full border border-dashed border-linie-stark px-2 py-px text-grau-stark hover:border-tinte hover:text-tinte"
                         >
-                          <span className="min-w-0 truncate">{vorschlag.name}?</span>
+                          <span className="min-w-0 truncate">{anzeigeName(vorschlag.name)}?</span>
                           <Check size={10} className="shrink-0" />
                         </button>
                       )}
@@ -424,7 +493,9 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
                               autoFocus={datumOffen}
                               value={grundbuch.datum ?? ""}
                               onChange={(e) =>
-                                unterlage(u.id, status, undefined, e.target.value || null)
+                                aendern(objekt.id, {
+                                  pruefung: eintragNeu(u.id, { datum: e.target.value || null }),
+                                })
                               }
                               onBlur={() => setDatumOffen(false)}
                               aria-label="Datum des Grundbuchauszugs"
@@ -465,7 +536,7 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
                 <span
                   className={cn(
                     "justify-self-start rounded-full px-1.5 py-px text-[0.54rem] font-semibold",
-                    GRUPPE_TON[u.gruppe],
+                    GRUPPE_TON,
                   )}
                 >
                   {UNTERLAGENGRUPPEN[u.gruppe]}
@@ -476,8 +547,8 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
                   className="grid w-[16.5rem] grid-cols-4 rounded-full bg-flaeche-hoch p-0.5"
                 >
                   {ALLE_STATUS.map((st) =>
-                    // Basis kann nicht entfallen — leerer Platz, damit alle Schalter gleich breit sind.
-                    u.gruppe === "basis" && st === "entfaellt" ? (
+                    // Basis kann nicht entfallen (außer Exposé, N8) — leerer Platz, damit alle Schalter gleich breit sind.
+                    st === "entfaellt" && !kannEntfallen(u) ? (
                       <span key={st} aria-hidden />
                     ) : (
                       <button
@@ -486,9 +557,19 @@ export function Pruefblatt({ objekt }: { objekt: Objekt }) {
                         role="radio"
                         aria-checked={status === st}
                         onClick={() => unterlage(u.id, st)}
+                        title={
+                          u.id === "expose" && st === "entfaellt" && istDirektangebot(objekt)
+                            ? "Direktangebot ohne Makler — Exposé entfällt von selbst"
+                            : undefined
+                        }
                         className={cn(
                           "druckbar truncate rounded-full px-1 py-0.5 text-center text-[0.62rem] whitespace-nowrap",
-                          status === st ? UNTERLAGE_TON[st] : "text-grau hover:text-grau-stark",
+                          status === st
+                            ? cn(
+                                GEWAEHLT,
+                                st === "fehlt" && u.gruppe === "basis" && "text-[#9A2727]",
+                              )
+                            : "text-grau hover:text-grau-stark",
                         )}
                       >
                         {UNTERLAGENSTATUS[st]}
@@ -665,14 +746,14 @@ function Dateiblock({
                   title={d.name}
                   className="druckbar min-w-0 flex-1 truncate text-left text-[0.74rem] text-tinte hover:underline"
                 >
-                  {d.name}
+                  {anzeigeName(d.name)}
                 </button>
                 {an ? (
-                  <span className="shrink-0 rounded-full bg-[#E2EFE9] px-1.5 py-px text-[0.56rem] font-semibold text-[#2D5646]">
+                  <span className="shrink-0 rounded-full bg-flaeche-hoch px-1.5 py-px text-[0.56rem] text-grau">
                     {titelVon[an] ?? an}
                   </span>
                 ) : (
-                  <span className="shrink-0 rounded-full border border-dashed border-linie-stark px-1.5 py-px text-[0.56rem] text-grau">
+                  <span className="shrink-0 rounded-full border border-dashed border-tinte px-1.5 py-px text-[0.56rem] font-semibold text-tinte">
                     unsortiert
                   </span>
                 )}

@@ -46,7 +46,7 @@ export function Bankpaketdialog({
   useEffect(() => {
     let aktiv = true;
     const schluessel = [
-      ...paket.eintraege.flatMap((e) => (e.datei ? [e.datei.id] : [])),
+      ...paket.eintraege.flatMap((e) => e.dateien.map((x) => x.datei.id)),
       ...paket.firmen.map((x) => unterlagenSchluessel(x.unterlage.id)),
     ];
     void vorhandene(schluessel).then((s) => aktiv && setImBrowser(s));
@@ -90,7 +90,9 @@ export function Bankpaketdialog({
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-tinte">{e.titel}</span>
                 <span className="block truncate text-[0.64rem] text-grau">
-                  {e.zipName ?? (e.status === "entfaellt" ? "entfällt" : "keine Datei")}
+                  {e.dateien.length > 1
+                    ? `${e.dateien.length} Dateien · ${e.dateien.map((x) => x.zipName).join(", ")}`
+                    : (e.zipName ?? (e.status === "entfaellt" ? "entfällt" : "keine Datei"))}
                   {e.datei &&
                     imBrowser &&
                     !da &&

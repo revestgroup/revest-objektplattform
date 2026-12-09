@@ -16,6 +16,11 @@ import {
   zugeordneteDatei,
   vorschlagFuer,
   grundbuchDatum,
+  anzeigeName,
+  dateiAnzahl,
+  dateienFuer,
+  fehlendeZumAnfordern,
+  kannEntfallen,
 } from "./pruefung";
 
 const etw = (teil: Partial<Objekt> = {}): Objekt => ({
@@ -188,5 +193,83 @@ describe("Checkliste Ankauf: Unterlagen anfordern", () => {
     expect(m.text).not.toContain("Bodenrichtwert");
     expect(m.ids).toContain("ruecklagennachweis");
     expect(gmailEntwurfLink(m)).toContain("su=%5BREB9%5D");
+  });
+});
+
+describe("N6: mehrere Dateien je Punkt", () => {
+  const p = (id: string, name: string, punkt: string | null) => ({
+    ...dok(id, name),
+    checklistenpunkt: punkt,
+  });
+
+  test("Soll-Anzahl: teilweise bis erreicht, dann liegt vor", () => {
+    const eine = etw({ dokumente: [p("a", "Protokoll ETV 2025.pdf", "weg_protokolle")] });
+    expect(dateiAnzahl(eine, "weg_protokolle")).toEqual({ ist: 1, soll: 3 });
+    expect(unterlagenstatus(eine, "weg_protokolle")).toBe("teilweise");
+    expect(fehlendeZumAnfordern(eine).map((x) => x.id)).toContain("weg_protokolle");
+    const drei = etw({
+      dokumente: [
+        p("a", "Protokoll ETV 2025.pdf", "weg_protokolle"),
+        p("b", "Protokoll ETV 2024.pdf", "weg_protokolle"),
+        p("c", "Protokoll ETV 2023.pdf", "weg_protokolle"),
+      ],
+    });
+    expect(unterlagenstatus(drei, "weg_protokolle")).toBe("liegt_vor");
+    // Von Hand „liegt vor“ gewinnt über teilweise.
+    expect(
+      unterlagenstatus(
+        etw({ ...eine, pruefung: { unterlagen: { weg_protokolle: { status: "liegt_vor" } } } }),
+        "weg_protokolle",
+      ),
+    ).toBe("liegt_vor");
+  });
+
+  test("ohne Soll ab einer Datei liegt vor; jüngste Datei zuerst; Grundbuch-Stand = jüngste", () => {
+    const o = etw({
+      dokumente: [
+        p("a", "Grundbuch_2026-07-01.pdf", "grundbuch"),
+        p("b", "Grundbuch_2026-11-20.pdf", "grundbuch"),
+      ],
+    });
+    expect(unterlagenstatus(o, "grundbuch")).toBe("liegt_vor");
+    expect(dateienFuer(o, "grundbuch").map((d) => d.id)).toEqual(["b", "a"]);
+    expect(zugeordneteDatei(o, "grundbuch")?.id).toBe("b");
+    expect(grundbuchstand(o, new Date("2026-12-09")).datum).toBe("2026-11-20");
+  });
+
+  test("alte 1:1-Verknüpfung zählt mit, solange die Datei keinem Punkt fest gehört", () => {
+    const o = etw({
+      dokumente: [dok("x", "Hausgeld 2024.pdf"), p("y", "Hausgeld 2025.pdf", "hausgeldabrechnung")],
+      pruefung: { unterlagen: { hausgeldabrechnung: { status: "liegt_vor", dokumentId: "x" } } },
+    });
+    expect(
+      dateienFuer(o, "hausgeldabrechnung")
+        .map((d) => d.id)
+        .sort(),
+    ).toEqual(["x", "y"]);
+  });
+
+  test("„Kopie von “ fällt im Anzeigenamen weg", () => {
+    expect(anzeigeName("Kopie von Kopie von Exposé.pdf")).toBe("Exposé.pdf");
+    expect(anzeigeName("Exposé.pdf")).toBe("Exposé.pdf");
+  });
+});
+
+describe("N8: Exposé nicht immer nötig", () => {
+  test("Exposé darf entfallen, andere Basis nicht", () => {
+    expect(kannEntfallen({ id: "expose", gruppe: "basis" })).toBe(true);
+    expect(kannEntfallen({ id: "grundbuch", gruppe: "basis" })).toBe(false);
+  });
+
+  test("Direktangebot ohne Makler: entfällt von selbst, von Hand wieder aktivierbar", () => {
+    const direkt = etw({ quelle: "Eigentümer direkt", kontakte: [] });
+    expect(unterlagenstatus(direkt, "expose")).toBe("entfaellt");
+    expect(pruefstand(direkt).offenePflicht).not.toContain("Exposé");
+    const wieder = etw({
+      ...direkt,
+      pruefung: { unterlagen: { expose: { status: "fehlt" } } },
+    });
+    expect(unterlagenstatus(wieder, "expose")).toBe("fehlt");
+    expect(unterlagenstatus(etw({ quelle: "ImmoScout", kontakte: [] }), "expose")).toBe("fehlt");
   });
 });
