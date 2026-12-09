@@ -6,13 +6,17 @@
  *
  * Schreiben läuft nacheinander (Warteschlange), damit sich zwei schnelle
  * Änderungen nicht überholen. Schlägt es fehl, erscheint eine Meldung und der
- * Stand gilt als nicht geschrieben — beim nächsten Mal wird es erneut versucht.
+ * Stand gilt als nicht geschrieben. Erneut versucht wird bei der nächsten
+ * Änderung, sobald der Browser wieder online ist, und alle 15 Sekunden; klappt
+ * es, verschwindet die Fehlermeldung und ein Hinweis bestätigt das Speichern.
+ * Solange etwas offen ist, warnt der Browser vor dem Schließen der Seite.
  */
 import { useEffect, useRef } from "react";
 
-import { fehlertext, meldung } from "./meldungen";
+import { fehlertext, meldung, meldungWegMitAnfang } from "./meldungen";
 
 const WARTEN_MS = 400;
+const ERNEUT_MS = 15_000;
 
 export interface Unterschied<T> {
   geaendert: T[];
@@ -77,13 +81,34 @@ export function useSpiegel<T extends { id: string }>(
     return () => clearTimeout(t);
   }, [aktiv, liste]);
 
-  // Beim Verlassen der Seite nicht auf den Takt warten.
+  // Beim Verlassen der Seite nicht auf den Takt warten; wieder online → gleich erneut versuchen.
   useEffect(() => {
     if (!aktiv) return;
     const jetzt = () => abgleichenRef.current();
+    const warnen = (e: BeforeUnloadEvent) => {
+      if (!fehlgeschlagen.current) return;
+      e.preventDefault();
+      e.returnValue = "";
+    };
     window.addEventListener("pagehide", jetzt);
-    return () => window.removeEventListener("pagehide", jetzt);
+    window.addEventListener("online", jetzt);
+    window.addEventListener("beforeunload", warnen);
+    return () => {
+      window.removeEventListener("pagehide", jetzt);
+      window.removeEventListener("online", jetzt);
+      window.removeEventListener("beforeunload", warnen);
+    };
   }, [aktiv]);
+
+  // Solange etwas nicht gespeichert ist: regelmäßig erneut versuchen.
+  const fehlgeschlagen = useRef(false);
+  const erneut = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(
+    () => () => {
+      if (erneut.current) clearTimeout(erneut.current);
+    },
+    [],
+  );
 
   function abgleichen() {
     if (!stand.current) return;
@@ -93,7 +118,16 @@ export function useSpiegel<T extends { id: string }>(
     stand.current = u.stand;
     kette.current = kette.current
       .then(() => schreibenRef.current({ geaendert: u.geaendert, entfernt: u.entfernt }))
+      .then(() => {
+        if (!fehlgeschlagen.current) return;
+        fehlgeschlagen.current = false;
+        meldungWegMitAnfang(`${name}: nicht gespeichert`);
+        meldung(`${name}: nachträglich gespeichert.`, "hinweis");
+      })
       .catch((e: unknown) => {
+        fehlgeschlagen.current = true;
+        if (erneut.current) clearTimeout(erneut.current);
+        erneut.current = setTimeout(() => abgleichenRef.current(), ERNEUT_MS);
         // Nicht geschrieben: alter Abdruck für diese Einträge, damit es beim nächsten Mal erneut versucht wird.
         const zurueck = new Map(stand.current ?? []);
         for (const x of u.geaendert) {

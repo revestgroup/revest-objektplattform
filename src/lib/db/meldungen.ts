@@ -36,9 +36,18 @@ export function meldungenHoeren(h: (l: Datenmeldung[]) => void): () => void {
   return () => hoerer.delete(h);
 }
 
+/** Meldungen entfernen, deren Text so beginnt (z. B. der Fehler, wenn es später doch geklappt hat). */
+export function meldungWegMitAnfang(anfang: string): void {
+  melden(liste.filter((m) => !m.text.startsWith(anfang)));
+}
+
 /** Fehlertext aus Supabase-/JS-Fehlern, kurz und ohne Technik-Ballast. */
 export function fehlertext(e: unknown): string {
-  if (e && typeof e === "object" && "message" in e)
-    return String((e as { message: unknown }).message);
-  return String(e);
+  const text =
+    e && typeof e === "object" && "message" in e
+      ? String((e as { message: unknown }).message)
+      : String(e);
+  if (/failed to fetch|networkerror|load failed|network request failed/i.test(text))
+    return "keine Verbindung. Wird erneut versucht, sobald das Netz wieder da ist.";
+  return text;
 }
