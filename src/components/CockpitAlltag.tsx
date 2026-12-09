@@ -470,7 +470,8 @@ function Sprint() {
               className="pointer-events-none absolute top-0 bottom-6 z-10 border-l-[1.5px] border-dashed border-[#C94A4A]"
               style={{ left: `calc(${LABEL_BREITE} + (100% - ${LABEL_BREITE}) * ${jetzt})` }}
             >
-              <span className="zahl absolute -top-0.5 left-1 rounded bg-flaeche px-1 text-[0.58rem] font-bold text-[#B03A3A]">
+              {/* Befund 4: Beschriftung unter der Stundenleiste — oben verdeckte sie die Stundenzahl. */}
+              <span className="zahl absolute top-[1.15rem] left-1 rounded bg-flaeche px-1 text-[0.58rem] font-bold whitespace-nowrap text-[#B03A3A]">
                 jetzt{" "}
                 {new Date().toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-digit" })}
               </span>

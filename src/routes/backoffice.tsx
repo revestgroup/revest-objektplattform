@@ -994,11 +994,13 @@ function Kartenfenster({
     <div className="grid gap-px bg-linie lg:grid-cols-[1.2fr_1fr]">
       {/* ----- Vorschau und Angaben ----- */}
       <section className="flex flex-col gap-3 bg-grund px-4 py-5 md:px-7">
-        <input
+        {/* Befund 5: lange Titel umbrechen statt abschneiden — mitwachsendes Feld. */}
+        <textarea
           value={k.titel}
-          onChange={(e) => setze({ titel: e.target.value })}
+          onChange={(e) => setze({ titel: e.target.value.replace(/\n/g, " ") })}
           aria-label="Titel"
-          className="headline w-full bg-transparent text-[1.3rem] text-tinte focus:outline-none"
+          rows={1}
+          className="headline field-sizing-content w-full resize-none bg-transparent text-[1.3rem] leading-tight break-words text-tinte focus:outline-none"
         />
         {bild && (
           <img

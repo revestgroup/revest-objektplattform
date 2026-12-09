@@ -174,7 +174,9 @@ export function BriefkastenAnsicht() {
         {offen ? (
           <Eintragsfenster key={offen.eintrag.id} s={offen} />
         ) : (
-          <div className="hidden rounded-2xl border border-dashed border-linie lg:block" />
+          <div className="hidden min-h-64 items-center justify-center rounded-2xl border border-dashed border-linie text-[0.74rem] text-grau lg:flex">
+            Scan wählen für Vorschau
+          </div>
         )}
       </div>
     </div>

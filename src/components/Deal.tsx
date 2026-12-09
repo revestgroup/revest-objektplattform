@@ -355,6 +355,12 @@ export function AbsageDialog({
               type="button"
               onClick={() => setArt(aktiv ? null : g)}
               aria-pressed={aktiv}
+              // Befund 3: gewählt immer schwarz/weiß, unabhängig von Hover-Regeln.
+              style={
+                aktiv
+                  ? { background: "#10131A", color: "#FFFFFF", borderColor: "#10131A" }
+                  : undefined
+              }
               className={cn(
                 "druckbar rounded-full border px-3.5 py-2 text-[0.7rem] font-medium",
                 aktiv

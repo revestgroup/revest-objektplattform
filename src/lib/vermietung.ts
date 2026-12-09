@@ -133,6 +133,8 @@ export interface Garantiekennzahlen {
   deckung: number;
   /** Belegte und gesamte Zimmer — bei Wohnungen 1 bzw. 0/1. */
   belegt: number;
+  /** Davon zahlen schon (eingezogen). Belegt, aber nicht zahlend = Einzug steht aus. */
+  zahlend: number;
   plaetze: number;
   /** Was bis zum Ende der Laufzeit noch garantiert ist. */
   restverpflichtung: number;
@@ -159,14 +161,8 @@ export function mieterJeDerGarantie(g: Mietgarantie, alle: Mieter[]): Mieter[] {
 }
 
 /** Der Mieter eines Zimmers. Null heißt: frei. */
-export function mieterDesZimmers(
-  g: Mietgarantie,
-  zimmerId: string,
-  alle: Mieter[],
-): Mieter | null {
-  return (
-    mieterDerGarantie(g, alle).find((m) => m.zimmerId === zimmerId) ?? null
-  );
+export function mieterDesZimmers(g: Mietgarantie, zimmerId: string, alle: Mieter[]): Mieter | null {
+  return mieterDerGarantie(g, alle).find((m) => m.zimmerId === zimmerId) ?? null;
 }
 
 /**
@@ -206,6 +202,7 @@ export function berechneGarantie(
     istMiete: ist,
     deckung: ist - g.garantiemiete,
     belegt,
+    zahlend: alle.filter((m) => m.garantieId === g.id && zahltMiete(m)).length,
     plaetze,
     restverpflichtung: vorbei ? 0 : restMonate * g.garantiemiete,
   };
