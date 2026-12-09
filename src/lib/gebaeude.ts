@@ -6,7 +6,7 @@
  * Edge Function) oder Photon/OSM andockt — die Oberfläche bleibt gleich.
  */
 import type { Angebotseingang } from "./eingang";
-import { adresseNormalisieren } from "./eingang";
+import { adresseNormalisieren, keinInteresse } from "./eingang";
 import { STUFEN, absagegrundTitel, type Objekt } from "./objekte";
 
 export interface Adressvorschlag {
@@ -104,7 +104,7 @@ export function gebaeudeHistorie(
     }),
     ...es.map((e) => ({
       datum: e.eingangAm,
-      text: `${e.status === "aussortiert" ? "aussortiert" : "angeboten"} ${monat(e.eingangAm)}${e.grund ? ` (${e.grund})` : ""}`,
+      text: `${keinInteresse(e) ? "gesichtet, kein Interesse" : "angeboten"} ${monat(e.eingangAm)}${e.grund ? ` (${e.grund})` : ""}`,
     })),
   ].sort((a, b) => b.datum.localeCompare(a.datum));
 

@@ -9,7 +9,16 @@
  */
 import type { Objekt, Objektart } from "./objekte";
 
-export type Eingangsstatus = "offen" | "interessant" | "aussortiert";
+/**
+ * N17: „gesichtet_kein_interesse“ ersetzt „aussortiert“ — das Angebot bleibt
+ * als Datensatz (Marktdaten), gelöscht wird nie. „aussortiert“ gilt für
+ * ältere Stände weiter und bedeutet dasselbe (`keinInteresse`).
+ */
+export type Eingangsstatus = "offen" | "interessant" | "aussortiert" | "gesichtet_kein_interesse";
+
+export function keinInteresse(e: Pick<Angebotseingang, "status">): boolean {
+  return e.status === "aussortiert" || e.status === "gesichtet_kein_interesse";
+}
 
 export type Eingangsquelle = "makler" | "immometrica" | "portal" | "direkt" | "sonst";
 
@@ -58,6 +67,35 @@ export interface Angebotseingang {
   gesichtetAm: string | null;
   /** Seit V6: zur Prüfung als Aufgabe angelegt (Weg „wird Aufgabe“). */
   aufgabeId?: string | null;
+  /** N17: Gebäude (Dublettenprüfung) und Koordinate — gefüllt mit Import/Geocoding. */
+  gebaeudeId?: string | null;
+  breite?: number | null;
+  laenge?: number | null;
+}
+
+/** €/m² eines Angebots (N17) — in der Datenbank als `preis_qm` berechnet. */
+export function preisJeQm(e: Pick<Angebotseingang, "preis" | "flaeche">): number | null {
+  if (e.preis == null || !e.flaeche || e.flaeche <= 0) return null;
+  return Math.round((e.preis / e.flaeche) * 100) / 100;
+}
+
+/**
+ * N17: Preis-Historie eines Gebäudes aus allen Angeboten dazu — gleiches
+ * Gebäude (`gebaeudeId`) oder gleiche vereinheitlichte Adresse. Älteste zuerst.
+ */
+export function preisHistorie(
+  e: Pick<Angebotseingang, "strasse" | "gebaeudeId">,
+  eingaenge: Angebotseingang[],
+): { datum: string; preis: number | null; preisQm: number | null; status: Eingangsstatus }[] {
+  const schluessel = adresseNormalisieren(e.strasse);
+  return eingaenge
+    .filter(
+      (x) =>
+        (e.gebaeudeId && x.gebaeudeId === e.gebaeudeId) ||
+        (schluessel.length >= 4 && adresseNormalisieren(x.strasse) === schluessel),
+    )
+    .sort((a, b) => a.eingangAm.localeCompare(b.eingangAm))
+    .map((x) => ({ datum: x.eingangAm, preis: x.preis, preisQm: preisJeQm(x), status: x.status }));
 }
 
 /* ------------------------------------------------------------------ */

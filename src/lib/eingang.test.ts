@@ -3,6 +3,9 @@ import { describe, expect, test } from "bun:test";
 import {
   STANDARD_SUCHPROFIL,
   adresseNormalisieren,
+  keinInteresse,
+  preisHistorie,
+  preisJeQm,
   profilAbweichungen,
   sortiereEingang,
   textAuslesen,
@@ -122,5 +125,50 @@ describe("Ankauf-Eingang: Wiedererkennung und Profil", () => {
     expect(profilAbweichungen(teuer, STANDARD_SUCHPROFIL)[0]).toContain("€/m² über Profil");
     expect(profilAbweichungen(gut, STANDARD_SUCHPROFIL)).toEqual([]);
     expect(sortiereEingang([teuer, gut], STANDARD_SUCHPROFIL).map((e) => e.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("Angebote als Datensätze (N17)", () => {
+  const basis = {
+    id: "a",
+    strasse: "Teststraße 4",
+    plz: "89073",
+    stadt: "Ulm",
+    stadtteil: null,
+    preis: 300000,
+    flaeche: 75,
+    zimmer: 3,
+    objektart: "etw" as const,
+    absender: null,
+    absenderEmail: null,
+    kontaktId: null,
+    eingangAm: "2026-03-01T08:00:00Z",
+    quelle: "makler" as const,
+    expose: null,
+    mailtext: null,
+    status: "offen" as const,
+    grund: null,
+    objektId: null,
+    gesichtetAm: null,
+  };
+  test("€/m² wie in der Datenbank", () => {
+    expect(preisJeQm(basis)).toBe(4000);
+    expect(preisJeQm({ preis: 100, flaeche: 0 })).toBeNull();
+    expect(preisJeQm({ preis: null, flaeche: 50 })).toBeNull();
+  });
+  test("kein Interesse: neuer und alter Status", () => {
+    expect(keinInteresse({ status: "gesichtet_kein_interesse" })).toBe(true);
+    expect(keinInteresse({ status: "aussortiert" })).toBe(true);
+    expect(keinInteresse({ status: "interessant" })).toBe(false);
+  });
+  test("Preis-Historie: gleiche Adresse, älteste zuerst", () => {
+    const liste = [
+      { ...basis, id: "b", eingangAm: "2026-09-01T08:00:00Z", preis: 279000 },
+      basis,
+      { ...basis, id: "c", strasse: "Andere Gasse 1" },
+    ];
+    const h = preisHistorie({ strasse: "Teststr. 4" }, liste);
+    expect(h.map((x) => x.preis)).toEqual([300000, 279000]);
+    expect(h[1].preisQm).toBe(3720);
   });
 });

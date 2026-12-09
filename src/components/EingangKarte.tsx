@@ -397,8 +397,10 @@ function Angebote() {
               "kein Interesse",
             ]}
             erledigt={(grund) => {
-              sichten(e.id, "aussortiert", { grund });
-              zeigeRueckgaengig(`${e.strasse} aussortiert`, () => zuruecknehmen(e.id));
+              sichten(e.id, "gesichtet_kein_interesse", { grund });
+              zeigeRueckgaengig(`${e.strasse}: gesichtet, kein Interesse`, () =>
+                zuruecknehmen(e.id),
+              );
             }}
             zuruecknehmen={() =>
               e.aufgabeId && e.status === "offen"

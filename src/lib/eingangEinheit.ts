@@ -6,7 +6,7 @@
  * aufgabe · erledigt) an gedanken, posteingang_mails und angebotseingang.
  */
 import type { Gedanke } from "./cockpit";
-import type { Angebotseingang } from "./eingang";
+import { keinInteresse, type Angebotseingang } from "./eingang";
 import type { Posteingangsmail } from "./posteingang";
 
 export type Eingangsquelle = "angebot" | "mail" | "gedanke";
@@ -26,7 +26,7 @@ export const WEGE: Record<Exclude<Eingangsweg, "offen">, string> = {
 
 export function wegAngebot(e: Angebotseingang): Eingangsweg {
   if (e.status === "interessant") return "zum_objekt";
-  if (e.status === "aussortiert") return "erledigt";
+  if (keinInteresse(e)) return "erledigt";
   return e.aufgabeId ? "aufgabe" : "offen";
 }
 
