@@ -216,6 +216,11 @@ Migration `20261209100020_nachtrag_n12_n17.sql` (revest-test): `objekte.wiedervo
   Browser (`ClientOnly`), sonst passt das erste Bild nicht zur Hülle; keine Inline-`<style>` in Komponenten.
 - `public/_headers`: X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, CSP. Neue Fremddienste
   (Kacheln, APIs, iframes) dort eintragen, sonst blockt der Browser sie.
+- Cache (Fix 09.12.2026, weiße Seite nach Deploy): Nur unter `/assets` liegt eine `404.html` (`public/assets/404.html`),
+  damit fehlende Skripte ein echtes 404 bekommen statt der index.html (SPA-Fallback, Status 200). Oben bleibt **keine**
+  404.html. „immutable“ setzt `cloudflare-nachbau.ts` je vorhandener Datei (`/assets/<datei>`), nie als `/assets/*` —
+  sonst landet auch ein 404 ein Jahr im Cache (Pages: höchstens 100 Regeln; über 90 Dateien entfällt immutable).
+  Prüfen: `curl -I https://revest-plattform.pages.dev/assets/gibtesnicht.js` → 404, `…/backoffice` → 200 HTML.
 - Umgebungsvariablen in Cloudflare (Werte von revest-live, nie im Repo): `VITE_DATENQUELLE=supabase`,
   `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (publishable), `BUN_VERSION`. `VITE_ZUGANG_KENNWORT_HASH` nur im Modus local.
 - Konten nur per Einladung: In Supabase ist „Allow new users to sign up“ aus, der Link geht mit
@@ -241,6 +246,8 @@ Migration `20261210100021_backoffice_karte.sql` (nur revest-test, live nach Frei
   (`aufgabeAusDokument`) kopiert die Datei, beide Karten zeigen aufeinander (`bezug`).
 - Aufgaben-Ansicht `components/KarteAufgabe.tsx` (Trello-Prinzip): Haken, Chips, Beschreibung, Checkliste, Dateien,
   rechts Kommentare | Mail. „Erledigt“ mit Datei fragt einmal, wohin sie soll. `@Timo` im Kommentar legt eine Frage an.
+- Titel des Dokuments ist der Absender, im Kopf „Scan · <Absender>“; ältere Titel bereinigt `anzeigeTitel` nur in der
+  Anzeige (führendes „Sonstiges “, „Rechnung “ … fällt weg), in der Datenbank bleibt der Titel stehen.
 - Kommentare und Mails stehen im `verlauf` (jsonb) mit `art: "kommentar" | "mail"` — keine eigene Tabelle.
 - Mail to Board: je PDF-Anhang eine Dokument-Karte, ohne PDF eine Aufgabe; Adresse `board@revest-projekt.de`
   (wirkt mit Gmail, `GMAIL_ANGEBUNDEN` in `lib/posteingang.ts`).

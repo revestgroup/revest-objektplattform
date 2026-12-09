@@ -1,6 +1,7 @@
 /**
  * Lokale Vorschau von dist/client wie auf Cloudflare Pages: statische Dateien, sonst index.html
- * (SPA), Header aus `_headers` (nur die Regeln `/*` und `/assets/*`). Nur zum Prüfen, nicht für Betrieb.
+ * (SPA), fehlende Assets → assets/404.html mit 404, Header aus `_headers` (Regeln `…/*` und exakte
+ * Pfade). Nur zum Prüfen, nicht für Betrieb.
  * Aufruf: `bun run build:cloudflare && bun run vorschau:cloudflare` → http://localhost:5190
  */
 import { existsSync, readFileSync, statSync } from "node:fs";
@@ -28,11 +29,19 @@ Bun.serve({
     const datei = normalize(join(ORDNER, pfad));
     const vorhanden =
       datei.startsWith(normalize(ORDNER)) && existsSync(datei) && statSync(datei).isFile();
-    const antwort = new Response(Bun.file(vorhanden ? datei : join(ORDNER, "index.html")));
+    // Wie Pages: unter /assets gibt es eine eigene 404.html, sonst gilt der SPA-Fallback.
+    const fehltAsset = !vorhanden && pfad.startsWith("/assets/");
+    const antwort = vorhanden
+      ? new Response(Bun.file(datei))
+      : fehltAsset
+        ? new Response(Bun.file(join(ORDNER, "assets/404.html")), { status: 404 })
+        : new Response(Bun.file(join(ORDNER, "index.html")));
     // Bei jeder Anfrage neu lesen — nach einem neuen Build stimmen sonst die Skript-Hashes nicht.
     for (const r of regelnLesen()) {
       const passt =
-        r.muster === "/*" || (r.muster.endsWith("/*") && pfad.startsWith(r.muster.slice(0, -1)));
+        r.muster === "/*" ||
+        r.muster === pfad ||
+        (r.muster.endsWith("/*") && pfad.startsWith(r.muster.slice(0, -1)));
       if (passt) for (const [k, v] of r.kopf) antwort.headers.set(k, v);
     }
     return antwort;

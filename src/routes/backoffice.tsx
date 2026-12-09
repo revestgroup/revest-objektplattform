@@ -55,6 +55,7 @@ import { useCockpit } from "../lib/cockpitStore";
 import { useEinstellungen } from "../lib/einstellungenStore";
 import {
   absenderDerKarte,
+  anzeigeTitel,
   etikettVon,
   festeZuordnung,
   fehltFuer,
@@ -526,7 +527,7 @@ function BackofficeSeite() {
                               )}
                             >
                               <span className="min-w-0 flex-1 truncate text-[0.68rem]">
-                                {k.titel}
+                                {anzeigeTitel(k)}
                               </span>
                               <span
                                 className="shrink-0 rounded-full px-1.5 py-px text-[0.56rem] font-semibold"
@@ -557,7 +558,7 @@ function BackofficeSeite() {
         schliessen={() => oeffnen(undefined)}
         titel={
           offen
-            ? `${kartentypVon(offen) === "dokument" && offen.datei ? KARTENQUELLEN[offen.quelle] : "Aufgabe"} · ${offen.titel}`
+            ? `${kartentypVon(offen) === "dokument" && offen.datei ? KARTENQUELLEN[offen.quelle] : "Aufgabe"} · ${anzeigeTitel(offen)}`
             : "Karte"
         }
         vorher={nachbarn.vorher ? () => oeffnen(nachbarn.vorher) : undefined}
@@ -670,7 +671,7 @@ function Kartenkachel({
           </span>
         ) : null}
         <span className="block px-3 pt-2.5 pb-1 text-[0.78rem] font-semibold leading-snug text-tinte">
-          {k.titel}
+          {anzeigeTitel(k)}
         </span>
         <span className="flex flex-wrap items-center gap-1 px-3 pb-2.5">
           <span

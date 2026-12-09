@@ -11,6 +11,7 @@ import { WEITERLEITUNGEN, archivFiltern, archivZiel, type Archivfilter } from ".
 import { useBackoffice } from "../lib/backofficeStore";
 import { f } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
+import { anzeigeTitel } from "../lib/karte";
 import { cn } from "../lib/utils";
 import { GesellschaftName, GesellschaftOptionen } from "./GesellschaftFeld";
 
@@ -125,7 +126,7 @@ export function Backofficearchiv({ oeffnen }: { oeffnen: (id: string) => void })
                       onClick={() => oeffnen(k.id)}
                       className="text-left font-medium text-tinte hover:underline"
                     >
-                      {k.titel}
+                      {anzeigeTitel(k)}
                     </button>
                     {k.datei && <div className="text-[0.66rem] text-grau">{k.datei.name}</div>}
                   </td>

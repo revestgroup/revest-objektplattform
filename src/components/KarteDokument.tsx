@@ -35,6 +35,7 @@ import {
   zielDateiname,
   zielVon,
   type Zuordnung,
+  anzeigeTitel,
 } from "../lib/karte";
 import { DOKUMENT_ORDNER, UNSORTIERT, f, type Objekt } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
@@ -243,7 +244,7 @@ export function KarteDokument({
   const ziel = gewaehlt ?? vorschlagZiel.ziel;
   const z = DOKUMENTZIELE[ziel];
   const absender = absenderDerKarte(k, erkannt);
-  const titel = absender ?? k.titel;
+  const titel = anzeigeTitel(k, absender);
   const erledigt = !!k.uebergabe || (k.spalte === "erledigt" && !!k.ziel) || !!k.archiviertAm;
   const bestaetigt = !!k.ziel; // gespeichert = keine Vorschläge mehr
 

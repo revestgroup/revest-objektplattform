@@ -308,3 +308,28 @@ export function vermerkeVon(k: Pick<Backofficekarte, "verlauf">) {
 export function erwaehntTimo(text: string): boolean {
   return /@timo\b/i.test(text);
 }
+
+/* ------------------------------------------------------------------ */
+/* Titel in der Anzeige                                                 */
+/* ------------------------------------------------------------------ */
+
+const ARTWORTE = [...Object.values(KARTENARTEN), "Behoerde", "Todo", "To do"];
+const ART_VORNE = new RegExp(
+  `^(?:${ARTWORTE.map((w) => w.replace(/[-]/g, "[- ]?")).join("|")})(?:[\\s_:·–-]+)`,
+  "i",
+);
+
+/**
+ * Titel einer Karte, wie er angezeigt wird: beim Dokument nur der Absender —
+ * ein führendes „Sonstiges “, „Rechnung “ … aus älteren Titeln fällt weg.
+ * Gespeichert wird nichts; Aufgaben behalten ihren Titel.
+ */
+export function anzeigeTitel(
+  k: Pick<Backofficekarte, "titel" | "datei" | "art" | "kartentyp">,
+  absender?: string | null,
+): string {
+  if (kartentypVon(k) !== "dokument") return k.titel;
+  if (absender?.trim()) return absender.trim();
+  const ohne = k.titel.replace(ART_VORNE, "").trim();
+  return ohne || k.titel;
+}
