@@ -15,6 +15,7 @@ import type { Backofficekarte, Kartenart, Kartenquelle, Spalte, Uebergabe } from
 import { zustaendigKarte } from "../cockpit";
 import { gesellschaftAusAltwert } from "../gesellschaften";
 import { aufgabeAlsKarte } from "../boardAufgaben";
+import { DOKUMENTZIELE, kartentypVon, zielAusWeiterleitung } from "../karte";
 import type { Json, Tables, TablesInsert } from "./datenbank";
 
 export type AufgabeZeile = TablesInsert<"aufgaben">;
@@ -178,17 +179,24 @@ export function karteZuZeilen(k: Backofficekarte): {
     gesellschaft_id: gesellschaftId,
     checkliste: (k.checkliste ?? []) as unknown as NonNullable<Json>,
     verlauf: (k.verlauf ?? []) as unknown as NonNullable<Json>,
+    kartentyp: kartentypVon(k),
+    bezug_aufgabe_id: k.bezug?.id ?? null,
+    bezug_titel: k.bezug?.titel ?? null,
   };
   const u = k.uebergabe;
+  // Ziel des Dokuments: die laufende Übergabe, sonst das gewählte Ziel (Ablage/Projekt ohne Übergabe).
+  const ziel = u?.ziel ?? (k.ziel ? DOKUMENTZIELE[k.ziel].weiterleitung : null);
   const beleg: ScanbelegZeile | null =
-    k.datei || u
+    k.datei || u || ziel
       ? {
           id: `${k.id}-beleg`,
           aufgabe_id: k.id,
           gesellschaft_id: gesellschaftId,
           datei_name: k.datei?.name ?? null,
           datei_typ: k.datei?.typ ?? null,
-          ziel: u?.ziel ?? null,
+          ziel,
+          zielordner_pfad: k.zielordner ?? null,
+          dateiname_vorschlag: k.zielname ?? null,
           uebergabe_status: u ? (u.status === "erledigt" ? "bestaetigt" : u.status) : null,
           uebergabe_am: u?.am ?? null,
           uebergabe_geaendert_am: u ? (u.geaendertAm ?? u.am) : null,
@@ -247,6 +255,11 @@ export function zeilenZuKarte(
     uebergabe,
     verlauf: (a.verlauf as unknown as Backofficekarte["verlauf"]) ?? [],
     archiviertAm: a.archiviert_am,
+    kartentyp: (a.kartentyp as Backofficekarte["kartentyp"]) ?? null,
+    ziel: b?.ziel ? zielAusWeiterleitung(b.ziel as Uebergabe["ziel"]) : null,
+    zielordner: b?.zielordner_pfad ?? null,
+    zielname: b?.dateiname_vorschlag ?? null,
+    bezug: a.bezug_aufgabe_id ? { id: a.bezug_aufgabe_id, titel: a.bezug_titel ?? "" } : null,
   };
 }
 

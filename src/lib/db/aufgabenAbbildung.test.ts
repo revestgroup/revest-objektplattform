@@ -88,6 +88,44 @@ describe("Karte ↔ aufgaben + scan_belege", () => {
     expect({ ...zurueck, datei: { ...zurueck.datei!, groesseKb: 120 } }).toEqual({
       ...karte,
       gesellschaft: "revest_projekt",
+      // Neu (Karte K1): Kartentyp und Ziel kommen ausgeschrieben zurück.
+      kartentyp: "dokument",
+      ziel: "rechnung",
+      zielordner: null,
+      zielname: null,
+      bezug: null,
+    });
+  });
+
+  test("Dokument abgelegt: Ziel, Ordner, Dateiname ohne Übergabe", () => {
+    const k = {
+      ...karte,
+      uebergabe: null,
+      spalte: "erledigt" as const,
+      kartentyp: "dokument" as const,
+      ziel: "ablage" as const,
+      zielordner: "04_Behörden",
+      zielname: "2026-11-10_RP_Behoerde_Stadt.pdf",
+      bezug: { id: "bo-2", titel: "Aufgabe dazu" },
+    };
+    const { aufgabe, beleg } = karteZuZeilen(k);
+    expect(aufgabe).toMatchObject({ kartentyp: "dokument", bezug_aufgabe_id: "bo-2" });
+    expect(beleg).toMatchObject({
+      ziel: "ablage",
+      uebergabe_status: null,
+      zielordner_pfad: "04_Behörden",
+      dateiname_vorschlag: "2026-11-10_RP_Behoerde_Stadt.pdf",
+    });
+    const zurueck = zeilenZuKarte(
+      gelesen(aufgabe, AUFGABEN_SPALTEN) as unknown as Tables<"aufgaben">,
+      gelesen(beleg!, ["archiviert_am"]) as unknown as Tables<"scan_belege">,
+    );
+    expect(zurueck).toMatchObject({
+      ziel: "ablage",
+      zielordner: "04_Behörden",
+      zielname: k.zielname,
+      uebergabe: null,
+      bezug: { id: "bo-2", titel: "Aufgabe dazu" },
     });
   });
 

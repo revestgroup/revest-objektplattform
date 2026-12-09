@@ -73,7 +73,7 @@ export function MailToBoardDialog({
   return (
     <Dialog
       titel="Mail to Board"
-      unterzeile="Aus einer Mail wird eine Karte im Posteingang — Anhang als Datei, Text als Notiz."
+      unterzeile="Je PDF-Anhang eine Dokument-Karte, ohne PDF eine Aufgabe — die Mail hängt an der Karte."
       schliessen={schliessen}
     >
       <div className="flex flex-col gap-4">
@@ -94,8 +94,8 @@ export function MailToBoardDialog({
             {kopiert ? "Kopiert" : "Kopieren"}
           </button>
           <p className="w-full text-[0.64rem] leading-relaxed text-grau">
-            Weiterleiten an diese Adresse legt die Karte ab Phase 2 automatisch an. Bis dahin: Mail
-            hier einfügen oder die .eml-Datei aufs Board ziehen.
+            Weiterleiten an diese Adresse legt die Karte automatisch an, sobald Gmail angebunden
+            ist. Bis dahin: Mail hier einfügen oder die .eml-Datei aufs Board ziehen.
           </p>
         </div>
 

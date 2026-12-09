@@ -137,7 +137,7 @@ function Zeile({ g }: { g: Gesellschaft }) {
           defaultValue={g.driveOrdnerId ?? ""}
           onBlur={(e) => setze({ driveOrdnerId: e.target.value.trim() || null })}
           placeholder="Drive-Ordner-ID"
-          title="Wurzelordner im Drive — wirkt mit der Drive-Anbindung (Phase 2)"
+          title="Wurzelordner im Drive — wirkt mit der Drive-Anbindung"
           aria-label={`Drive-Ordner ${g.name}`}
           className={feld}
         />
@@ -145,7 +145,7 @@ function Zeile({ g }: { g: Gesellschaft }) {
           defaultValue={g.posteingangOrdnerId ?? ""}
           onBlur={(e) => setze({ posteingangOrdnerId: e.target.value.trim() || null })}
           placeholder="000 Posteingang-ID"
-          title="Ordner, den der Scanner füllt — wirkt mit der Drive-Anbindung (Phase 2)"
+          title="Ordner, den der Scanner füllt — wirkt mit der Drive-Anbindung"
           aria-label={`Posteingang-Ordner ${g.name}`}
           className={feld}
         />
@@ -180,7 +180,7 @@ function Firmenunterlagen() {
         </span>
         <p className="mt-1 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
           Einmal hinterlegen, das Bankpaket legt sie automatisch dazu. Nur für die Geschäftsführung;
-          die Dateien liegen ab Phase 2 im geschützten Speicher „vertraulich“.
+          die Dateien liegen im geschützten Speicher „vertraulich“.
         </p>
       </div>
       {aktive.map((g) => {

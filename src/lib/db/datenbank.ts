@@ -418,6 +418,7 @@ export type Database = {
           gesellschaft_id: string | null
           gestellt_von: string | null
           id: string
+          kartentyp: string | null
           minuten: number | null
           objekt_id: string | null
           privat: boolean
@@ -456,6 +457,7 @@ export type Database = {
           gesellschaft_id?: string | null
           gestellt_von?: string | null
           id?: string
+          kartentyp?: string | null
           minuten?: number | null
           objekt_id?: string | null
           privat?: boolean
@@ -493,6 +495,7 @@ export type Database = {
           gesellschaft_id?: string | null
           gestellt_von?: string | null
           id?: string
+          kartentyp?: string | null
           minuten?: number | null
           objekt_id?: string | null
           privat?: boolean

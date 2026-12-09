@@ -176,7 +176,7 @@ function EinstellungenSeite() {
                     <Regler
                       key={e.schluessel}
                       titel={e.titel}
-                      vermerk={e.wirkt ? undefined : "Phase 2"}
+                      vermerk={e.wirkt ? undefined : "kommt noch"}
                       an={einstellungen[e.schluessel]}
                       umschalten={() => umschalten(e.schluessel)}
                     />
@@ -368,7 +368,7 @@ function EinstellungenSeite() {
           {/* ----- Phase 2 ----- */}
           <Teil r="allgemein">
             <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
-              <h2 className="mini-label">Was Phase 2 bringt</h2>
+              <h2 className="mini-label">Was noch kommt</h2>
               <ul className="mt-5 flex max-w-2xl flex-col gap-3.5">
                 <li className="flex items-start gap-3">
                   <Spur fertig />
