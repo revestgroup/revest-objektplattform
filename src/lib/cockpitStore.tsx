@@ -14,9 +14,21 @@ import { useAuth } from "./auth";
 import { DATENQUELLE } from "./db/client";
 import { fehlertext, meldung } from "./db/meldungen";
 import { mailsLaden, mailsSchreiben } from "./db/posteingang";
+import {
+  hakenLaden,
+  hakenSchreiben,
+  punkteAusRoutinen,
+  punkteLaden,
+  punkteSchreiben,
+  routinenAusPunkten,
+  type Haken,
+} from "./db/routine";
 import { useSpiegel } from "./db/spiegel";
 
-/** Modus supabase (S4a): Mails des Posteingangs aus der Datenbank; der Rest des Cockpits bis S4d im Browser. */
+/**
+ * Modus supabase: Mails des Posteingangs (S4a) sowie Routinen und Routine-Haken (Live Backoffice) aus der
+ * Datenbank; der Rest des Cockpits bis S4d im Browser.
+ */
 const DB = DATENQUELLE === "supabase";
 import {
   STANDARD_BEREICHE,
@@ -128,6 +140,37 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
   const nutzerId = nutzer?.id ?? null;
   const [mailsBereit, setMailsBereit] = useState(false);
   const spMails = useSpiegel("Mails", DB && mailsBereit, stand.mails, mailsSchreiben);
+  const [routineBereit, setRoutineBereit] = useState(false);
+  const punkte = useMemo(() => punkteAusRoutinen(stand.routinen), [stand.routinen]);
+  const spPunkte = useSpiegel("Routinen", DB && routineBereit, punkte, punkteSchreiben);
+  const hakenMitId = useMemo(
+    () => stand.haken.filter((h): h is Haken => typeof h.id === "string"),
+    [stand.haken],
+  );
+  const spHaken = useSpiegel("Routine-Haken", DB && routineBereit, hakenMitId, hakenSchreiben);
+
+  useEffect(() => {
+    if (!DB || !nutzerId) return;
+    let lebt = true;
+    Promise.all([punkteLaden(), hakenLaden(nutzerId)])
+      .then(([geladen, haken]) => {
+        if (!lebt) return;
+        // Leere Datenbank: die Standardroutine gilt und wird beim ersten Abgleich angelegt.
+        spPunkte.basis(geladen ?? []);
+        spHaken.basis(haken);
+        setStand((s) => ({
+          ...s,
+          routinen: geladen ? routinenAusPunkten(geladen) : STANDARD_ROUTINEN,
+          haken,
+        }));
+        setRoutineBereit(true);
+      })
+      .catch((e: unknown) => meldung(`Routinen: nicht geladen — ${fehlertext(e)}`));
+    return () => {
+      lebt = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur bei Anmeldung neu laden
+  }, [nutzerId]);
 
   useEffect(() => {
     if (!DB || !nutzerId) return;
@@ -153,7 +196,7 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
       if (roh) {
         const alt = { ...LEER, ...(JSON.parse(roh) as Partial<Stand>) };
         // In Supabase kommen die Mails aus der Datenbank, nicht aus dem Browser.
-        setStand(DB ? { ...alt, mails: [] } : alt);
+        setStand(DB ? { ...alt, mails: [], routinen: STANDARD_ROUTINEN, haken: [] } : alt);
       }
     } catch {
       // Beschädigter oder gesperrter Speicher: leer anfangen.
@@ -168,8 +211,17 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
       // Modus supabase: Mails nie in den Browser schreiben. Ein früherer lokaler Stand bleibt dabei stehen.
       if (DB) {
         const roh = localStorage.getItem(SPEICHER);
-        const alteMails = roh ? ((JSON.parse(roh) as Partial<Stand>).mails ?? []) : [];
-        localStorage.setItem(SPEICHER, JSON.stringify({ ...stand, mails: alteMails }));
+        // Mails, Routinen und Haken kommen aus der Datenbank — der frühere lokale Stand bleibt unberührt.
+        const alt = roh ? (JSON.parse(roh) as Partial<Stand>) : {};
+        localStorage.setItem(
+          SPEICHER,
+          JSON.stringify({
+            ...stand,
+            mails: alt.mails ?? [],
+            routinen: alt.routinen ?? STANDARD_ROUTINEN,
+            haken: alt.haken ?? [],
+          }),
+        );
       } else localStorage.setItem(SPEICHER, JSON.stringify(stand));
     } catch {
       // Speicher voll oder gesperrt — die Sitzung läuft trotzdem weiter.
@@ -249,6 +301,7 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
           const treffer = abgehakt(s.haken, punkt.id, art, heute);
           if (treffer) return { ...s, haken: s.haken.filter((h) => h !== treffer) };
           const neu: Routinehaken = {
+            id: crypto.randomUUID(),
             punktId: punkt.id,
             datum: tagIso(heute),
             minuten: punkt.minuten,

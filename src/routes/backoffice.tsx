@@ -28,7 +28,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Fenster, Seitenkopf } from "../components/AppLayout";
 import { Dialog } from "../components/Dialog";
 import { Backofficearchiv } from "../components/Backofficearchiv";
-import { Mailpostfach } from "../components/CockpitBackoffice";
+import { BackofficeTag, Mailpostfach } from "../components/CockpitBackoffice";
 import { BriefkastenAnsicht } from "../components/BriefkastenAnsicht";
 import { useBriefkasten } from "../lib/briefkastenStore";
 import { dateiLesen, dateiOeffnen } from "../lib/dateispeicher";
@@ -122,7 +122,9 @@ function BackofficeSeite() {
   // Mail to Board: offen mit optional schon gelesener .eml.
   const [mailDialog, setMailDialog] = useState<{ vorab: Mail | null } | null>(null);
   // Board oder Archiv. Ins Archiv kommt erst, was bestätigt ist.
-  const [ansicht, setAnsicht] = useState<"board" | "briefkasten" | "mails" | "archiv">("board");
+  const [ansicht, setAnsicht] = useState<"board" | "tag" | "briefkasten" | "mails" | "archiv">(
+    "board",
+  );
   const { eintraege: briefkasten } = useBriefkasten();
   const { mails } = useCockpit();
 
@@ -261,6 +263,8 @@ function BackofficeSeite() {
           {(
             [
               ["board", "Board"],
+              // Routine, Zeit und eigene Aufgaben — live ist das Cockpit nicht freigegeben.
+              ["tag", "Mein Tag"],
               [
                 "briefkasten",
                 `Briefkasten · ${briefkasten.filter((b) => b.verbleib === "offen").length}`,
@@ -344,6 +348,10 @@ function BackofficeSeite() {
       ) : ansicht === "mails" ? (
         <div className="px-4 py-5 sm:px-6 md:px-10">
           <Mailpostfach />
+        </div>
+      ) : ansicht === "tag" ? (
+        <div className="px-4 py-5 sm:px-6 md:px-10">
+          <BackofficeTag />
         </div>
       ) : ansicht === "archiv" ? (
         <Backofficearchiv oeffnen={oeffnen} />

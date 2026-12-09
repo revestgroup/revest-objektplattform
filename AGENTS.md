@@ -207,6 +207,24 @@ Migration `20261209100020_nachtrag_n12_n17.sql` (revest-test): `objekte.wiedervo
 - Angebote (N17, vorbereitet): `keinInteresse`, `preisJeQm`, `preisHistorie`; nie löschen. Karte als
   Marktdatenbank ist ein eigener Auftrag.
 
+## Live Backoffice (Cloudflare Pages, `live/backoffice`)
+
+- Build: `bun run build:cloudflare` → statische SPA (Basis `/`) in **`dist/client`**; `scripts/cloudflare-nachbau.ts`
+  kopiert die Hülle nach `index.html` (keine 404.html → Pages liefert jede Adresse als SPA aus) und setzt die Hashes
+  der TanStack-Inline-Skripte in die CSP von `public/_headers`. Vorschau wie Pages: `bun run vorschau:cloudflare`
+  (Port 5190). Der GitHub-Pages-Weg (`PAGES_BASE`) bleibt, bis Cloudflare läuft. Die Schleuse rendert nur im
+  Browser (`ClientOnly`), sonst passt das erste Bild nicht zur Hülle; keine Inline-`<style>` in Komponenten.
+- `public/_headers`: X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy, CSP. Neue Fremddienste
+  (Kacheln, APIs, iframes) dort eintragen, sonst blockt der Browser sie.
+- Umgebungsvariablen in Cloudflare (Werte von revest-live, nie im Repo): `VITE_DATENQUELLE=supabase`,
+  `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY` (publishable), `BUN_VERSION`. `VITE_ZUGANG_KENNWORT_HASH` nur im Modus local.
+- Konten nur per Einladung: In Supabase ist „Allow new users to sign up“ aus, der Link geht mit
+  `shouldCreateUser: false`; Timo lädt ein (Authentication → Users → Invite). Die Domain-Sperre bleibt.
+- Im Modus supabase zeigen die Einstellungen nur, was in Supabase liegt (`Teil lokal` blendet den Rest aus).
+  Routinen und Haken liegen in `routinepunkte`/`routine_haken` (`db/routine.ts`). Das Backoffice hat die Ansicht
+  „Mein Tag“ (`BackofficeTag`: Routine, Zeit, Meine Aufgaben, Fragen an Timo).
+- Spiegel: nach einem Schreibfehler erneut bei `online` und alle 15 s, Warnung vor dem Schließen, solange etwas offen ist.
+
 ## Nachtrag N18 und Befunde 09.12.2026
 
 - Kontakte am Objekt nur aus dem Register (N18): `components/KontaktWahl.tsx` — `KontaktSuche` (Register-Suche,

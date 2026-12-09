@@ -55,9 +55,18 @@ export const Route = createFileRoute("/einstellungen")({
 });
 
 const ReiterKontext = createContext<Reiter>("allgemein");
-function Teil({ r, children }: { r: Reiter; children: ReactNode }) {
-  return useContext(ReiterKontext) === r ? <>{children}</> : null;
+/**
+ * `lokal`: speichert bis S4b–d nur im Browser — im Modus supabase ausgeblendet, damit nichts eingegeben
+ * wird, das verloren geht.
+ */
+function Teil({ r, lokal, children }: { r: Reiter; lokal?: boolean; children: ReactNode }) {
+  const aktiv = useContext(ReiterKontext);
+  if (lokal && DATENQUELLE === "supabase") return null;
+  return aktiv === r ? <>{children}</> : null;
 }
+
+/** Reiter, die im Modus supabase nur Lokales enthalten. */
+const NUR_LOKAL: Reiter[] = ["ankauf", "darstellung", "ziele"];
 
 const PHASE_2 = [
   "Supabase als Datenbank — Objekte, Einheiten und Verlauf werden echt gespeichert",
@@ -69,7 +78,9 @@ const PHASE_2 = [
 ];
 
 function EinstellungenSeite() {
-  const reiter = Route.useSearch().reiter ?? "allgemein";
+  const gewuenscht = Route.useSearch().reiter ?? "allgemein";
+  const reiter: Reiter =
+    DATENQUELLE === "supabase" && NUR_LOKAL.includes(gewuenscht) ? "allgemein" : gewuenscht;
   const { nutzer } = useAuth();
   const { objekte, zuruecksetzen: objekteZurueck } = useObjekte();
   const { garantien, mieter, zuruecksetzen: garantienZurueck } = useVermietung();
@@ -90,21 +101,23 @@ function EinstellungenSeite() {
 
       {/* Befund 17: Unterreiter statt einer langen Seite. */}
       <nav className="flex flex-wrap gap-1.5 border-b border-linie px-4 py-3 sm:px-6 md:px-10">
-        {REITER.map(([id, titel]) => (
-          <Link
-            key={id}
-            to="/einstellungen"
-            search={{ reiter: id }}
-            className={cn(
-              "druckbar rounded-full border px-3.5 py-1.5 text-[0.7rem] font-medium",
-              reiter === id
-                ? "border-tinte bg-tinte text-grund"
-                : "border-linie bg-flaeche text-grau-stark hover:text-tinte",
-            )}
-          >
-            {titel}
-          </Link>
-        ))}
+        {REITER.filter(([id]) => DATENQUELLE !== "supabase" || !NUR_LOKAL.includes(id)).map(
+          ([id, titel]) => (
+            <Link
+              key={id}
+              to="/einstellungen"
+              search={{ reiter: id }}
+              className={cn(
+                "druckbar rounded-full border px-3.5 py-1.5 text-[0.7rem] font-medium",
+                reiter === id
+                  ? "border-tinte bg-tinte text-grund"
+                  : "border-linie bg-flaeche text-grau-stark hover:text-tinte",
+              )}
+            >
+              {titel}
+            </Link>
+          ),
+        )}
       </nav>
 
       {/* Trennlinien nur zwischen den Großabschnitten — innerhalb reicht der
@@ -152,7 +165,7 @@ function EinstellungenSeite() {
           </Teil>
 
           {/* ----- Schalter ----- */}
-          <Teil r="darstellung">
+          <Teil r="darstellung" lokal>
             {GRUPPEN.map((gruppe) => (
               <section key={gruppe.titel} className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
                 <h2 className="mini-label">{gruppe.titel}</h2>
@@ -186,7 +199,7 @@ function EinstellungenSeite() {
           </Teil>
 
           {/* ----- Übergabe ----- */}
-          <Teil r="ankauf">
+          <Teil r="ankauf" lokal>
             <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
               <h2 className="mini-label">Vorlage Übergabeprotokoll</h2>
               <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
@@ -197,7 +210,7 @@ function EinstellungenSeite() {
           </Teil>
 
           {/* ----- Kontakte ----- */}
-          <Teil r="ankauf">
+          <Teil r="ankauf" lokal>
             <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
               <h2 className="mini-label">Kontaktkategorien</h2>
               <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
@@ -209,7 +222,7 @@ function EinstellungenSeite() {
           </Teil>
 
           {/* ----- Ankauf-Eingang ----- */}
-          <Teil r="ankauf">
+          <Teil r="ankauf" lokal>
             <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
               <h2 className="mini-label">Suchprofil Ankauf</h2>
               <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
@@ -233,7 +246,7 @@ function EinstellungenSeite() {
           </Teil>
 
           {/* ----- Kalender ----- */}
-          <Teil r="backoffice">
+          <Teil r="backoffice" lokal>
             <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
               <h2 className="mini-label">Google Kalender</h2>
               <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
@@ -247,7 +260,7 @@ function EinstellungenSeite() {
           </Teil>
 
           {/* ----- Ziele ----- */}
-          <Teil r="ziele">
+          <Teil r="ziele" lokal>
             <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
               <h2 className="mini-label">Ziele</h2>
               <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
@@ -260,7 +273,7 @@ function EinstellungenSeite() {
           </Teil>
 
           {/* ----- Bankverbindung ----- */}
-          <Teil r="gesellschaften">
+          <Teil r="gesellschaften" lokal>
             <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
               <h2 className="mini-label">Bankverbindung für Abrechnungen</h2>
               <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
@@ -272,7 +285,7 @@ function EinstellungenSeite() {
           </Teil>
 
           {/* ----- Kalkulation ----- */}
-          <Teil r="ankauf">
+          <Teil r="ankauf" lokal>
             <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
               <h2 className="mini-label">Kalkulation ETW</h2>
               <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
@@ -283,7 +296,7 @@ function EinstellungenSeite() {
             </section>
           </Teil>
 
-          <Teil r="ankauf">
+          <Teil r="ankauf" lokal>
             <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
               <h2 className="mini-label">Kalkulation MFH</h2>
               <p className="mt-2 max-w-2xl text-[0.7rem] leading-relaxed text-grau">
@@ -374,7 +387,7 @@ function EinstellungenSeite() {
           </Teil>
 
           {/* ----- Daten ----- */}
-          <Teil r="allgemein">
+          <Teil r="allgemein" lokal>
             <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
               <h2 className="mini-label">Vorschaudaten</h2>
               <dl className="mt-5 flex flex-wrap gap-x-10 gap-y-5">
@@ -429,6 +442,12 @@ function EinstellungenSeite() {
               </div>
             </section>
           </Teil>
+          {DATENQUELLE === "supabase" && (
+            <p className="px-4 py-6 text-[0.74rem] text-grau sm:px-6 md:px-10">
+              Weitere Einstellungen (Suchprofil, Ziele, Kalkulation, Darstellung, Kontaktkategorien,
+              Übergabevorlage, Bankverbindung, Kalender) kommen mit den nächsten Bereichen.
+            </p>
+          )}
         </div>
       </ReiterKontext.Provider>
     </>

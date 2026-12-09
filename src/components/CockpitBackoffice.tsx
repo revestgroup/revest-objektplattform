@@ -158,7 +158,7 @@ function Hakenzeile({
   );
 }
 
-function Tagesroutine() {
+export function Tagesroutine() {
   const { routinen, haken, routineUmschalten } = useCockpit();
   const heute = new Date();
   const erledigt = routinen.tag.filter((p) => abgehakt(haken, p.id, "tag", heute)).length;
@@ -218,7 +218,7 @@ function Tagesroutine() {
 /* Zeit                                                                 */
 /* ------------------------------------------------------------------ */
 
-function ZeitBackoffice() {
+export function ZeitBackoffice() {
   const { haken, mails } = useCockpit();
   const { karten } = useBackoffice();
   const zeit = useMemo(
@@ -572,7 +572,7 @@ function Mailformular({ schliessen }: { schliessen: () => void }) {
 /* Fragen an Timo                                                       */
 /* ------------------------------------------------------------------ */
 
-function FragenAnTimo() {
+export function FragenAnTimo() {
   const { fragen } = useCockpit();
   const offen = fragen.filter((x) => !x.antwort).length;
   const liste = [...fragen].sort((a, b) => {
@@ -769,4 +769,127 @@ export function useMailUebernehmen() {
     }
     mailUebernommen(m.id, verweis);
   };
+}
+
+/* ------------------------------------------------------------------ */
+/* Mein Tag — im Bereich Backoffice (Live: ohne Cockpit)                */
+/* ------------------------------------------------------------------ */
+
+/**
+ * Ansicht „Mein Tag“ auf /backoffice: Routine und Zeit, eigene Aufgaben,
+ * Fragen an Timo. Im Live-Betrieb ist nur der Bereich Backoffice frei — ohne
+ * diese Ansicht wären Routine und Aufgaben nicht erreichbar.
+ */
+export function BackofficeTag() {
+  return (
+    <div className="grid grid-cols-1 gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)]">
+      <div className="flex min-w-0 flex-col gap-3">
+        <Tagesroutine />
+        <ZeitBackoffice />
+      </div>
+      <div className="flex min-w-0 flex-col gap-3">
+        <MeineAufgaben />
+        <FragenAnTimo />
+      </div>
+    </div>
+  );
+}
+
+/** Aufgaben der eigenen Rolle (ohne Board-Karten und Fragen) — anlegen, Frist, privat, abhaken. */
+function MeineAufgaben() {
+  const { aufgaben, anlegen, umschalten, aendern } = useAufgaben();
+  const { rolle } = useCockpit();
+  const [titel, setTitel] = useState("");
+  const [frist, setFrist] = useState("");
+  const [privat, setPrivat] = useState(false);
+  const liste = useMemo(
+    () =>
+      aufgaben
+        .filter((a) => !a.karte && !a.erledigtAm && (a.privat || (a.zustaendig ?? "gf") === rolle))
+        .sort((a, b) => (a.faelligAm ?? "9999").localeCompare(b.faelligAm ?? "9999")),
+    [aufgaben, rolle],
+  );
+
+  function absenden(e: React.FormEvent) {
+    e.preventDefault();
+    const t = titel.trim();
+    if (!t) return;
+    anlegen({
+      titel: t,
+      beschreibung: null,
+      objektId: null,
+      art: "sonst",
+      dringlichkeit: "normal",
+      faelligAm: frist || null,
+      zustaendig: rolle,
+      privat,
+      quelleArt: "hand",
+    });
+    setTitel("");
+    setFrist("");
+    setPrivat(false);
+  }
+
+  return (
+    <Karte titel="Meine Aufgaben" zusatz={`${liste.length} offen`}>
+      <ul className="divide-y divide-linie border-t border-linie">
+        {liste.map((a) => (
+          <li key={a.id} className="flex items-center gap-2.5 px-5 py-2 md:px-6">
+            <button
+              type="button"
+              onClick={() => umschalten(a.id)}
+              aria-label={`${a.titel} erledigt`}
+              className="druckbar size-4 shrink-0 rounded-full border border-linie-stark hover:border-tinte"
+            />
+            <span className="min-w-0 flex-1 truncate text-[0.78rem] text-tinte">
+              {a.titel}
+              {a.privat && <span className="ml-1.5 text-[0.62rem] text-grau">· privat</span>}
+            </span>
+            <input
+              type="date"
+              value={a.faelligAm?.slice(0, 10) ?? ""}
+              onChange={(e) => aendern(a.id, { faelligAm: e.target.value || null })}
+              aria-label={`Frist für ${a.titel}`}
+              title={fristText(a.faelligAm)}
+              className="h-7 w-[8.5rem] shrink-0 rounded-lg border border-linie bg-grund px-1.5 text-[0.66rem] text-grau-stark"
+            />
+          </li>
+        ))}
+        {liste.length === 0 && (
+          <li className="px-5 py-3 text-[0.72rem] text-grau md:px-6">Nichts offen.</li>
+        )}
+      </ul>
+      <form
+        onSubmit={absenden}
+        className="flex flex-wrap items-center gap-2 border-t border-linie px-5 py-2.5 md:px-6"
+      >
+        <Plus size={12} className="shrink-0 text-grau" />
+        <input
+          value={titel}
+          onChange={(e) => setTitel(e.target.value)}
+          placeholder="Neue Aufgabe"
+          aria-label="Neue Aufgabe"
+          className="h-8 min-w-[10rem] flex-1 bg-transparent text-[0.76rem] text-tinte placeholder:text-grau focus:outline-none"
+        />
+        <input
+          type="date"
+          value={frist}
+          onChange={(e) => setFrist(e.target.value)}
+          aria-label="Frist der neuen Aufgabe"
+          className="h-8 rounded-lg border border-linie bg-grund px-1.5 text-[0.68rem] text-grau-stark"
+        />
+        <label className="flex items-center gap-1.5 text-[0.68rem] text-grau-stark">
+          <input type="checkbox" checked={privat} onChange={(e) => setPrivat(e.target.checked)} />
+          privat
+        </label>
+        <button
+          type="submit"
+          disabled={!titel.trim()}
+          className="druckbar rounded-full bg-tinte px-3 py-1.5 text-[0.66rem] font-semibold text-grund disabled:opacity-30"
+        >
+          Anlegen
+        </button>
+      </form>
+    </Karte>
+  );
 }

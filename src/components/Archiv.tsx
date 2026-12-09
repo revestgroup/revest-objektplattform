@@ -68,7 +68,6 @@ export function RueckgaengigProvider({ children }: { children: ReactNode }) {
           />
         </div>
       )}
-      <style>{`@keyframes schwinden { from { transform: scaleX(1) } to { transform: scaleX(0) } }`}</style>
     </Kontext.Provider>
   );
 }
