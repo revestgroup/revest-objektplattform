@@ -5,13 +5,19 @@
  * bearbeitet wurde, bleibt sichtbar und lässt sich zurücknehmen.
  */
 import { Check, CheckCheck, ListTodo, MoreHorizontal, RotateCcw, Send, X } from "lucide-react";
+import { useNavigate } from "@tanstack/react-router";
 import { useMemo, useState } from "react";
 
 import { useAufgaben } from "../lib/aufgabenStore";
 import { useBackoffice } from "../lib/backofficeStore";
 import { useCockpit } from "../lib/cockpitStore";
 import { tagIso, type Gedanke } from "../lib/cockpit";
-import { EINGANGSQUELLEN, profilAbweichungen, type Angebotseingang } from "../lib/eingang";
+import {
+  EINGANGSQUELLEN,
+  profilAbweichungen,
+  wiedererkennen,
+  type Angebotseingang,
+} from "../lib/eingang";
 import {
   EINGANGSREITER,
   WEGE,
@@ -147,6 +153,8 @@ function Zeile({
   erledigtGruende,
   mehr,
   zuruecknehmen,
+  erledigtTitel = "erledigt",
+  vorhanden,
 }: {
   titel: string;
   unter: string;
@@ -160,6 +168,10 @@ function Zeile({
   erledigtGruende?: string[];
   mehr?: { titel: string; aktion: () => void }[];
   zuruecknehmen: () => void;
+  /** N17: bei Angeboten „kein Interesse“ — der Datensatz bleibt. */
+  erledigtTitel?: string;
+  /** Befund 21: Dublette — das Haus steht schon als Objekt. */
+  vorhanden?: { titel: string; oeffnen: () => void } | null;
 }) {
   const { objekte } = useObjekte();
   const [modus, setModus] = useState<"objekt" | "grund" | "mehr" | null>(null);
@@ -190,6 +202,15 @@ function Zeile({
             {unter}
             {hinweis && <span className="ml-1.5 text-[#8A5608]">· {hinweis}</span>}
           </span>
+          {vorhanden && (
+            <button
+              type="button"
+              onClick={vorhanden.oeffnen}
+              className="druckbar mt-0.5 block text-left text-[0.64rem] font-semibold text-grau-stark hover:text-tinte"
+            >
+              bereits als Objekt vorhanden ({vorhanden.titel}) → öffnen
+            </button>
+          )}
         </span>
         {weg === "offen" ? (
           <span className="flex flex-wrap gap-1">
@@ -206,7 +227,7 @@ function Zeile({
                     setArbeitet(false);
                   }
                 }}
-                className="druckbar rounded-full bg-[#17935C] px-2.5 py-1 text-[0.64rem] font-semibold text-white disabled:opacity-40"
+                className="druckbar rounded-full border border-linie-stark bg-flaeche px-2.5 py-1 text-[0.64rem] font-semibold text-tinte hover:border-[#17935C] hover:text-[#17935C] disabled:opacity-40"
               >
                 zum Objekt
               </button>
@@ -221,7 +242,7 @@ function Zeile({
               }
               className={pille}
             >
-              <Check size={11} /> erledigt
+              <Check size={11} /> {erledigtTitel}
             </button>
             {mehr && mehr.length > 0 && (
               <button
@@ -239,7 +260,7 @@ function Zeile({
             <span
               className={cn("rounded-full px-2 py-0.5 text-[0.6rem] font-semibold", WEG_TON[weg])}
             >
-              {WEGE[weg]}
+              {weg === "erledigt" ? erledigtTitel : WEGE[weg]}
             </span>
             <button
               type="button"
@@ -342,6 +363,8 @@ function Leer({ text }: { text: string }) {
 
 function Angebote() {
   const { eingaenge, suchprofil, sichten, aendern, zuruecknehmen } = useEingang();
+  const { objekte } = useObjekte();
+  const navigate = useNavigate();
   const { anlegen } = useAufgaben();
   const uebernehmen = useAngebotUebernehmen();
   const zeigeRueckgaengig = useRueckgaengig();
@@ -373,6 +396,21 @@ function Angebote() {
             unter={`${e.absender ?? EINGANGSQUELLEN[e.quelle]} · ${f.datum(e.eingangAm)}`}
             hinweis={abw.length ? `außerhalb Suchprofil: ${abw.join(", ")}` : null}
             weg={wegAngebot(e)}
+            erledigtTitel="kein Interesse"
+            vorhanden={(() => {
+              const b = wegAngebot(e) === "offen" ? wiedererkennen(e, objekte, eingaenge) : null;
+              const o = b?.objekt;
+              return o
+                ? {
+                    titel: objektName(o),
+                    oeffnen: () =>
+                      void navigate({
+                        to: o.stufe === "angekauft" ? "/projekte" : "/ankauf",
+                        search: { objekt: o.id } as never,
+                      }),
+                  }
+                : null;
+            })()}
             zumObjekt={async () => {
               await uebernehmen(e);
             }}
