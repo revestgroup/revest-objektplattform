@@ -84,8 +84,7 @@ export const STUFEN: Record<
     tief: "#8A6410",
     kurz: "NEU",
     bereich: "aktiv",
-    ausgang:
-      "Weiter, wenn das Objekt grob passt (Lage, Preis, Art) und Unterlagen beim Makler angefragt sind.",
+    ausgang: "Weiter, wenn das Objekt grob passt (Lage, Preis, Art) und Unterlagen angefragt sind.",
   },
   unterlagen: {
     titel: "Unterlagen angefordert",
@@ -94,8 +93,7 @@ export const STUFEN: Record<
     tief: "#8A600C",
     kurz: "UNT",
     bereich: "aktiv",
-    ausgang:
-      "Weiter, wenn die Basis-Unterlagen da sind und eine erste Kalkulation gerechnet werden kann.",
+    ausgang: "Weiter, wenn die Basis-Unterlagen da sind.",
   },
   qualifiziert: {
     titel: "Qualifiziert",
@@ -104,7 +102,7 @@ export const STUFEN: Record<
     tief: "#8A5608",
     kurz: "QUA",
     bereich: "aktiv",
-    ausgang: "Weiter, wenn die Kalkulation die Zielmarge trägt und ein Besichtigungstermin steht.",
+    ausgang: "Weiter, wenn ein Besichtigungstermin steht.",
   },
   besichtigt: {
     titel: "Terminiert/Besichtigt",
@@ -123,8 +121,7 @@ export const STUFEN: Record<
     tief: "#6B4003",
     kurz: "ANB",
     bereich: "aktiv",
-    ausgang:
-      "Weiter, wenn das Angebot schriftlich beim Verkäufer bzw. Makler liegt und ein Datum zum Nachfassen gesetzt ist.",
+    ausgang: "Weiter, wenn eine Rückmeldung zum Angebot kommt.",
   },
   nachfassen: {
     titel: "Nachfassen",
@@ -133,7 +130,7 @@ export const STUFEN: Record<
     tief: "#5A3402",
     kurz: "NAC",
     bereich: "aktiv",
-    ausgang: "Fertig, wenn der Zuschlag da ist (→ Gekauft) oder klar abgesagt wurde (→ No Deal).",
+    ausgang: "Gekauft oder No Deal entscheiden.",
   },
   angekauft: {
     titel: "Gekauft",
@@ -151,8 +148,7 @@ export const STUFEN: Record<
     tief: "#3A5068",
     kurz: "WAT",
     bereich: "ablage",
-    ausgang:
-      "Wieder aufnehmen, wenn sich Preis oder Lage ändert — sonst nach drei Monaten aussortieren.",
+    ausgang: "Interessant, passt gerade nicht — kommt zur Wiedervorlage zurück ins Cockpit.",
   },
   unqualifiziert: {
     titel: "Unqualifiziert",
@@ -1025,6 +1021,10 @@ export interface Objekt {
   /** Jedes laufende Objekt hat genau einen nächsten Schritt mit Datum — ohne steht es rot. */
   naechsterSchritt?: string | null;
   naechsterSchrittAm?: string | null;
+  /** Watchlist (N12): wieder vorlegen am — erscheint dann im Cockpit unter „Heute auf dem Tisch“. */
+  wiedervorlageAm?: string | null;
+  /** „Kauf rückgängig“ (N15): Projekt archiviert, Objekt zurück in den Ankauf bzw. No Deal. */
+  rueckabwicklung?: Rueckabwicklung | null;
   /** Verkauf nach Teilung je Einheit oder als ganzes Haus. Steuert die Übergabe (V2). */
   verkaufsart?: Verkaufsart | null;
   /** Kalkulationsstände: „ankauf“ eingefroren beim Deal, „aktuell“ anpassbar. */
@@ -1698,16 +1698,49 @@ export type Absagegrund =
 
 /** Auswahl im Absage-Dialog. „unbekannt“ gibt es nur für Altbestände. */
 export const ABSAGEGRUENDE: Record<Exclude<Absagegrund, "unbekannt">, string> = {
-  zu_teuer: "Preis über unserem Limit",
-  zustand: "Substanz zu schlecht",
-  verkaeufer_abgesprungen: "Verkäufer hat abgebrochen",
+  zu_teuer: "Zu teuer",
+  zustand: "Zustand / Sanierungsstau",
+  verkaeufer_abgesprungen: "Verkäufer abgesprungen",
   anderweitig_verkauft: "Anderweitig verkauft",
-  lage: "Lage passt nicht",
-  rendite: "Rendite reicht nicht",
+  lage: "Lage",
+  rendite: "Rendite passt nicht",
   finanzierung: "Finanzierung",
   rechtliches: "Rechtliches (Erbbau, Baulast …)",
   sonst: "Sonstiges",
 };
+
+/**
+ * Auswahl im No-Deal-Dialog (N12), in dieser Reihenfolge. „Unqualifiziert“ und
+ * „Watchlist“ sind keine Absage, sondern legen das Objekt in die Ablage.
+ */
+export type NoDealWahl = Absagegrund | "unqualifiziert" | "watchlist";
+export const NODEAL_WAHL: [NoDealWahl, string][] = [
+  ["zu_teuer", "Zu teuer"],
+  ["lage", "Lage"],
+  ["zustand", "Zustand / Sanierungsstau"],
+  ["rendite", "Rendite passt nicht"],
+  ["verkaeufer_abgesprungen", "Verkäufer abgesprungen"],
+  ["unqualifiziert", "Unqualifiziert (passt nicht ins Profil)"],
+  ["watchlist", "Watchlist – interessant, passt gerade nicht"],
+];
+
+/** Wiedervorlage in n Monaten (ISO-Datum). */
+export function inMonaten(n: number, heute: Date = new Date()): string {
+  const d = new Date(heute.getFullYear(), heute.getMonth() + n, heute.getDate());
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Watchlist-Objekte, deren Wiedervorlage heute oder früher ist (N12). */
+export function wiedervorlagenFaellig(objekte: Objekt[], heute: Date = new Date()): Objekt[] {
+  const tag = `${heute.getFullYear()}-${String(heute.getMonth() + 1).padStart(2, "0")}-${String(heute.getDate()).padStart(2, "0")}`;
+  return objekte.filter(
+    (o) =>
+      o.stufe === "watchlist" &&
+      !o.archiviertAm &&
+      !!o.wiedervorlageAm &&
+      o.wiedervorlageAm.slice(0, 10) <= tag,
+  );
+}
 
 export function absagegrundTitel(a: Absagegrund | null | undefined): string | null {
   if (!a) return null;
@@ -1750,6 +1783,14 @@ export function ankaufsstandEinfrieren(o: Objekt, jetzt: Date = new Date()): Kal
     ...vorhanden.filter((s) => s.art !== "ankauf"),
     { art: "ankauf", daten, eingefrorenAm: jetzt.toISOString() },
   ];
+}
+
+export interface Rueckabwicklung {
+  grund: string;
+  am: string;
+  von: string | null;
+  /** Wohin das Objekt ging: eine Ankauf-Stufe oder „abgesagt“ (No Deal). */
+  ziel: Ankaufsstufe;
 }
 
 export type Schrittstand = "fehlt" | "ueberfaellig" | "heute" | "geplant";

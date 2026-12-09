@@ -40,6 +40,7 @@ import {
   STUFEN_REIHENFOLGE,
   ZUSTAENDE,
   absagegrundTitel,
+  istAktiv,
   adresse,
   aufteilungText,
   NUTZUNGEN,
@@ -62,7 +63,7 @@ import {
 import { useAufgaben } from "../lib/aufgabenStore";
 import { useEinstellungen } from "../lib/einstellungenStore";
 import { SZENARIEN, SZENARIO_TITEL, berechneEtw, etwEingabe } from "../lib/kalkulationEtw";
-import { pruefstand } from "../lib/pruefung";
+import { pruefstand, verknuepfungen } from "../lib/pruefung";
 import { useObjekte } from "../lib/objekteStore";
 import { cn, gmailLink } from "../lib/utils";
 import { useVermietung } from "../lib/vermietungStore";
@@ -127,15 +128,14 @@ type Reiter =
  * Die Reihenfolge im Projekt ist die Reihenfolge der Arbeit: teilen, bauen,
  * abrechnen, aufteilen, verkaufen.
  */
-const ANKAUF_REITER: Reiter[] = [
-  "uebersicht",
-  "pruefung",
-  "aufgaben",
-  "kontakt",
-  "verkauf",
-  "dokumente",
-  "verlauf",
-];
+const ANKAUF_REITER: Reiter[] = ["uebersicht", "pruefung", "verkauf", "verlauf"];
+
+/** N11: frühere Ankauf-Reiter → wo ihr Inhalt jetzt steht. */
+const ANKAUF_UMZUG: Partial<Record<Reiter, Reiter>> = {
+  aufgaben: "uebersicht",
+  kontakt: "uebersicht",
+  dokumente: "pruefung",
+};
 
 /**
  * Seit V2 acht Reiter, nach Phase (VEREINFACHUNG 15): Aufgaben und Kontakte
@@ -185,7 +185,7 @@ function reiterTitel(r: Reiter, projekt: boolean): string {
 
 const REITER_TITEL: Record<Reiter, string> = {
   uebersicht: "Übersicht",
-  pruefung: "Checkliste Ankauf",
+  pruefung: "Checkliste",
   ummeldungen: "Übergabe",
   aufgaben: "Aufgaben",
   kontakt: "Kontakte",
@@ -226,7 +226,7 @@ export function ObjektDetail({
   // Nach dem Deal wechselt die Reiterliste unter den Füßen. Wer gerade in der
   // Kalkulation stand, soll nicht ins Leere schauen — gibt es den Reiter in
   // der neuen Phase nicht, landet man auf der Übersicht.
-  const umgezogen = projekt ? (REITER_UMZUG[reiter] ?? reiter) : reiter;
+  const umgezogen = projekt ? (REITER_UMZUG[reiter] ?? reiter) : (ANKAUF_UMZUG[reiter] ?? reiter);
   const sichtbar = reiterliste.includes(umgezogen) ? umgezogen : "uebersicht";
   const phase = projekt ? projektphase(objekt) : null;
 
@@ -421,8 +421,11 @@ export function ObjektDetail({
                     className="size-1.5 shrink-0 rounded-full bg-[#17935C]"
                   />
                 )}
+                {/* N11: Zahl nur, wenn etwas offen ist — grau, „14 offen“. */}
                 {anzahl !== null && anzahl > 0 && (
-                  <span className="zahl text-[0.6rem] text-grau">{anzahl}</span>
+                  <span className="zahl text-[0.6rem] tracking-normal normal-case text-grau">
+                    {r === "dokumente" ? anzahl : `${anzahl} offen`}
+                  </span>
                 )}
                 {/* Unterstrich statt Hintergrund — ruhiger und ohne Sprung. */}
                 <span
@@ -442,7 +445,12 @@ export function ObjektDetail({
         {sichtbar === "uebersicht" && (
           <Uebersicht objekt={objekt} kennzahlen={k} zuReiter={setReiter} />
         )}
-        {sichtbar === "pruefung" && <Pruefblatt objekt={objekt} />}
+        {sichtbar === "pruefung" && (
+          <>
+            <Pruefblatt objekt={objekt} />
+            <AlleDateien objekt={objekt} />
+          </>
+        )}
         {sichtbar === "ummeldungen" &&
           (projekt ? <Uebergabeblatt objekt={objekt} /> : <Ummeldungsblatt objekt={objekt} />)}
         {sichtbar === "aufgaben" && <Objektaufgaben objekt={objekt} />}
@@ -584,46 +592,43 @@ const ROLLEN_FOLGE: Kontakt["rolle"][] = [
 ];
 
 function KontaktSpalte({ objekt }: { objekt: Objekt }) {
-  const kontakte = objekt.kontakte
-    .filter((k) => k.name.trim() !== "")
-    .sort((a, b) => ROLLEN_FOLGE.indexOf(a.rolle) - ROLLEN_FOLGE.indexOf(b.rolle));
-  const empfaenger = kontakte.find((k) => k.email)?.email ?? "";
-  const titel = objekt.bezeichnung?.trim() || objekt.strasse;
-  const betreff = objekt.kuerzel ? `[${objekt.kuerzel}] ${titel}` : titel;
-
+  const projekt = objekt.stufe === "angekauft";
   return (
     <section className="bg-grund px-6 py-8 md:px-9">
-      <div className="mini-label">Kontakt &amp; Mail</div>
-
-      {/* Dieselben Kacheln wie im Reiter „Kontakte“, nur untereinander. */}
-      <div className="mt-4">
-        <Kontaktkacheln objekt={objekt} einspaltig />
+      <div className="mini-label">Kontakte</div>
+      {/* N12: im Ankauf als Chips, im Projekt die Kacheln untereinander. */}
+      <div className="mt-3">
+        <Kontaktkacheln objekt={objekt} einspaltig={projekt} chips={!projekt} />
       </div>
+      <div className="mt-7">
+        <AufgabenKarte objekt={objekt} />
+      </div>
+    </section>
+  );
+}
 
-      {/* Im Projekt gibt es keinen eigenen Reiter Aufgaben mehr (V2). */}
-      {objekt.stufe === "angekauft" && (
-        <div className="mt-7">
-          <AufgabenKarte objekt={objekt} />
+/**
+ * N11: Dateien stehen in der Checkliste. „Alle Dateien“ klappt darunter die
+ * flache Liste auf — für alles, was keinem Punkt gehört.
+ */
+function AlleDateien({ objekt }: { objekt: Objekt }) {
+  const [offen, setOffen] = useState(false);
+  return (
+    <div className="border-t border-linie px-4 py-4 md:px-7">
+      <button
+        type="button"
+        onClick={() => setOffen((o) => !o)}
+        aria-expanded={offen}
+        className="text-[0.7rem] font-semibold text-grau-stark hover:text-tinte"
+      >
+        {offen ? "Alle Dateien ausblenden" : `Alle Dateien (${objekt.dokumente.length})`}
+      </button>
+      {offen && (
+        <div className="-mx-4 md:-mx-7">
+          <Dokumente objekt={objekt} projekt={false} />
         </div>
       )}
-
-      <div className="mt-4 flex flex-wrap gap-2">
-        <a
-          href={gmailLink(empfaenger, betreff)}
-          target="_blank"
-          rel="noreferrer"
-          className="druckbar flex items-center gap-2 rounded-full bg-tinte px-4 py-2 text-[0.66rem] font-medium tracking-[0.12em] uppercase text-grund"
-        >
-          <Mail size={12} strokeWidth={2} />
-          E-Mail schreiben
-        </a>
-      </div>
-      {!empfaenger && kontakte.length > 0 && (
-        <p className="mt-2 text-[0.64rem] text-grau">
-          Keine E-Mail-Adresse hinterlegt — der Entwurf öffnet ohne Empfänger.
-        </p>
-      )}
-    </section>
+    </div>
   );
 }
 
@@ -655,14 +660,7 @@ function SteckbriefSpalte({
   return (
     <section className="bg-grund px-6 py-8 md:px-9">
       {objekt.stufe !== "angekauft" && (
-        <button
-          type="button"
-          onClick={() => zuReiter("pruefung")}
-          className="druckbar mb-6 flex w-full items-center justify-between gap-3 rounded-xl border border-linie bg-flaeche px-3.5 py-2.5 text-left"
-        >
-          <span className="mini-label">Checkliste Ankauf</span>
-          <Pruefzeichen objekt={objekt} kurz />
-        </button>
+        <ChecklisteKarte objekt={objekt} oeffnen={() => zuReiter("pruefung")} />
       )}
       <div className="mini-label">Steckbrief</div>
       <dl className="mt-3">
@@ -816,6 +814,51 @@ function SteckbriefSpalte({
         </>
       )}
     </section>
+  );
+}
+
+/**
+ * N12: Checkliste in der Übersicht — derselbe Zähler wie überall
+ * („11 von 25 erledigt“), Balken, was an Basis offen ist und was unsortiert
+ * liegt. Rot nur, wenn Basis fehlt und das Objekt schon im Angebot ist.
+ */
+function ChecklisteKarte({ objekt, oeffnen }: { objekt: Objekt; oeffnen: () => void }) {
+  const s = pruefstand(objekt);
+  const zugeordnet = verknuepfungen(objekt);
+  const unsortiert = objekt.dokumente.filter((d) => !zugeordnet[d.id]).length;
+  const ab = STUFEN_REIHENFOLGE.indexOf("angebot");
+  const spaet = STUFEN_REIHENFOLGE.indexOf(objekt.stufe) >= ab && istAktiv(objekt.stufe);
+  const rot = s.kritisch.length > 0 || (spaet && s.offenePflicht.length > 0);
+  const anteil = s.gesamt > 0 ? s.erledigt / s.gesamt : 0;
+  const hinweise = [
+    s.kritisch.length > 0 && `Kritisch: ${s.kritisch.join(", ")}`,
+    s.offenePflicht.length > 0 && `Basis offen: ${s.offenePflicht.join(", ")}`,
+    unsortiert > 0 && `${unsortiert} ${unsortiert === 1 ? "Datei" : "Dateien"} unsortiert`,
+  ].filter(Boolean);
+  return (
+    <button
+      type="button"
+      onClick={oeffnen}
+      className="druckbar mb-6 block w-full rounded-xl border border-linie bg-grund px-3.5 py-3 text-left hover:border-linie-stark"
+    >
+      <div className="flex items-baseline justify-between gap-3">
+        <span className="mini-label">Checkliste</span>
+        <span className="zahl text-[0.7rem] text-grau-stark">
+          {s.erledigt} von {s.gesamt} erledigt
+        </span>
+      </div>
+      <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-flaeche-hoch">
+        <div
+          className="h-full rounded-full"
+          style={{ width: `${Math.round(anteil * 100)}%`, background: rot ? "#CF4848" : "#5C6470" }}
+        />
+      </div>
+      {hinweise.length > 0 && (
+        <p className={cn("mt-2 text-[0.66rem] leading-snug", rot ? "text-[#9A2727]" : "text-grau")}>
+          {hinweise.join(" · ")}
+        </p>
+      )}
+    </button>
   );
 }
 

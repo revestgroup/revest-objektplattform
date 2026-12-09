@@ -873,7 +873,10 @@ export function useStufenwechsel(zurPruefung?: (objektId: string) => void): {
 } {
   const { stufeSetzen } = useObjekte();
   // No Deal geht nur mit Grund — auch per Ziehen oder Stufenknopf.
-  const [absage, setAbsage] = useState<Objekt | null>(null);
+  const [absage, setAbsage] = useState<{
+    objekt: Objekt;
+    vorwahl?: "watchlist" | "unqualifiziert";
+  } | null>(null);
   const [offen, setOffen] = useState<{
     objekt: Objekt;
     stufe: Ankaufsstufe;
@@ -881,8 +884,15 @@ export function useStufenwechsel(zurPruefung?: (objektId: string) => void): {
   } | null>(null);
 
   function setze(objekt: Objekt, stufe: Ankaufsstufe) {
+    // N15: Aus „Gekauft“ führt kein Stufenwechsel zurück.
+    if (objekt.stufe === "angekauft") return;
     if (stufe === "abgesagt" && objekt.stufe !== "abgesagt") {
-      setAbsage(objekt);
+      setAbsage({ objekt });
+      return;
+    }
+    // N12: Watchlist und Unqualifiziert sind No-Deal-Gründe — mit Dialog (Wiedervorlage).
+    if ((stufe === "watchlist" || stufe === "unqualifiziert") && objekt.stufe !== stufe) {
+      setAbsage({ objekt, vorwahl: stufe });
       return;
     }
     const stand = warnungFuer(objekt, stufe);
@@ -891,7 +901,11 @@ export function useStufenwechsel(zurPruefung?: (objektId: string) => void): {
   }
 
   const absageDialog = absage && (
-    <AbsageDialog objekt={absage} schliessen={() => setAbsage(null)} />
+    <AbsageDialog
+      objekt={absage.objekt}
+      vorwahl={absage.vorwahl}
+      schliessen={() => setAbsage(null)}
+    />
   );
 
   const pruefDialog = offen && (

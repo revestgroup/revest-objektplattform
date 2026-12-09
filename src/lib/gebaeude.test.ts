@@ -49,7 +49,7 @@ describe("Gebäude-Historie", () => {
     const h = gebaeudeHistorie("musterstrasse 8", [abgesagt], [frueher])!;
     expect(h.anzahl).toBe(2);
     expect(historieText(h)).toBe(
-      "Gebäude bekannt · 2 frühere Angebote · zuletzt abgesagt 03/2026 (Preis über unserem Limit)",
+      "Gebäude bekannt · 2 frühere Angebote · zuletzt abgesagt 03/2026 (Zu teuer)",
     );
   });
   test("ohne Hausnummer oder unbekannt: nichts; das Objekt selbst zählt nicht", () => {

@@ -248,6 +248,7 @@ export type Database = {
           absender_email: string | null
           archiviert_am: string | null
           aufgabe_id: string | null
+          breite: number | null
           eingang_am: string
           eingang_erledigt_am: string | null
           eingang_status: string
@@ -257,15 +258,18 @@ export type Database = {
           flaeche: number | null
           geaendert_am: string
           geaendert_von: string | null
+          gebaeude_id: string | null
           gesichtet_am: string | null
           grund: string | null
           id: string
           kontakt_id: string | null
+          laenge: number | null
           mailtext: string | null
           objekt_id: string | null
           objektart: string | null
           plz: string
           preis: number | null
+          preis_qm: number | null
           quelle: string
           stadt: string
           stadtteil: string | null
@@ -279,6 +283,7 @@ export type Database = {
           absender_email?: string | null
           archiviert_am?: string | null
           aufgabe_id?: string | null
+          breite?: number | null
           eingang_am?: string
           eingang_erledigt_am?: string | null
           eingang_status?: string
@@ -288,15 +293,18 @@ export type Database = {
           flaeche?: number | null
           geaendert_am?: string
           geaendert_von?: string | null
+          gebaeude_id?: string | null
           gesichtet_am?: string | null
           grund?: string | null
           id?: string
           kontakt_id?: string | null
+          laenge?: number | null
           mailtext?: string | null
           objekt_id?: string | null
           objektart?: string | null
           plz?: string
           preis?: number | null
+          preis_qm?: never
           quelle?: string
           stadt?: string
           stadtteil?: string | null
@@ -309,6 +317,7 @@ export type Database = {
           absender_email?: string | null
           archiviert_am?: string | null
           aufgabe_id?: string | null
+          breite?: number | null
           eingang_am?: string
           eingang_erledigt_am?: string | null
           eingang_status?: string
@@ -318,15 +327,18 @@ export type Database = {
           flaeche?: number | null
           geaendert_am?: string
           geaendert_von?: string | null
+          gebaeude_id?: string | null
           gesichtet_am?: string | null
           grund?: string | null
           id?: string
           kontakt_id?: string | null
+          laenge?: number | null
           mailtext?: string | null
           objekt_id?: string | null
           objektart?: string | null
           plz?: string
           preis?: number | null
+          preis_qm?: never
           quelle?: string
           stadt?: string
           stadtteil?: string | null
@@ -354,6 +366,13 @@ export type Database = {
             columns: ["geaendert_von"]
             isOneToOne: false
             referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "angebotseingang_gebaeude_id_fkey"
+            columns: ["gebaeude_id"]
+            isOneToOne: false
+            referencedRelation: "gebaeude"
             referencedColumns: ["id"]
           },
           {
@@ -2412,6 +2431,7 @@ export type Database = {
           potenzial_miete: number | null
           pruefung: Json | null
           quelle: string | null
+          rueckabwicklung: Json | null
           stadt: string
           stadtteil: string
           stellplatz: string | null
@@ -2425,6 +2445,7 @@ export type Database = {
           verkaufsplan: Json | null
           vertriebsweg: string | null
           wg_zimmer: number | null
+          wiedervorlage_am: string | null
           wohnflaeche: number | null
           zimmer: number | null
           zustand: string
@@ -2490,6 +2511,7 @@ export type Database = {
           potenzial_miete?: number | null
           pruefung?: Json | null
           quelle?: string | null
+          rueckabwicklung?: Json | null
           stadt?: string
           stadtteil?: string
           stellplatz?: string | null
@@ -2503,6 +2525,7 @@ export type Database = {
           verkaufsplan?: Json | null
           vertriebsweg?: string | null
           wg_zimmer?: number | null
+          wiedervorlage_am?: string | null
           wohnflaeche?: number | null
           zimmer?: number | null
           zustand?: string
@@ -2567,6 +2590,7 @@ export type Database = {
           potenzial_miete?: number | null
           pruefung?: Json | null
           quelle?: string | null
+          rueckabwicklung?: Json | null
           stadt?: string
           stadtteil?: string
           stellplatz?: string | null
@@ -2580,6 +2604,7 @@ export type Database = {
           verkaufsplan?: Json | null
           vertriebsweg?: string | null
           wg_zimmer?: number | null
+          wiedervorlage_am?: string | null
           wohnflaeche?: number | null
           zimmer?: number | null
           zustand?: string

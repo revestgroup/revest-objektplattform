@@ -206,6 +206,16 @@ interface StoreWert {
   /** Kein Deal — mit Grund, weil die Frage in zwei Jahren wiederkommt. */
   /** No Deal: Grund aus der Auswahl ist Pflicht, die Notiz frei. */
   absagen: (id: string, art: Absagegrund, notiz: string) => void;
+  /**
+   * No Deal mit Grund „Unqualifiziert“ oder „Watchlist“ (N12): Objekt verlässt
+   * die Pipeline. Watchlist mit Wiedervorlage — dann im Cockpit unter „Heute auf dem Tisch“.
+   */
+  ablegen: (
+    id: string,
+    ziel: "watchlist" | "unqualifiziert",
+    notiz: string,
+    wiedervorlageAm?: string | null,
+  ) => void;
   /** Teilungserklärung nachträglich anstoßen oder ändern. */
   teilungSetzen: (id: string, teilung: Teilungserklaerung | null) => void;
   notizAnhaengen: (id: string, text: string) => void;
@@ -495,11 +505,16 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
         setObjekte((alle) =>
           alle.map((o) => {
             if (o.id !== id || o.stufe === stufe) return o;
+            // N15: Gekauft ist eine Einbahnstraße — zurück nur über „Kauf rückgängig“.
+            if (o.stufe === "angekauft") return o;
             const verlauf = [
               ...o.verlauf,
               { ...eintrag("status", `Stufe auf ${STUFEN[stufe].titel} gesetzt`), stufe },
             ];
-            if (stufe !== "angekauft" || o.kuerzel) return { ...o, stufe, verlauf };
+            // Wer die Watchlist verlässt, braucht keine Wiedervorlage mehr.
+            const wv = stufe === "watchlist" ? o.wiedervorlageAm : null;
+            if (stufe !== "angekauft" || o.kuerzel)
+              return { ...o, stufe, verlauf, wiedervorlageAm: wv ?? null };
             const kuerzel = kuerzelVorschlag(o.strasse, andereKuerzel(alle, o.id));
             return {
               ...o,
@@ -572,6 +587,31 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
                     },
                   ],
             verlauf: [...o.verlauf, ...texte.map((t) => eintrag("status", t))],
+          };
+        }),
+
+      ablegen: (id, ziel, notiz, wiedervorlageAm) =>
+        mutieren(id, (o) => {
+          const text =
+            ziel === "watchlist"
+              ? `Watchlist${wiedervorlageAm ? ` · Wiedervorlage ${f.datum(wiedervorlageAm)}` : ""}`
+              : "Unqualifiziert (passt nicht ins Profil)";
+          return {
+            ...o,
+            stufe: ziel,
+            fristBis: null,
+            wiedervorlageAm: ziel === "watchlist" ? (wiedervorlageAm ?? null) : null,
+            absagegrund: notiz.trim() || o.absagegrund || null,
+            verlauf: [
+              ...o.verlauf,
+              {
+                ...eintrag(
+                  "status",
+                  `No Deal: ${[text, notiz.trim()].filter(Boolean).join(" — ")}`,
+                ),
+                stufe: ziel,
+              },
+            ],
           };
         }),
 

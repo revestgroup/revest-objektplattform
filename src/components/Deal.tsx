@@ -13,17 +13,19 @@ import { Handshake, X } from "lucide-react";
 import { useState } from "react";
 
 import {
-  ABSAGEGRUENDE,
   KUERZEL_MUSTER,
+  NODEAL_WAHL,
   OBJEKTARTEN,
   STANDARD_GESELLSCHAFT,
+  absagegrundTitel,
   andereKuerzel,
+  inMonaten,
   istEinzelwohnung,
   f,
   kuerzelSaeubern,
   kuerzelVorschlag,
-  type Absagegrund,
   type Gesellschaft,
+  type NoDealWahl,
   type Objekt,
 } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
@@ -288,30 +290,57 @@ export function AbsageDialog({
   objekt,
   schliessen,
   fertig,
+  vorwahl,
 }: {
   objekt: Objekt;
   schliessen: () => void;
   /** Nach dem Festhalten, z. B. um einen Stufenwechsel abzuschließen. */
   fertig?: () => void;
+  /** Beim Ziehen in die Spalte Watchlist bzw. Unqualifiziert schon gewählt. */
+  vorwahl?: "watchlist" | "unqualifiziert";
 }) {
-  const { absagen } = useObjekte();
-  const [art, setArt] = useState<Absagegrund | null>(
-    objekt.absagegrundArt && objekt.absagegrundArt !== "unbekannt" ? objekt.absagegrundArt : null,
+  const { absagen, ablegen } = useObjekte();
+  const [art, setArt] = useState<NoDealWahl | null>(
+    vorwahl ??
+      (objekt.absagegrundArt && objekt.absagegrundArt !== "unbekannt"
+        ? objekt.absagegrundArt
+        : null),
   );
+  const [monate, setMonate] = useState(3);
   const [notiz, setNotiz] = useState(objekt.absagegrund ?? "");
   const [versucht, setVersucht] = useState(false);
+  // Ältere Gründe (Finanzierung, Rechtliches …) bleiben wählbar, wenn sie schon gesetzt sind.
+  const wahl =
+    NODEAL_WAHL.some(([g]) => g === objekt.absagegrundArt) ||
+    !objekt.absagegrundArt ||
+    objekt.absagegrundArt === "unbekannt"
+      ? NODEAL_WAHL
+      : [
+          ...NODEAL_WAHL,
+          [objekt.absagegrundArt, absagegrundTitel(objekt.absagegrundArt) ?? ""] as [
+            NoDealWahl,
+            string,
+          ],
+        ];
+
+  const knopf =
+    art === "watchlist"
+      ? `Auf Watchlist legen · Wiedervorlage in ${monate} ${monate === 1 ? "Monat" : "Monaten"}`
+      : art
+        ? "Als No Deal ablegen"
+        : "Grund wählen";
 
   return (
     <Dialog
       titel="No Deal"
-      unterzeile={`${objekt.strasse}, ${objekt.stadt}. Das Objekt bleibt im Ankauf stehen — mitsamt allen Kontakten.`}
+      unterzeile={`${objekt.strasse}, ${objekt.stadt}. Das Objekt bleibt mit allen Kontakten erhalten.`}
       schliessen={schliessen}
     >
       <div className="mini-label">
         Grund <span className="text-[#9A2727]">*</span>
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        {(Object.keys(ABSAGEGRUENDE) as (keyof typeof ABSAGEGRUENDE)[]).map((g) => {
+        {wahl.map(([g, titel]) => {
           const aktiv = art === g;
           return (
             <button
@@ -326,13 +355,35 @@ export function AbsageDialog({
                   : "border-linie bg-flaeche text-grau-stark hover:border-linie-stark",
               )}
             >
-              {ABSAGEGRUENDE[g]}
+              {titel}
             </button>
           );
         })}
       </div>
       {versucht && !art && (
         <p className="mt-2 text-[0.7rem] text-[#9A2727]">Bitte einen Grund wählen.</p>
+      )}
+      {art === "watchlist" && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-flaeche-hoch px-3.5 py-2.5 text-[0.74rem] text-grau-stark">
+          Aus der Pipeline nehmen und wieder vorlegen in
+          {[1, 3, 6].map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMonate(m)}
+              aria-pressed={monate === m}
+              className={cn(
+                "druckbar rounded-full px-2.5 py-1 text-[0.68rem] font-medium",
+                monate === m ? "bg-tinte text-grund" : "bg-flaeche text-grau-stark",
+              )}
+            >
+              {m} {m === 1 ? "Monat" : "Monaten"}
+            </button>
+          ))}
+          <span className="text-[0.66rem] text-grau">
+            — am {f.datum(inMonaten(monate))} im Cockpit unter „Heute auf dem Tisch“.
+          </span>
+        </div>
       )}
 
       <div className="mt-6">
@@ -354,11 +405,13 @@ export function AbsageDialog({
             setVersucht(true);
             return;
           }
-          absagen(objekt.id, art, notiz);
+          if (art === "watchlist") ablegen(objekt.id, "watchlist", notiz, inMonaten(monate));
+          else if (art === "unqualifiziert") ablegen(objekt.id, "unqualifiziert", notiz);
+          else absagen(objekt.id, art, notiz);
           fertig?.();
           schliessen();
         }}
-        titel="Absage festhalten"
+        titel={knopf}
         ton="still"
       />
     </Dialog>

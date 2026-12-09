@@ -1,7 +1,15 @@
 import { describe, expect, test } from "bun:test";
 
 import { MOCK_OBJEKTE } from "./mockDaten";
-import { ankaufsstandEinfrieren, naechsterSchrittStand, schrittRot, type Objekt } from "./objekte";
+import {
+  NODEAL_WAHL,
+  ankaufsstandEinfrieren,
+  inMonaten,
+  naechsterSchrittStand,
+  schrittRot,
+  wiedervorlagenFaellig,
+  type Objekt,
+} from "./objekte";
 
 const basis: Objekt = { ...MOCK_OBJEKTE[0], stufe: "qualifiziert" };
 const jetzt = new Date(2026, 10, 13, 10, 0);
@@ -45,5 +53,31 @@ describe("ankaufsstandEinfrieren", () => {
     expect(st[0].eingefrorenAm).toBe(jetzt.toISOString());
     const nochmal = ankaufsstandEinfrieren({ ...o, kaufpreis: 1, kalkulationStaende: st });
     expect(nochmal).toBe(st);
+  });
+});
+
+describe("Watchlist (N12)", () => {
+  test("Wiedervorlage in 1 · 3 · 6 Monaten", () => {
+    expect(inMonaten(1, jetzt)).toBe("2026-12-13");
+    expect(inMonaten(3, jetzt)).toBe("2027-02-13");
+    expect(inMonaten(6, jetzt)).toBe("2027-05-13");
+  });
+  test("fällig nur auf der Watchlist, heute oder früher, nicht archiviert", () => {
+    const w = { ...basis, stufe: "watchlist" as const };
+    const liste = [
+      { ...w, id: "a", wiedervorlageAm: "2026-11-13" },
+      { ...w, id: "b", wiedervorlageAm: "2026-11-01" },
+      { ...w, id: "c", wiedervorlageAm: "2026-11-14" },
+      { ...w, id: "d", wiedervorlageAm: null },
+      { ...w, id: "e", wiedervorlageAm: "2026-11-01", archiviertAm: "2026-11-02" },
+      { ...basis, id: "f", wiedervorlageAm: "2026-11-01" },
+    ];
+    expect(wiedervorlagenFaellig(liste, jetzt).map((o) => o.id)).toEqual(["a", "b"]);
+  });
+  test("No-Deal-Auswahl: sieben Gründe, Watchlist und Unqualifiziert dabei", () => {
+    const ids = NODEAL_WAHL.map(([g]) => g);
+    expect(ids).toHaveLength(7);
+    expect(ids).toContain("watchlist");
+    expect(ids).toContain("unqualifiziert");
   });
 });

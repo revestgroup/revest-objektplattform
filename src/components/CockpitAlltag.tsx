@@ -40,7 +40,7 @@ import { profilAbweichungen } from "../lib/eingang";
 import { useEingang } from "../lib/eingangStore";
 import { useEinstellungen } from "../lib/einstellungenStore";
 import { offeneKaeuferanteile } from "../lib/nachberechnung";
-import { f, type Objekt } from "../lib/objekte";
+import { f, wiedervorlagenFaellig, type Objekt } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
 import { terminText } from "../lib/aktivitaeten";
 import { UMMELDEARTEN, ueberfaelligeUmmeldungen } from "../lib/ummeldungen";
@@ -850,7 +850,7 @@ function Tisch() {
   const { aufgaben, aendern: aufgabeAendern } = useAufgaben();
   const { karten, aendern: karteAendern, todoAnlegen } = useBackoffice();
   const { eingaenge, suchprofil } = useEingang();
-  const { objekte } = useObjekte();
+  const { objekte, aendern: objektAendern } = useObjekte();
   const { tisch, tischSetzen } = useCockpit();
   const heute = new Date();
   const heuteIso = tagIso(heute);
@@ -932,6 +932,30 @@ function Tisch() {
       setzen: (w) => {
         if (w !== "spaeter") karteAendern(k.id, { zustaendig: w === "ich" ? "gf" : "backoffice" });
         tischSetzen(s, w);
+      },
+    });
+  }
+
+  // Watchlist: Wiedervorlage fällig (N12). „Später“ schiebt um eine Woche.
+  for (const o of wiedervorlagenFaellig(objekte, heute)) {
+    const s = `wiedervorlage:${o.id}`;
+    zeilen.push({
+      schluessel: s,
+      typ: "Watchlist",
+      ton: "gelb",
+      titel: `${objektName(o)} wieder vorlegen`,
+      unter: [o.absagegrund, `Wiedervorlage ${f.datum(o.wiedervorlageAm!)}`]
+        .filter(Boolean)
+        .join(" · "),
+      wahl: vermerkGilt(tisch[s], heute),
+      link: objektZiel(o),
+      setzen: (w) => {
+        if (w === "spaeter" && vermerkGilt(tisch[s], heute) !== "spaeter") {
+          const d = new Date(heute.getFullYear(), heute.getMonth(), heute.getDate() + 7);
+          objektAendern(o.id, { wiedervorlageAm: tagIso(d) });
+        }
+        if (w === "backoffice") anBackoffice(s, `Wiedervorlage ${objektName(o)} prüfen`, o.id)(w);
+        else tischSetzen(s, w);
       },
     });
   }

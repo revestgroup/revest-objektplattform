@@ -956,7 +956,7 @@ export function AktivitaetenSpalte({
         onChange={(e) => setKurz(e.target.value)}
         onBlur={kurzSpeichern}
         placeholder="Das Wesentliche in einer Zeile, z. B. „18k für TG locker, eigenes Grundbuch TG?“"
-        className="mt-2.5 w-full resize-y rounded-xl border border-[#EFD9A6] bg-[#FDF8EC] px-3.5 py-2.5 text-[0.8rem] leading-relaxed text-tinte placeholder:text-grau focus:border-[#E0B85C] focus:outline-none"
+        className="mt-2.5 w-full resize-y rounded-xl border border-linie bg-grund px-3.5 py-2.5 text-[0.8rem] leading-relaxed text-tinte placeholder:text-grau focus:border-linie-stark focus:outline-none"
       />
 
       <div className="mt-7 flex items-baseline justify-between">
