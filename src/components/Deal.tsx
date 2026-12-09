@@ -13,24 +13,34 @@ import { Handshake, X } from "lucide-react";
 import { useState } from "react";
 
 import {
-  GESELLSCHAFTEN,
   KUERZEL_MUSTER,
+  NODEAL_WAHL,
+  STUFEN,
+  STUFEN_REIHENFOLGE,
   OBJEKTARTEN,
   STANDARD_GESELLSCHAFT,
+  absagegrundTitel,
   andereKuerzel,
+  inMonaten,
+  istEinzelobjekt,
   istEinzelwohnung,
   f,
   kuerzelSaeubern,
   kuerzelVorschlag,
+  type Absagegrund,
+  type Ankaufsstufe,
   type Gesellschaft,
+  type NoDealWahl,
   type Objekt,
 } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
 import { cn } from "../lib/utils";
+import { GesellschaftFeld } from "./GesellschaftFeld";
 import { Dialog, Leiste } from "./Dialog";
 import { Auswahlfeld, Schalter, Segmente, Textfeld, Zahlfeld } from "./Felder";
 import { Pruefhinweis } from "./Pruefung";
 import { warnungFuer } from "../lib/pruefung";
+import { ablageplan } from "../lib/ablage";
 
 /** Heute als ISO-Datum — die Vorbelegung für jeden Notartermin. */
 function heute() {
@@ -56,14 +66,10 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
   const [datum, setDatum] = useState(heute());
   // Der Notar aus den Kontakten ist fast immer der richtige — und wenn nicht,
   // steht er schon im Feld und muss nur überschrieben werden.
-  const [notar, setNotar] = useState(
-    objekt.kontakte.find((k) => k.rolle === "notar")?.name ?? "",
-  );
+  const [notar, setNotar] = useState(objekt.kontakte.find((k) => k.rolle === "notar")?.name ?? "");
   const [weg, setWeg] = useState<"etw" | "wg">(objekt.vertriebsweg === "wg" ? "wg" : "etw");
   const [zimmer, setZimmer] = useState(objekt.wgZimmer ? String(objekt.wgZimmer) : "");
-  const [etw, setEtw] = useState(
-    String(objekt.aufteilung?.etw ?? objekt.anzahlEinheiten ?? 0),
-  );
+  const [etw, setEtw] = useState(String(objekt.aufteilung?.etw ?? objekt.anzahlEinheiten ?? 0));
   const [wg, setWg] = useState(String(objekt.aufteilung?.wg ?? 0));
   const [teilung, setTeilung] = useState(Boolean(objekt.teilung));
   const [kuerzel, setKuerzel] = useState(
@@ -170,16 +176,7 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
             fehler={versucht ? kuerzelProblem : ""}
             hinweis="Schlüssel für Drive-Dateinamen und Qonto-Label."
           />
-          <Auswahlfeld
-            id="deal-gesellschaft"
-            label="Gesellschaft"
-            wert={gesellschaft}
-            setWert={setGesellschaft}
-            optionen={Object.entries(GESELLSCHAFTEN).map(([wert, titel]) => ({
-              wert: wert as Gesellschaft,
-              titel,
-            }))}
-          />
+          <GesellschaftFeld id="deal-gesellschaft" wert={gesellschaft} setWert={setGesellschaft} />
           <div>
             <label htmlFor="deal-besitz" className="mini-label block">
               Besitzübergang am
@@ -249,29 +246,33 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
             unverplant bleiben, etwa eine Gewerbefläche im Erdgeschoss. */}
         {!wohnung && soll !== null && summe !== soll && (
           <p className="mt-3.5 rounded-xl bg-flaeche-hoch px-3.5 py-2.5 text-[0.72rem] leading-relaxed text-grau-stark">
-            <span className="zahl">{summe}</span> von{" "}
-            <span className="zahl">{soll}</span> Einheiten verplant
+            <span className="zahl">{summe}</span> von <span className="zahl">{soll}</span> Einheiten
+            verplant
             {summe < soll ? " — der Rest bleibt offen." : " — mehr als im Bestand hinterlegt."}
           </p>
         )}
       </div>
 
-      {/* ----- Teilungserklärung ----- */}
-      <div className="mt-7 border-t border-linie pt-6">
-        <div className="mini-label">Teilungserklärung</div>
-        <div className="mt-3.5">
-          <Schalter
-            label="Teilungserklärung jetzt anstoßen"
-            hinweis={
-              !wohnung && etwWert > 0
-                ? "Für den Verkauf einzelner Wohnungen ist sie Voraussetzung."
-                : "Kann später im Objekt nachgeholt werden."
-            }
-            an={teilung}
-            setAn={setTeilung}
-          />
+      {/* ----- Teilungserklärung ----- (N16: nicht bei Einzelobjekten) */}
+      {!istEinzelobjekt(objekt) && (
+        <div className="mt-7 border-t border-linie pt-6">
+          <div className="mini-label">Teilungserklärung</div>
+          <div className="mt-3.5">
+            <Schalter
+              label="Teilungserklärung jetzt anstoßen"
+              hinweis={
+                !wohnung && etwWert > 0
+                  ? "Für den Verkauf einzelner Wohnungen ist sie Voraussetzung."
+                  : "Kann später im Objekt nachgeholt werden."
+              }
+              an={teilung}
+              setAn={setTeilung}
+            />
+          </div>
         </div>
-      </div>
+      )}
+
+      {objekt.dokumente.length > 0 && <Ablagevorschau objekt={{ ...objekt, kuerzel }} />}
 
       <Leiste
         abbrechen={schliessen}
@@ -288,37 +289,71 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
 /* ------------------------------------------------------------------ */
 
 /**
- * Vorgefertigte Gründe, weil die vier Fälle in Ulm fast alles abdecken — und
- * weil ein freies Feld nach zwei Jahren „zu teuer gewesen" heißt, was beim
- * Wiederauftauchen des Objekts nichts mehr erklärt.
+ * No Deal. Der Grund ist eine Pflicht-Auswahl (Auswertung, Wiederauftauchen
+ * des Objekts) — ein freies Feld hieße nach zwei Jahren „zu teuer gewesen“.
+ * Die Notiz darunter hält fest, was genau nicht gepasst hat.
  */
-const GRUENDE = [
-  "Preis über unserem Limit",
-  "Substanz zu schlecht",
-  "Verkäufer hat abgebrochen",
-  "Anderweitig verkauft",
-  "Lage passt nicht",
-];
+export function AbsageDialog({
+  objekt,
+  schliessen,
+  fertig,
+  vorwahl,
+}: {
+  objekt: Objekt;
+  schliessen: () => void;
+  /** Nach dem Festhalten, z. B. um einen Stufenwechsel abzuschließen. */
+  fertig?: () => void;
+  /** Beim Ziehen in die Spalte Watchlist bzw. Unqualifiziert schon gewählt. */
+  vorwahl?: "watchlist" | "unqualifiziert";
+}) {
+  const { absagen, ablegen } = useObjekte();
+  const [art, setArt] = useState<NoDealWahl | null>(
+    vorwahl ??
+      (objekt.absagegrundArt && objekt.absagegrundArt !== "unbekannt"
+        ? objekt.absagegrundArt
+        : null),
+  );
+  const [monate, setMonate] = useState(3);
+  const [notiz, setNotiz] = useState(objekt.absagegrund ?? "");
+  const [versucht, setVersucht] = useState(false);
+  // Ältere Gründe (Finanzierung, Rechtliches …) bleiben wählbar, wenn sie schon gesetzt sind.
+  const wahl =
+    NODEAL_WAHL.some(([g]) => g === objekt.absagegrundArt) ||
+    !objekt.absagegrundArt ||
+    objekt.absagegrundArt === "unbekannt"
+      ? NODEAL_WAHL
+      : [
+          ...NODEAL_WAHL,
+          [objekt.absagegrundArt, absagegrundTitel(objekt.absagegrundArt) ?? ""] as [
+            NoDealWahl,
+            string,
+          ],
+        ];
 
-export function AbsageDialog({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void }) {
-  const { absagen } = useObjekte();
-  const [grund, setGrund] = useState("");
+  const knopf =
+    art === "watchlist"
+      ? `Auf Watchlist legen · Wiedervorlage in ${monate} ${monate === 1 ? "Monat" : "Monaten"}`
+      : art
+        ? "Als No Deal ablegen"
+        : "Grund wählen";
 
   return (
     <Dialog
       titel="No Deal"
-      unterzeile={`${objekt.strasse}, ${objekt.stadt}. Das Objekt bleibt im Ankauf stehen — mitsamt allen Kontakten.`}
+      unterzeile={`${objekt.strasse}, ${objekt.stadt}. Das Objekt bleibt mit allen Kontakten erhalten.`}
       schliessen={schliessen}
     >
-      <div className="mini-label">Grund</div>
+      <div className="mini-label">
+        Grund <span className="text-[#9A2727]">*</span>
+      </div>
       <div className="mt-3 flex flex-wrap gap-2">
-        {GRUENDE.map((g) => {
-          const aktiv = grund === g;
+        {wahl.map(([g, titel]) => {
+          const aktiv = art === g;
           return (
             <button
               key={g}
               type="button"
-              onClick={() => setGrund(aktiv ? "" : g)}
+              onClick={() => setArt(aktiv ? null : g)}
               aria-pressed={aktiv}
               className={cn(
                 "druckbar rounded-full border px-3.5 py-2 text-[0.7rem] font-medium",
@@ -327,18 +362,43 @@ export function AbsageDialog({ objekt, schliessen }: { objekt: Objekt; schliesse
                   : "border-linie bg-flaeche text-grau-stark hover:border-linie-stark",
               )}
             >
-              {g}
+              {titel}
             </button>
           );
         })}
       </div>
+      {versucht && !art && (
+        <p className="mt-2 text-[0.7rem] text-[#9A2727]">Bitte einen Grund wählen.</p>
+      )}
+      {art === "watchlist" && (
+        <div className="mt-4 flex flex-wrap items-center gap-2 rounded-xl bg-flaeche-hoch px-3.5 py-2.5 text-[0.74rem] text-grau-stark">
+          Aus der Pipeline nehmen und wieder vorlegen in
+          {[1, 3, 6].map((m) => (
+            <button
+              key={m}
+              type="button"
+              onClick={() => setMonate(m)}
+              aria-pressed={monate === m}
+              className={cn(
+                "druckbar rounded-full px-2.5 py-1 text-[0.68rem] font-medium",
+                monate === m ? "bg-tinte text-grund" : "bg-flaeche text-grau-stark",
+              )}
+            >
+              {m} {m === 1 ? "Monat" : "Monaten"}
+            </button>
+          ))}
+          <span className="text-[0.66rem] text-grau">
+            — am {f.datum(inMonaten(monate))} im Cockpit unter „Heute auf dem Tisch“.
+          </span>
+        </div>
+      )}
 
       <div className="mt-6">
         <Textfeld
           id="absage-grund"
-          label="Oder eigener Grund"
-          wert={grund}
-          setWert={setGrund}
+          label="Notiz (optional)"
+          wert={notiz}
+          setWert={setNotiz}
           platzhalter="Was genau nicht gepasst hat"
           zeilen={3}
           breit
@@ -348,12 +408,190 @@ export function AbsageDialog({ objekt, schliessen }: { objekt: Objekt; schliesse
       <Leiste
         abbrechen={schliessen}
         bestaetigen={() => {
-          absagen(objekt.id, grund);
+          if (!art) {
+            setVersucht(true);
+            return;
+          }
+          if (art === "watchlist") ablegen(objekt.id, "watchlist", notiz, inMonaten(monate));
+          else if (art === "unqualifiziert") ablegen(objekt.id, "unqualifiziert", notiz);
+          else absagen(objekt.id, art, notiz);
+          fertig?.();
           schliessen();
         }}
-        titel="Absage festhalten"
+        titel={knopf}
         ton="still"
       />
     </Dialog>
+  );
+}
+
+/**
+ * N15: „Kauf rückgängig machen“ — nur GF, über das „…“-Menü im Projekt.
+ * Name eintippen, Grund ist Pflicht. Das Projekt endet, alle Daten bleiben;
+ * das Objekt geht in eine Ankauf-Stufe (Standard: Angebot) oder auf No Deal.
+ * Das Umbenennen des Drive-Ordners (`_rueckabgewickelt`) folgt mit Drive.
+ */
+export function KaufRueckgaengigDialog({
+  objekt,
+  von,
+  schliessen,
+}: {
+  objekt: Objekt;
+  von: string | null;
+  schliessen: () => void;
+}) {
+  const { kaufRueckgaengig } = useObjekte();
+  const name = objekt.kuerzel || objekt.strasse;
+  const [eingabe, setEingabe] = useState("");
+  const [grund, setGrund] = useState("");
+  const [ziel, setZiel] = useState<Ankaufsstufe>("angebot");
+  const [absage, setAbsage] = useState<Absagegrund | null>(null);
+  const [versucht, setVersucht] = useState(false);
+  const ziele = STUFEN_REIHENFOLGE.filter((s) => STUFEN[s].bereich === "aktiv");
+  const passt = eingabe.trim().toLowerCase() === name.trim().toLowerCase();
+  const fertig = passt && grund.trim() !== "" && (ziel !== "abgesagt" || absage !== null);
+
+  return (
+    <Dialog
+      titel="Kauf rückgängig machen"
+      unterzeile={`${objekt.strasse}, ${objekt.stadt}. Das Projekt endet, alle Daten bleiben erhalten.`}
+      schliessen={schliessen}
+    >
+      <Textfeld
+        id="rueck-grund"
+        label="Grund"
+        pflicht
+        wert={grund}
+        setWert={setGrund}
+        platzhalter="Warum der Kauf nicht zustande kommt"
+        zeilen={2}
+        breit
+        fehler={versucht && !grund.trim() ? "Bitte einen Grund angeben." : undefined}
+      />
+
+      <div className="mini-label mt-5">Zurück auf</div>
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        {[...ziele, "abgesagt" as const].map((s) => (
+          <button
+            key={s}
+            type="button"
+            onClick={() => setZiel(s)}
+            aria-pressed={ziel === s}
+            className={cn(
+              "druckbar rounded-full border px-3 py-1.5 text-[0.68rem] font-medium",
+              ziel === s
+                ? "border-tinte bg-tinte text-grund"
+                : "border-linie bg-flaeche text-grau-stark hover:border-linie-stark",
+            )}
+          >
+            {STUFEN[s].titel}
+          </button>
+        ))}
+      </div>
+      {ziel === "abgesagt" && (
+        <div className="mt-3 flex flex-wrap gap-1.5">
+          {NODEAL_WAHL.filter(([g]) => g !== "watchlist" && g !== "unqualifiziert").map(
+            ([g, titel]) => (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setAbsage(g as Absagegrund)}
+                aria-pressed={absage === g}
+                className={cn(
+                  "druckbar rounded-full border px-3 py-1.5 text-[0.66rem]",
+                  absage === g
+                    ? "border-tinte bg-tinte text-grund"
+                    : "border-dashed border-linie-stark text-grau-stark",
+                )}
+              >
+                {titel}
+              </button>
+            ),
+          )}
+        </div>
+      )}
+
+      <div className="mt-5">
+        <Textfeld
+          id="rueck-name"
+          label={`Zur Bestätigung „${name}“ eintippen`}
+          wert={eingabe}
+          setWert={setEingabe}
+          platzhalter={name}
+          breit
+        />
+      </div>
+
+      <Leiste
+        abbrechen={schliessen}
+        bestaetigen={() => {
+          if (!fertig) {
+            setVersucht(true);
+            return;
+          }
+          kaufRueckgaengig(objekt.id, { grund: grund.trim(), ziel, absagegrundArt: absage, von });
+          schliessen();
+        }}
+        gesperrt={!passt}
+        titel="Kauf rückgängig machen"
+        ton="still"
+      />
+    </Dialog>
+  );
+}
+
+/**
+ * „So wird abgelegt“ — der Ablageplan bei „Gekauft“ (V3). Die Plattform
+ * sortiert die Dateien mit dem Deal in diese Ordner; Verschieben und
+ * Umbenennen im Drive folgt mit der Drive-Anbindung.
+ */
+function Ablagevorschau({ objekt }: { objekt: Objekt }) {
+  const [offen, setOffen] = useState(false);
+  const { driveOrdner, schritte } = ablageplan({
+    ...objekt,
+    stufe: "angekauft",
+    angekauftAm: objekt.angekauftAm ?? new Date().toISOString().slice(0, 10),
+  });
+  const verknuepft = schritte.filter((s) => s.unterlage).length;
+  return (
+    <div className="mt-6 border-t border-linie pt-5">
+      <button
+        type="button"
+        onClick={() => setOffen((x) => !x)}
+        aria-expanded={offen}
+        className="druckbar flex w-full items-baseline justify-between text-left"
+      >
+        <span className="mini-label">So wird abgelegt</span>
+        <span className="text-[0.68rem] text-grau">
+          {schritte.length} Dateien · {verknuepft} aus der Checkliste ·{" "}
+          {offen ? "zuklappen" : "ansehen"}
+        </span>
+      </button>
+      {offen && (
+        <div className="mt-3 rounded-xl border border-linie bg-flaeche px-3 py-2.5">
+          <div className="text-[0.7rem] font-semibold text-tinte">Drive: {driveOrdner}</div>
+          <ul className="mt-2 flex flex-col gap-1.5">
+            {schritte.map((s) => (
+              <li
+                key={s.dokument.id}
+                className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)] gap-2 text-[0.66rem]"
+              >
+                <span className="truncate text-grau" title={s.dokument.name}>
+                  {s.dokument.name}
+                </span>
+                <span className="truncate text-grau-stark" title={`${s.ordner}/${s.neuerName}`}>
+                  → {s.ordner.split("/").at(-1)}/
+                  <span className="font-medium text-tinte">{s.neuerName}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-[0.62rem] text-grau">
+            Mit dem Deal werden die Dateien in diese Ordner einsortiert. Verschieben und Umbenennen
+            im Google Drive kommt mit der Drive-Anbindung.
+          </p>
+        </div>
+      )}
+    </div>
   );
 }

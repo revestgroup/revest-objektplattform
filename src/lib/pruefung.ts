@@ -9,12 +9,17 @@
  */
 import type { Ankaufsstufe, Dokument, Objekt } from "./objekte";
 
-export type Unterlagenstatus = "fehlt" | "angefordert" | "liegt_vor" | "entfaellt";
+/**
+ * `teilweise` wird nie gespeichert: es ergibt sich, solange weniger Dateien
+ * verknüpft sind als die Soll-Anzahl des Punkts (N6).
+ */
+export type Unterlagenstatus = "fehlt" | "angefordert" | "teilweise" | "liegt_vor" | "entfaellt";
 export type Punktstatus = "offen" | "ok" | "kritisch";
 
 export const UNTERLAGENSTATUS: Record<Unterlagenstatus, string> = {
   fehlt: "fehlt",
   angefordert: "angefordert",
+  teilweise: "teilweise",
   liegt_vor: "liegt vor",
   entfaellt: "entfällt",
 };
@@ -115,6 +120,27 @@ export const UNTERLAGEN: Unterlage[] = [
   u(23, "intern", "eigentuemerliste", "Eigentümerliste WEG", "weg"),
   u(24, "intern", "exposebilder", "Exposébilder im Original vom Makler", "alle"),
 ];
+
+/**
+ * Soll-Anzahl Dateien je Punkt (N6). Bis sie erreicht ist: „teilweise“.
+ * Punkte ohne Eintrag liegen ab der ersten Datei vor.
+ */
+export const SOLL_ANZAHL: Record<string, number> = {
+  weg_protokolle: 3,
+  hausgeldabrechnung: 3,
+  wirtschaftsplan: 1,
+};
+
+/** Darf „entfällt“: alles außer Basis — und das Exposé (N8, bei Direktangeboten gibt es keins). */
+export function kannEntfallen(x: Pick<Unterlage, "id" | "gruppe">): boolean {
+  return x.gruppe !== "basis" || x.id === "expose";
+}
+
+/** Objekt ohne Makler und Portal: Eigentümer, Direktansprache, Tippgeber (N8). */
+export function istDirektangebot(o: Objekt): boolean {
+  if (o.kontakte.some((k) => k.rolle === "makler")) return false;
+  return /eigent(ü|ue)mer|direkt|tippgeber/i.test(o.quelle ?? "");
+}
 
 /** Bis 11.11.2026 hießen einige Unterlagen anders — gespeicherte Stände gelten weiter. */
 const ALTE_IDS: Record<string, string[]> = {
@@ -222,25 +248,134 @@ function eintrag(o: Objekt, id: string) {
   return undefined;
 }
 
-/**
- * Die Datei zu einer Unterlage: von Hand zugeordnet, sonst die erste, deren
- * Name passt. Von Hand gesetzt schlägt immer die Automatik — auch „keine Datei“.
- */
-export function zugeordneteDatei(o: Objekt, id: string): Dokument | null {
-  const gesetzt = eintrag(o, id);
-  if (gesetzt && gesetzt.dokumentId !== undefined) {
-    return o.dokumente.find((d) => d.id === gesetzt.dokumentId) ?? null;
-  }
+function automatisch(o: Objekt, id: string, ausser: Set<string> = new Set()): Dokument | null {
   const muster = DATEIMUSTER[id];
-  return muster ? (o.dokumente.find((d) => muster.test(dateiname(d.name))) ?? null) : null;
+  return muster
+    ? (o.dokumente.find((d) => !ausser.has(d.id) && muster.test(dateiname(d.name))) ?? null)
+    : null;
 }
 
-/** Ohne eigenen Eintrag „liegt vor“, sobald eine passende Datei da ist. */
+/** Dokument-ID → Unterlage, für alle bewusst verknüpften Dateien (Etikett im Block „Dateien“). */
+export function verknuepfungen(o: Objekt): Record<string, string> {
+  const aus: Record<string, string> = {};
+  for (const u of unterlagenFuer(o)) for (const d of dateienFuer(o, u.id)) aus[d.id] = u.id;
+  return aus;
+}
+
+function gehoertZu(d: Dokument, id: string): boolean {
+  return d.checklistenpunkt === id || (ALTE_IDS[id] ?? []).includes(d.checklistenpunkt ?? "");
+}
+
+/**
+ * Alle Dateien eines Punkts (N6): Dokumente mit `checklistenpunkt` = Punkt.
+ * Ältere Stände hatten genau eine Datei im Prüfeintrag (`dokumentId`) — die
+ * zählt weiter mit, solange sie keinem Punkt fest zugeordnet ist. Nur bewusst
+ * verknüpft; eine passende Datei ist ein Vorschlag (`vorschlagFuer`).
+ * Reihenfolge: jüngste zuerst (Datum im Namen, sonst Hochladen).
+ */
+export function dateienFuer(o: Objekt, id: string): Dokument[] {
+  const fest = o.dokumente.filter((d) => gehoertZu(d, id));
+  const gesetzt = eintrag(o, id);
+  let alt: Dokument | null = null;
+  if (gesetzt?.dokumentId) alt = o.dokumente.find((d) => d.id === gesetzt.dokumentId) ?? null;
+  else if (gesetzt && gesetzt.dokumentId === undefined && gesetzt.status === "liegt_vor")
+    alt = automatisch(o, id);
+  if (alt && !alt.checklistenpunkt && !fest.some((d) => d.id === alt.id)) fest.push(alt);
+  const stand = (d: Dokument) => datumAusName(d.name) ?? d.hochgeladenAm.slice(0, 10);
+  return fest.sort((a, b) => stand(b).localeCompare(stand(a)));
+}
+
+/** Die (jüngste) Datei eines Punkts — für Grundbuch-Stand, Abschluss und Ablage. */
+export function zugeordneteDatei(o: Objekt, id: string): Dokument | null {
+  return dateienFuer(o, id)[0] ?? null;
+}
+
+/** Dateien und Soll-Anzahl eines Punkts: „2 von 3“. */
+export function dateiAnzahl(o: Objekt, id: string): { ist: number; soll: number } {
+  return { ist: dateienFuer(o, id).length, soll: SOLL_ANZAHL[id] ?? 1 };
+}
+
+/**
+ * Vorschlag: eine Datei, deren Name passt und die noch an keinem Punkt hängt.
+ * Nur solange der Punkt keine Datei hat und nicht „entfällt“.
+ */
+export function vorschlagFuer(o: Objekt, id: string): Dokument | null {
+  const e = eintrag(o, id);
+  if (unterlagenstatus(o, id) === "entfaellt") return null;
+  if (dateienFuer(o, id).length > 0) return null;
+  if (e && e.dokumentId === null && e.status === "fehlt") return null; // bewusst „keine Datei“
+  return automatisch(o, id, new Set(Object.keys(verknuepfungen(o))));
+}
+
+/**
+ * Status eines Punkts: „entfällt“ von Hand gewinnt. Sonst zählen die Dateien —
+ * Soll erreicht = liegt vor, weniger = teilweise (es sei denn, jemand hat
+ * „liegt vor“ von Hand gesetzt). Ohne Datei der gespeicherte Stand; das
+ * Exposé entfällt bei Direktangeboten von selbst (N8), bis jemand es anders setzt.
+ */
 export function unterlagenstatus(o: Objekt, id: string): Unterlagenstatus {
   const gesetzt = eintrag(o, id)?.status;
+  if (gesetzt === "entfaellt") return "entfaellt";
+  const { ist, soll } = dateiAnzahl(o, id);
+  if (ist >= soll) return "liegt_vor";
+  if (ist > 0) return gesetzt === "liegt_vor" ? "liegt_vor" : "teilweise";
   if (gesetzt) return gesetzt;
-  return zugeordneteDatei(o, id) ? "liegt_vor" : "fehlt";
+  if (id === "expose" && istDirektangebot(o)) return "entfaellt";
+  return "fehlt";
 }
+
+/** „Kopie von “ (Drive/Mail) gehört nicht in den Anzeigenamen. */
+export function anzeigeName(name: string): string {
+  return name.replace(/^(kopie von |copy of )+/i, "");
+}
+
+/** Datum des Grundbuchauszugs beim Verknüpfen bzw. „liegt vor“: aus dem Dateinamen, sonst heute. */
+export function grundbuchDatum(
+  datei: Pick<Dokument, "name"> | null,
+  heute: Date = new Date(),
+): string {
+  return (datei && datumAusName(datei.name)) || heute.toISOString().slice(0, 10);
+}
+
+/* ----- Ablage nach dem Kauf: Zielordner und Dateiname je Unterlage ----- */
+
+const NOTAR = "01_Unterlagen/03_Notar_Grundbuchsachen";
+const OBJEKT = "01_Unterlagen/01_Unterlagen zum Objekt";
+const BANK = "01_Unterlagen/04_Finanzierung_Bank";
+const HV = "01_Unterlagen/02_Bewirtschaftung/00_Hausverwaltung";
+
+/** Wohin eine verknüpfte Datei nach „Gekauft“ wandert und wie sie heißt (ohne Endung). */
+export const ABLAGEZIEL: Record<string, { ordner: string; name: string }> = {
+  expose: { ordner: OBJEKT, name: "Expose" },
+  wohnflaechenberechnung: { ordner: OBJEKT, name: "Wohnflaechenberechnung" },
+  lageplan: { ordner: OBJEKT, name: "Lageplan" },
+  grundbuch: { ordner: NOTAR, name: "Grundbuchauszug" },
+  objektfotos: { ordner: "04_Bilder/01_Ankauf - vor Renovierung", name: "Objektfotos" },
+  teilungserklaerung: { ordner: NOTAR, name: "Teilungserklaerung" },
+  teilungsplaene: { ordner: NOTAR, name: "Teilungsplaene" },
+  weg_protokolle: { ordner: HV, name: "Protokolle_Eigentuemerversammlung" },
+  wirtschaftsplan: { ordner: HV, name: "Wirtschaftsplan" },
+  hausgeldabrechnung: { ordner: HV, name: "Hausgeldabrechnung" },
+  energieausweis: { ordner: OBJEKT, name: "Energieausweis" },
+  kaufvertragsentwurf: { ordner: NOTAR, name: "Kaufvertragsentwurf" },
+  baugenehmigung: { ordner: OBJEKT, name: "Baugenehmigung" },
+  mietvertrag: { ordner: "01_Unterlagen/02_Bewirtschaftung/07_Mieter", name: "Mietvertraege" },
+  umbauter_raum: { ordner: OBJEKT, name: "Umbauter_Raum" },
+  gebaeudeversicherung: {
+    ordner: "01_Unterlagen/02_Bewirtschaftung/04_Versicherung",
+    name: "Wohngebaeudeversicherung",
+  },
+  erbbaurechtsvertrag: { ordner: NOTAR, name: "Erbbaurechtsvertrag" },
+  ruecklagennachweis: { ordner: HV, name: "Ruecklagennachweis" },
+  bodenrichtwert: { ordner: "02_Kalkulation", name: "Bodenrichtwert" },
+  baubeschreibung: { ordner: OBJEKT, name: "Baubeschreibung" },
+  baulasten: { ordner: NOTAR, name: "Baulastenverzeichnis" },
+  altlasten: { ordner: NOTAR, name: "Altlastenregister" },
+  eigentuemerliste: { ordner: HV, name: "Eigentuemerliste" },
+  exposebilder: { ordner: "04_Bilder/01_Ankauf - vor Renovierung", name: "Exposebilder" },
+};
+export const ABLAGE_UNVERKNUEPFT = OBJEKT;
+export const ABLAGE_BANK = BANK;
 
 /* ----- Grundbuchauszug: nicht älter als 3 Monate ----- */
 
@@ -299,7 +434,7 @@ export function finanzierungsunterlagen(o: Objekt) {
 /** Was beim Makler anzufordern ist: fehlende Basis- und zutreffende Objektart-Unterlagen. */
 export function fehlendeZumAnfordern(o: Objekt): Unterlage[] {
   return unterlagenFuer(o).filter(
-    (x) => x.gruppe !== "intern" && unterlagenstatus(o, x.id) === "fehlt",
+    (x) => x.gruppe !== "intern" && ["fehlt", "teilweise"].includes(unterlagenstatus(o, x.id)),
   );
 }
 

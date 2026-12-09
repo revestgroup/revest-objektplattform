@@ -11,7 +11,7 @@
  * der Timo allein an der Liste gearbeitet hat).
  */
 
-import { gewinnImZeitraum, trichter, zeitraumFuer, type Ziele } from "./auswertung";
+import { gewinnImZeitraum, trichter, zeitraumFuer, type Zeitraum, type Ziele } from "./auswertung";
 import type { Angebotseingang } from "./eingang";
 import type { EtwVorgaben } from "./kalkulationEtw";
 import type { Objekt } from "./objekte";
@@ -116,13 +116,14 @@ export function montagVon(d: Date): Date {
 /* Gedanken, Fragen, Sprint-Punkte                                      */
 /* ------------------------------------------------------------------ */
 
-export type Gedankenziel = "aufgabe" | "backoffice" | "idee" | "verworfen";
+export type Gedankenziel = "aufgabe" | "backoffice" | "idee" | "verworfen" | "objekt";
 
 export const GEDANKENZIELE: Record<Gedankenziel, string> = {
   aufgabe: "→ Aufgabe (GF)",
   backoffice: "→ Backoffice",
   idee: "→ Ideen",
   verworfen: "verworfen",
+  objekt: "→ Objekt",
 };
 
 export interface Gedanke {
@@ -209,7 +210,7 @@ export function sprintfenster(ansicht: Sprintansicht, tag: Date): Sprintfenster 
     const achse = [];
     for (let h = TAG_VON; h <= TAG_BIS; h++)
       achse.push({ text: zwei(h), lage: (h - TAG_VON) / (TAG_BIS - TAG_VON) });
-    const titel = b.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+    const titel = `${b.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" })} · KW ${kalenderwoche(b)}`;
     return { von, bis, titel, achse };
   }
   if (ansicht === "woche") {
@@ -280,7 +281,9 @@ interface AufgabeFuerSprint {
   objektId: string | null;
   faelligAm: string | null;
   erledigtAm: string | null;
-  zeitblock?: Zeitblock | null;
+  /** Zeitraum (lokal „JJJJ-MM-TTTHH:MM“) — seit V1 statt Zeitblock. */
+  beginn?: string | null;
+  ende?: string | null;
   bereich?: string | null;
   zustaendig?: Zustaendig | null;
 }
@@ -315,7 +318,7 @@ export function farbeFuer(bereich: string): Sprinteintrag["farbe"] {
   return FARBE_JE_BEREICH[bereich] ?? "grau";
 }
 
-/** Termine, Aufgaben mit Zeitblock und eigene Sprint-Punkte als Einträge. */
+/** Termine, Aufgaben mit Zeitraum und eigene Sprint-Punkte als Einträge. */
 export function sprintEintraege(
   aufgaben: AufgabeFuerSprint[],
   punkte: Sprintpunkt[],
@@ -324,13 +327,14 @@ export function sprintEintraege(
   const liste: Sprinteintrag[] = [];
   for (const a of aufgaben) {
     if (a.erledigtAm || !a.faelligAm) continue;
-    if (!a.zeitblock && !terminart(a.art)) continue;
+    const zeitraum = Boolean(a.beginn && a.ende);
+    if (!zeitraum && !terminart(a.art)) continue;
     const tag = tagesbeginn(new Date(a.faelligAm));
     if (Number.isNaN(tag.getTime())) continue;
     const bereich = bereichFuer(a, objektStufe);
     const ziel: Sprintziel = { art: "aufgabe", id: a.id, objektId: a.objektId };
-    const s = a.zeitblock ? uhrzeitAm(tag, a.zeitblock.von) : null;
-    const e = a.zeitblock ? uhrzeitAm(tag, a.zeitblock.bis) : null;
+    const s = zeitraum ? new Date(a.beginn!) : null;
+    const e = zeitraum ? new Date(a.ende!) : null;
     if (s && e && e > s) {
       liste.push({
         bereich,
@@ -559,5 +563,66 @@ export function kennzahlen(
       geld: true,
       farbe: "gruen",
     },
+  ];
+}
+
+export type Quartalsstand = "erreicht" | "verfehlt" | "laeuft" | "kommt";
+
+export interface Jahresziel {
+  titel: string;
+  ist: number;
+  ziel: number | null;
+  geld: boolean;
+  /** Q1–Q4: Ist im Quartal gegen ein Viertel des Jahresziels. */
+  quartale: { ist: number; soll: number | null; stand: Quartalsstand }[];
+}
+
+/**
+ * Ankäufe und Gewinn im laufenden Jahr, je Quartal gerechnet — für „Ziele des
+ * Jahres“ im Reiter Persönlich. Die Ziele kommen aus den Einstellungen (eine
+ * Stelle für Cockpit, Persönlich und Auswertung); abgehakt wird nichts von Hand.
+ */
+export function jahresziele(
+  objekte: Objekt[],
+  eingaenge: Angebotseingang[],
+  vorgaben: EtwVorgaben,
+  ziele: Ziele,
+  heute: Date = new Date(),
+): Jahresziel[] {
+  const jahr = heute.getUTCFullYear();
+  const jetzt = Math.floor(heute.getUTCMonth() / 3);
+  const quartal = (q: number) => zeitraumFuer("quartal", new Date(Date.UTC(jahr, q * 3, 15)));
+  const ankaeufe = (z: Zeitraum) =>
+    trichter(objekte, eingaenge, z).find((t) => t.id === "angekauft")?.anzahl ?? 0;
+  const gewinn = (z: Zeitraum) => gewinnImZeitraum(objekte, vorgaben, z).summe;
+  const zeile = (
+    titel: string,
+    wert: (z: Zeitraum) => number,
+    ziel: number | null,
+    geld: boolean,
+  ) => {
+    const soll = ziel === null ? null : ziel / 4;
+    return {
+      titel,
+      ist: wert(zeitraumFuer("jahr", heute)),
+      ziel,
+      geld,
+      quartale: [0, 1, 2, 3].map((q) => {
+        const ist = q > jetzt ? 0 : wert(quartal(q));
+        const stand: Quartalsstand =
+          q > jetzt
+            ? "kommt"
+            : soll !== null && ist >= soll
+              ? "erreicht"
+              : q === jetzt
+                ? "laeuft"
+                : "verfehlt";
+        return { ist, soll, stand };
+      }),
+    };
+  };
+  return [
+    zeile("Ankäufe", ankaeufe, ziele.ankaeufeJahr, false),
+    zeile("Gewinn", gewinn, ziele.jahresgewinn, true),
   ];
 }

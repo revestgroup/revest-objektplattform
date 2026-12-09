@@ -12,37 +12,42 @@
  */
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import {
+  Archive,
   CalendarClock,
   CheckSquare,
   FileText,
+  FolderOpen,
   ListPlus,
   Mail as MailZeichen,
   Plus,
   Trash2,
   Upload,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 
 import { Fenster, Seitenkopf } from "../components/AppLayout";
 import { Dialog } from "../components/Dialog";
 import { Backofficearchiv } from "../components/Backofficearchiv";
+import { Mailpostfach } from "../components/CockpitBackoffice";
+import { BriefkastenAnsicht } from "../components/BriefkastenAnsicht";
+import { useBriefkasten } from "../lib/briefkastenStore";
+import { dateiLesen, dateiOeffnen } from "../lib/dateispeicher";
+import { DATENQUELLE } from "../lib/db/client";
 import { MailToBoardDialog, emlDateiLesen, istEml } from "../components/MailToBoard";
 import type { Mail } from "../lib/mailToBoard";
 import { useSeitlichScroll } from "../components/SeitlichScroll";
 import { useAufgaben } from "../lib/aufgabenStore";
 import { useAuth } from "../lib/auth";
 import {
-  ABLAGE_GESELLSCHAFTEN,
-  ABLAGE_ORDNER,
   KARTENARTEN,
   KARTENQUELLEN,
   SPALTEN,
   UEBERGABESTATUS,
   WEITERLEITUNGEN,
-  ablageOrdnerVorschlag,
   haengtFest,
   istUeberfaellig,
   ortVon,
+  titelAusName,
   uebergabestatus,
   type Backofficekarte,
   type Kartenart,
@@ -54,8 +59,24 @@ import { DOKUMENT_ORDNER, UNSORTIERT, f, ordnerVorschlag, type Objekt } from "..
 import type { Nachberechnungsart } from "../lib/nachberechnung";
 import { useObjekte } from "../lib/objekteStore";
 import { FrageAnTimo } from "../components/FrageAnTimo";
+import { ProjektKurzanlage } from "../components/ProjektKurzanlage";
+import { ArchivierenDialog, useRueckgaengig } from "../components/Archiv";
+import { kartenvorschlag, type Kartenvorschlag } from "../lib/kartenVorschlag";
+import { pdfLesen } from "../lib/pdfText";
 import { ROLLEN, ROLLEN_REIHENFOLGE, zustaendigKarte, type Zustaendig } from "../lib/cockpit";
 import { cn } from "../lib/utils";
+import { GesellschaftName, GesellschaftOptionen } from "../components/GesellschaftFeld";
+import { useEinstellungen } from "../lib/einstellungenStore";
+import { STANDARD_GESELLSCHAFT_ID } from "../lib/gesellschaften";
+import { useCockpit } from "../lib/cockpitStore";
+import {
+  ablageBaum,
+  ablageRegelMerken,
+  absenderVon,
+  dateinameVorschlag,
+  endungVon,
+  ordnerVorauswahl,
+} from "../lib/scan";
 
 export const Route = createFileRoute("/backoffice")({
   validateSearch: (such: Record<string, unknown>): { karte?: string } =>
@@ -93,11 +114,17 @@ function BackofficeSeite() {
   const [ueber, setUeber] = useState<string | null>(null);
   const [weiter, setWeiter] = useState<{ id: string; ziel: Weiterleitung } | null>(null);
   const [neuerTitel, setNeuerTitel] = useState<string | null>(null);
+  const [kurzanlage, setKurzanlage] = useState(false);
   const dateiRef = useRef<HTMLInputElement>(null);
+  // Scan-Eingang (V6): in welchen „000 Posteingang“ gescannt wurde — daraus die Gesellschaft.
+  const [scanVon, setScanVon] = useState("");
+  const { gesellschaften } = useEinstellungen();
   // Mail to Board: offen mit optional schon gelesener .eml.
   const [mailDialog, setMailDialog] = useState<{ vorab: Mail | null } | null>(null);
   // Board oder Archiv. Ins Archiv kommt erst, was bestätigt ist.
-  const [ansicht, setAnsicht] = useState<"board" | "archiv">("board");
+  const [ansicht, setAnsicht] = useState<"board" | "briefkasten" | "mails" | "archiv">("board");
+  const { eintraege: briefkasten } = useBriefkasten();
+  const { mails } = useCockpit();
 
   const sichtbar = useMemo(
     () =>
@@ -129,7 +156,7 @@ function BackofficeSeite() {
       // Eine .eml ist eine Mail, keine Datei: sie geht durch Mail to Board.
       const mails = dateien.filter(istEml);
       const rest = dateien.filter((d) => !istEml(d));
-      if (rest.length) dateienAufnehmen(rest);
+      if (rest.length) dateienAufnehmen(rest, scanVon ? { gesellschaft: scanVon } : null);
       if (mails[0]) void emlDateiLesen(mails[0]).then((m) => setMailDialog({ vorab: m }));
       return;
     }
@@ -157,14 +184,42 @@ function BackofficeSeite() {
       <Seitenkopf
         titel="Backoffice"
         aktion={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <span className="flex items-center rounded-full border border-linie-stark">
+              <select
+                value={scanVon}
+                onChange={(e) => setScanVon(e.target.value)}
+                aria-label="Posteingang"
+                title="Gescannt in den Posteingang einer Gesellschaft — die Gesellschaft steht dann fest"
+                className="h-full max-w-[13rem] truncate rounded-l-full bg-transparent pr-1 pl-3.5 text-[0.68rem] text-grau-stark focus:outline-none"
+              >
+                <option value="">Upload</option>
+                {gesellschaften
+                  .filter((g) => g.aktiv)
+                  .sort((a, b) => a.reihenfolge - b.reihenfolge)
+                  .map((g) => (
+                    <option key={g.id} value={g.id}>
+                      Scan · {g.kuerzel} 000 Posteingang
+                    </option>
+                  ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => dateiRef.current?.click()}
+                className="druckbar flex items-center gap-2 rounded-full bg-flaeche px-4 py-2.5 text-[0.7rem] font-semibold tracking-[0.1em] uppercase text-tinte"
+              >
+                <Upload size={14} strokeWidth={2} />
+                {scanVon ? "Scan" : "Dateien"}
+              </button>
+            </span>
             <button
               type="button"
-              onClick={() => dateiRef.current?.click()}
+              onClick={() => setKurzanlage(true)}
+              title="Neues Projekt: Kürzel, Adresse, Gesellschaft"
               className="druckbar flex items-center gap-2 rounded-full border border-linie-stark px-4 py-2.5 text-[0.7rem] font-semibold tracking-[0.1em] uppercase text-tinte"
             >
-              <Upload size={14} strokeWidth={2} />
-              Dateien
+              <Plus size={14} strokeWidth={2} />
+              Projekt
             </button>
             <button
               type="button"
@@ -188,7 +243,11 @@ function BackofficeSeite() {
               multiple
               className="hidden"
               onChange={(e) => {
-                if (e.target.files?.length) dateienAufnehmen(Array.from(e.target.files));
+                if (e.target.files?.length)
+                  dateienAufnehmen(
+                    Array.from(e.target.files),
+                    scanVon ? { gesellschaft: scanVon } : null,
+                  );
                 e.target.value = "";
               }}
             />
@@ -202,6 +261,11 @@ function BackofficeSeite() {
           {(
             [
               ["board", "Board"],
+              [
+                "briefkasten",
+                `Briefkasten · ${briefkasten.filter((b) => b.verbleib === "offen").length}`,
+              ],
+              ["mails", `Mails · ${mails.filter((m) => m.status === "offen").length}`],
               ["archiv", `Archiv · ${karten.filter((k) => k.archiviertAm).length}`],
             ] as const
           ).map(([w, t]) => (
@@ -241,11 +305,7 @@ function BackofficeSeite() {
               className={auswahl}
             >
               <option value="">Alle Gesellschaften</option>
-              {ABLAGE_GESELLSCHAFTEN.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
+              <GesellschaftOptionen />
             </select>
             <select
               aria-label="Objekt"
@@ -277,7 +337,15 @@ function BackofficeSeite() {
         )}
       </div>
 
-      {ansicht === "archiv" ? (
+      {ansicht === "briefkasten" ? (
+        <div className="px-4 py-5 sm:px-6 md:px-10">
+          <BriefkastenAnsicht />
+        </div>
+      ) : ansicht === "mails" ? (
+        <div className="px-4 py-5 sm:px-6 md:px-10">
+          <Mailpostfach />
+        </div>
+      ) : ansicht === "archiv" ? (
         <Backofficearchiv oeffnen={oeffnen} />
       ) : (
         /* ----- Board ----- */
@@ -454,6 +522,7 @@ function BackofficeSeite() {
         )}
       </Fenster>
 
+      {kurzanlage && <ProjektKurzanlage schliessen={() => setKurzanlage(false)} />}
       {mailDialog && (
         <MailToBoardDialog
           vorab={mailDialog.vorab}
@@ -528,7 +597,11 @@ function Kartenkachel({
               {objekt.kuerzel ?? objekt.strasse}
             </span>
           )}
-          {k.gesellschaft && <span className="text-[0.58rem] text-grau">{k.gesellschaft}</span>}
+          {k.gesellschaft && (
+            <span className="text-[0.58rem] text-grau">
+              <GesellschaftName id={k.gesellschaft} />
+            </span>
+          )}
           {k.faelligAm && (
             <span
               className={cn(
@@ -581,16 +654,36 @@ function Weiterleitendialog({
 }) {
   const { karten, weiterleiten, aendern } = useBackoffice();
   const { objekte, dokumenteAnhaengen } = useObjekte();
+  const { gesellschaftName, gesellschaften, sperren, ablageRegeln, ablageRegelnSetzen } =
+    useEinstellungen();
+  const { rolle } = useCockpit();
   const k = karten.find((x) => x.id === id)!;
   const w = WEITERLEITUNGEN.find((x) => x.id === ziel)!;
 
   const [objektId, setObjektId] = useState(k.objektId ?? "");
   const [suche, setSuche] = useState("");
+  const [kurzanlage, setKurzanlage] = useState(false);
   const objekt = objekte.find((o) => o.id === objektId);
   const dateiname = k.datei?.name ?? `${k.titel}.pdf`;
   const [ordner, setOrdner] = useState(() => ordnerVorschlag(dateiname));
-  const [gesellschaft, setGesellschaft] = useState(k.gesellschaft ?? "Revest Projekt");
-  const [ablageOrdner, setAblageOrdner] = useState<string>(ablageOrdnerVorschlag(k.art));
+  const [gesellschaft, setGesellschaft] = useState(k.gesellschaft ?? STANDARD_GESELLSCHAFT_ID);
+  // Ablage (V6): Baum der Gesellschaft ohne gesperrte Ordner, Vorauswahl aus gelernten Regeln.
+  const baum = ablageBaum(gesellschaft, sperren, rolle === "gf");
+  const vorauswahl = ordnerVorauswahl(k, gesellschaft, ablageRegeln, baum);
+  const [ablageOrdner, setAblageOrdner] = useState<string | null>(null);
+  const ordnerAblage =
+    ablageOrdner && baum.includes(ablageOrdner) ? ablageOrdner : vorauswahl.ordner;
+  const absender = absenderVon(k);
+  const ges = gesellschaften.find((g) => g.id === (k.gesellschaft ?? gesellschaft));
+  const [zielname, setZielname] = useState(() =>
+    dateinameVorschlag(
+      k.eingangAm,
+      objekte.find((o) => o.id === k.objektId)?.kuerzel ?? ges?.kuerzel ?? null,
+      KARTENARTEN[k.art],
+      absender ?? k.titel,
+      endungVon(k.datei?.name),
+    ),
+  );
 
   const treffer = objekte.filter((o) =>
     objektTitel(o).toLowerCase().includes(suche.trim().toLowerCase()),
@@ -598,15 +691,22 @@ function Weiterleitendialog({
   const feld =
     "h-9 w-full rounded-xl border border-linie bg-flaeche px-3 text-[0.8rem] text-tinte focus:border-linie-stark focus:outline-none";
 
-  function bestaetigen() {
+  async function bestaetigen() {
     if (ziel === "qonto") {
       weiterleiten(id, "qonto", objekt?.kuerzel ? `Label ${objekt.kuerzel}` : "");
     } else if (ziel === "projekt") {
       if (!objekt) return;
       // Im Projekt in den gewählten Ordner, im Ankauf unsortiert in die Dateien.
       const zielordner = objekt.stufe === "angekauft" ? ordner : UNSORTIERT;
+      // Den Inhalt mitnehmen: aus dem Dateispeicher der Karte ins Dokument am Objekt (kopiert, nicht verschoben).
+      const inhalt = k.datei ? await dateiLesen(`karte:${k.id}`) : null;
       dokumenteAnhaengen(objekt.id, [
-        { name: dateiname, ordner: zielordner, groesseKb: k.datei?.groesseKb ?? 1 },
+        {
+          name: dateiname,
+          ordner: zielordner,
+          groesseKb: k.datei?.groesseKb ?? 1,
+          ...(inhalt ? { datei: inhalt } : {}),
+        },
       ]);
       aendern(id, { objektId: objekt.id });
       const ordnerTitel =
@@ -614,7 +714,25 @@ function Weiterleitendialog({
       weiterleiten(id, "projekt", `${objektTitel(objekt)} / ${ordnerTitel}`);
     } else {
       aendern(id, { gesellschaft });
-      weiterleiten(id, "ablage", `${gesellschaft} / ${ablageOrdner}`);
+      weiterleiten(
+        id,
+        "ablage",
+        `${gesellschaftName(gesellschaft)} / ${ordnerAblage} / ${zielname}`,
+      );
+      // Lernt: Absender (sonst erstes Stichwort des Titels) → Ordner, je Gesellschaft.
+      const merkmal = absender ?? k.titel.split(/\s+/)[0] ?? "";
+      ablageRegelnSetzen((alt) =>
+        ablageRegelMerken(
+          alt,
+          {
+            gesellschaftId: gesellschaft,
+            merkmalArt: absender ? "absender" : "stichwort",
+            merkmal,
+            ordnerPfad: ordnerAblage,
+          },
+          () => `ar-${Date.now().toString(36)}`,
+        ),
+      );
     }
     schliessen();
   }
@@ -625,8 +743,9 @@ function Weiterleitendialog({
         {ziel === "qonto" && (
           <>
             <p className="text-[0.76rem] leading-relaxed text-grau-stark">
-              Die Rechnung geht als Beleg an Qonto. Bis Phase 2 wird das nur vermerkt — die Karte
-              zeigt „wartet auf Übergabe“.
+              Die Rechnung geht als Beleg an Qonto
+              {ges?.qontoBelegEmail ? ` (${ges.name}: ${ges.qontoBelegEmail})` : ""}. Bis zur
+              Anbindung wird das nur vermerkt — die Karte zeigt „wartet auf Übergabe“.
             </p>
             <label className="flex flex-col gap-1.5">
               <span className="mini-label">Objektkürzel als Label (optional)</span>
@@ -678,6 +797,23 @@ function Weiterleitendialog({
                 </button>
               ))}
             </div>
+            <button
+              type="button"
+              onClick={() => setKurzanlage(true)}
+              className="druckbar flex w-fit items-center gap-1.5 rounded-full border border-linie-stark px-3 py-1.5 text-[0.68rem] font-semibold text-tinte"
+            >
+              <Plus size={12} />
+              Neues Projekt
+            </button>
+            {kurzanlage && (
+              <ProjektKurzanlage
+                schliessen={() => setKurzanlage(false)}
+                angelegt={(o) => {
+                  setObjektId(o.id);
+                  setOrdner(ordnerVorschlag(dateiname));
+                }}
+              />
+            )}
             {objekt?.stufe === "angekauft" ? (
               <label className="flex flex-col gap-1.5">
                 <span className="mini-label">Zielordner (Vorschlag nach Dokumentart)</span>
@@ -699,34 +835,63 @@ function Weiterleitendialog({
         )}
 
         {ziel === "ablage" && (
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-3">
             <label className="flex flex-col gap-1.5">
-              <span className="mini-label">Gesellschaft</span>
+              <span className="mini-label">
+                Gesellschaft{k.quelle === "scan" && k.gesellschaft ? " · aus dem Posteingang" : ""}
+              </span>
               <select
                 value={gesellschaft}
-                onChange={(e) => setGesellschaft(e.target.value)}
+                onChange={(e) => {
+                  setGesellschaft(e.target.value);
+                  setAblageOrdner(null);
+                }}
                 className={feld}
               >
-                {ABLAGE_GESELLSCHAFTEN.map((g) => (
-                  <option key={g} value={g}>
-                    {g}
-                  </option>
-                ))}
+                <GesellschaftOptionen />
               </select>
             </label>
-            <label className="flex flex-col gap-1.5">
-              <span className="mini-label">Ordner</span>
-              <select
-                value={ablageOrdner}
-                onChange={(e) => setAblageOrdner(e.target.value)}
-                className={feld}
-              >
-                {ABLAGE_ORDNER.map((o) => (
-                  <option key={o} value={o}>
-                    {o}
-                  </option>
+            <div className="flex flex-col gap-1.5">
+              <span className="mini-label">
+                Ordner
+                {vorauswahl.regel && ordnerAblage === vorauswahl.ordner && (
+                  <span className="ml-2 tracking-normal normal-case text-[#0C5E3A]">
+                    vorausgewählt · gelernt von „{vorauswahl.regel.merkmal}“
+                  </span>
+                )}
+              </span>
+              <ul className="max-h-56 overflow-y-auto rounded-xl border border-linie bg-flaeche">
+                {baum.map((o) => (
+                  <li key={o}>
+                    <button
+                      type="button"
+                      onClick={() => setAblageOrdner(o)}
+                      aria-pressed={ordnerAblage === o}
+                      className={cn(
+                        "druckbar flex w-full items-center gap-2 px-3 py-1.5 text-left text-[0.76rem]",
+                        ordnerAblage === o
+                          ? "bg-tinte text-grund"
+                          : "text-grau-stark hover:bg-flaeche-hoch",
+                      )}
+                    >
+                      <FolderOpen size={13} className="shrink-0 opacity-70" />
+                      {o}
+                    </button>
+                  </li>
                 ))}
-              </select>
+              </ul>
+              <span className="text-[0.62rem] text-grau">
+                Bis zur Drive-Anbindung der Ablagebaum der Plattform; danach der echte Baum der
+                Gesellschaft. Gesperrte Ordner erscheinen nicht.
+              </span>
+            </div>
+            <label className="flex flex-col gap-1.5">
+              <span className="mini-label">Dateiname</span>
+              <input
+                value={zielname}
+                onChange={(e) => setZielname(e.target.value)}
+                className={feld}
+              />
             </label>
           </div>
         )}
@@ -767,7 +932,33 @@ function Kartenfenster({
   weiterleiten: (ziel: Weiterleitung) => void;
   schliessen: () => void;
 }) {
-  const { aendern, verschieben, loeschen, archivieren, zurueckholen } = useBackoffice();
+  const { aendern, verschieben, archivieren, zurueckholen } = useBackoffice();
+  const zeigeRueckgaengig = useRueckgaengig();
+  const [archivFrage, setArchivFrage] = useState(false);
+  const vorschlag = useKartenvorschlag(k);
+  const { gesellschaftName } = useEinstellungen();
+  const [verworfen, setVerworfen] = useState(false);
+  const offen = offeneVorschlaege(k, vorschlag);
+  const zeigen = !verworfen;
+
+  /** Alle offenen Vorschläge auf einmal; der Titel folgt, solange er noch der Dateiname ist. */
+  function allesUebernehmen() {
+    const teil: Partial<Backofficekarte> = {};
+    if (offen.gesellschaft) teil.gesellschaft = offen.gesellschaft;
+    if (offen.objektId) teil.objektId = offen.objektId;
+    if (offen.art) teil.art = offen.art;
+    if (offen.faelligAm) teil.faelligAm = offen.faelligAm;
+    if (offen.dateiname && k.datei) teil.datei = { ...k.datei, name: offen.dateiname };
+    if (vorschlag?.absender && k.datei && k.titel === titelAusName(k.datei.name))
+      teil.titel = `${KARTENARTEN[offen.art ?? k.art]} ${vorschlag.absender}`;
+    setze({
+      ...teil,
+      verlauf: [
+        ...k.verlauf,
+        { zeitpunkt: new Date().toISOString(), text: "Vorschläge aus dem PDF übernommen" },
+      ],
+    });
+  }
   const { objekte } = useObjekte();
   const { anlegen: aufgabeAnlegen } = useAufgaben();
   const { nutzer } = useAuth();
@@ -775,8 +966,9 @@ function Kartenfenster({
   const setze = (teil: Partial<Backofficekarte>) => aendern(k.id, teil);
   const feld =
     "h-8 w-full rounded-lg border border-linie bg-flaeche px-2.5 text-[0.78rem] text-tinte focus:border-linie-stark focus:outline-none";
-  const pdf = k.datei?.vorschau && k.datei.typ === "application/pdf";
-  const bild = k.datei?.vorschau && k.datei.typ.startsWith("image/");
+  const vorschau = useVorschau(k);
+  const pdf = vorschau && k.datei?.typ === "application/pdf";
+  const bild = vorschau && k.datei?.typ.startsWith("image/");
 
   /** Punkt 31: aus der Karte eine Aufgabe am Objekt machen. */
   function zurAufgabe() {
@@ -810,7 +1002,7 @@ function Kartenfenster({
         />
         {bild && (
           <img
-            src={k.datei!.vorschau!}
+            src={vorschau!}
             alt={k.datei!.name}
             className="max-h-[26rem] w-full rounded-2xl border border-linie object-contain"
           />
@@ -818,18 +1010,43 @@ function Kartenfenster({
         {pdf && (
           <iframe
             title={k.datei!.name}
-            src={k.datei!.vorschau!}
+            src={vorschau!}
             className="h-[26rem] w-full rounded-2xl border border-linie"
           />
         )}
-        {k.datei && !k.datei.vorschau && (
-          <p className="flex items-center gap-2 rounded-xl bg-flaeche-hoch px-3 py-2.5 text-[0.72rem] text-grau">
+        {k.datei && !bild && !pdf && (
+          <button
+            type="button"
+            onClick={() => void dateiOeffnen(`karte:${k.id}`)}
+            className="flex items-center gap-2 rounded-xl bg-flaeche-hoch px-3 py-2.5 text-left text-[0.72rem] text-grau hover:text-tinte"
+          >
             <FileText size={14} />
-            {k.datei.name} · Vorschau nur in der Sitzung, in der die Datei hochgeladen wurde (bis
-            Phase 2)
-          </p>
+            {k.datei.name} · {vorschau ? "öffnen" : "keine Vorschau — öffnen, falls gespeichert"}
+          </button>
         )}
 
+        {Object.keys(offen).length > 0 && !verworfen && (
+          <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-[#5E8F7A] bg-[#E2EFE9]/40 px-3 py-2">
+            <span className="text-[0.7rem] text-[#2D5646]">
+              Aus dem PDF erkannt: {Object.keys(offen).length} Vorschl
+              {Object.keys(offen).length === 1 ? "ag" : "äge"} (gestrichelt)
+            </span>
+            <button
+              type="button"
+              onClick={allesUebernehmen}
+              className="druckbar ml-auto rounded-full bg-[#2D5646] px-3 py-1 text-[0.66rem] font-semibold text-white"
+            >
+              Alles übernehmen
+            </button>
+            <button
+              type="button"
+              onClick={() => setVerworfen(true)}
+              className="druckbar rounded-full px-2 py-1 text-[0.66rem] text-grau"
+            >
+              Verwerfen
+            </button>
+          </div>
+        )}
         <div className="grid gap-2.5 sm:grid-cols-2">
           <label className="flex flex-col gap-1">
             <span className="mini-label">Art</span>
@@ -844,6 +1061,12 @@ function Kartenfenster({
                 </option>
               ))}
             </select>
+            {zeigen && offen.art && (
+              <VorschlagChip
+                text={KARTENARTEN[offen.art]}
+                uebernehmen={() => setze({ art: offen.art })}
+              />
+            )}
           </label>
           <label className="flex flex-col gap-1">
             <span className="mini-label">Spalte</span>
@@ -873,6 +1096,12 @@ function Kartenfenster({
                 </option>
               ))}
             </select>
+            {zeigen && offen.objektId && (
+              <VorschlagChip
+                text={objektTitel(objekte.find((o) => o.id === offen.objektId)!)}
+                uebernehmen={() => setze({ objektId: offen.objektId })}
+              />
+            )}
           </label>
           <label className="flex flex-col gap-1">
             <span className="mini-label">Gesellschaft</span>
@@ -882,12 +1111,14 @@ function Kartenfenster({
               className={feld}
             >
               <option value="">— offen —</option>
-              {ABLAGE_GESELLSCHAFTEN.map((g) => (
-                <option key={g} value={g}>
-                  {g}
-                </option>
-              ))}
+              <GesellschaftOptionen />
             </select>
+            {zeigen && offen.gesellschaft && (
+              <VorschlagChip
+                text={gesellschaftName(offen.gesellschaft)}
+                uebernehmen={() => setze({ gesellschaft: offen.gesellschaft })}
+              />
+            )}
           </label>
           <label className="flex flex-col gap-1">
             <span className="mini-label">Fällig am</span>
@@ -897,6 +1128,12 @@ function Kartenfenster({
               onChange={(e) => setze({ faelligAm: e.target.value || null })}
               className={cn(feld, "zahl")}
             />
+            {zeigen && offen.faelligAm && (
+              <VorschlagChip
+                text={f.datum(`${offen.faelligAm}T12:00:00`)}
+                uebernehmen={() => setze({ faelligAm: offen.faelligAm })}
+              />
+            )}
           </label>
           <label className="flex flex-col gap-1">
             <span className="mini-label">Zugewiesen</span>
@@ -924,6 +1161,18 @@ function Kartenfenster({
             </select>
           </label>
         </div>
+        {zeigen && offen.dateiname && (
+          <div className="flex flex-col gap-1">
+            <span className="mini-label">Dateiname</span>
+            <span className="zahl truncate text-[0.72rem] text-grau-stark">{k.datei?.name}</span>
+            <VorschlagChip
+              text={offen.dateiname}
+              uebernehmen={() =>
+                k.datei && setze({ datei: { ...k.datei, name: offen.dateiname! } })
+              }
+            />
+          </div>
+        )}
         <p className="zahl text-[0.66rem] text-grau">
           {KARTENQUELLEN[k.quelle]} · Eingang {f.datum(k.eingangAm)}
           {k.archiviertAm && ` · im Archiv seit ${f.datum(k.archiviertAm)}`}
@@ -1065,17 +1314,39 @@ function Kartenfenster({
           </ul>
         </div>
 
-        <button
-          type="button"
-          onClick={() => {
-            loeschen(k.id);
-            schliessen();
-          }}
-          className="druckbar flex w-fit items-center gap-1.5 rounded-full border border-linie px-3 py-2 text-[0.64rem] text-grau hover:text-[#9A2727]"
-        >
-          <Trash2 size={12} />
-          Karte löschen
-        </button>
+        {!k.archiviertAm && (
+          <button
+            type="button"
+            onClick={() => setArchivFrage(true)}
+            className="druckbar flex w-fit items-center gap-1.5 rounded-full border border-linie px-3 py-2 text-[0.64rem] text-grau hover:text-[#9A2727]"
+          >
+            <Archive size={12} />
+            Archivieren
+          </button>
+        )}
+        {archivFrage && (
+          <ArchivierenDialog
+            art="Karte"
+            name={k.titel}
+            hinweis="Für Fehleinträge und Doppelte. Die Karte verschwindet vom Board und lässt sich im Archiv jederzeit zurückholen. Gelöscht wird nichts — auch der Scan im Briefkasten bleibt."
+            bestaetigen={() => {
+              const vorher = k;
+              archivieren(k.id, nutzer?.name);
+              schliessen();
+              zeigeRueckgaengig(`„${k.titel}“ archiviert`, () =>
+                aendern(vorher.id, {
+                  spalte: vorher.spalte,
+                  archiviertAm: null,
+                  verlauf: [
+                    ...vorher.verlauf,
+                    { zeitpunkt: new Date().toISOString(), text: "Archivieren rückgängig gemacht" },
+                  ],
+                }),
+              );
+            }}
+            schliessen={() => setArchivFrage(false)}
+          />
+        )}
       </section>
     </div>
   );
@@ -1213,6 +1484,100 @@ function nachberechnungsart(t: string): Nachberechnungsart {
 }
 
 /**
+ * Vorausfüllen Stufe 1 ohne KI (Nachtrag N4): PDF-Text im Browser lesen und
+ * nach festen Regeln Vorschläge machen. Nur solange die Karte in Arbeit ist.
+ */
+function useKartenvorschlag(k: Backofficekarte): Kartenvorschlag | null {
+  const { gesellschaften } = useEinstellungen();
+  const { objekte } = useObjekte();
+  const [text, setText] = useState<string | null>(null);
+  const name = k.datei?.name ?? "";
+  const aktiv =
+    !!k.datei &&
+    !k.archiviertAm &&
+    !k.uebergabe &&
+    (/pdf/i.test(k.datei.typ) || /\.pdf$/i.test(k.datei.name));
+  useEffect(() => {
+    if (!aktiv) return;
+    let lebt = true;
+    void dateiLesen(`karte:${k.id}`).then(async (b) => {
+      if (!b || !lebt) return;
+      const r = await pdfLesen(new File([b], name || "scan.pdf", { type: "application/pdf" }));
+      if (lebt) setText(r.text);
+    });
+    return () => {
+      lebt = false;
+    };
+    // Einmal je Karte lesen; ein neuer Dateiname ändert den Inhalt nicht.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [k.id, aktiv]);
+  return useMemo(
+    () =>
+      aktiv && text
+        ? kartenvorschlag(text, {
+            gesellschaften,
+            objekte,
+            eingangAm: k.eingangAm,
+            dateiname: name,
+            titel: k.titel,
+          })
+        : null,
+    [aktiv, text, gesellschaften, objekte, k.eingangAm, name, k.titel],
+  );
+}
+
+/** Was vom Vorschlag noch nicht in der Karte steht. */
+function offeneVorschlaege(k: Backofficekarte, v: Kartenvorschlag | null): Kartenvorschlag {
+  if (!v) return {};
+  const o: Kartenvorschlag = {};
+  if (v.gesellschaft && !k.gesellschaft) o.gesellschaft = v.gesellschaft;
+  if (v.objektId && !k.objektId) o.objektId = v.objektId;
+  if (v.art && v.art !== k.art) o.art = v.art;
+  if (v.faelligAm && !k.faelligAm) o.faelligAm = v.faelligAm;
+  if (v.dateiname && k.datei && v.dateiname !== k.datei.name) o.dateiname = v.dateiname;
+  return o;
+}
+
+/** Vorschlag unter einem Feld: gestrichelt, Klick übernimmt. */
+function VorschlagChip({ text, uebernehmen }: { text: string; uebernehmen: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={uebernehmen}
+      title="Vorschlag aus dem PDF — Klick übernimmt"
+      className="druckbar w-fit max-w-full truncate rounded-full border border-dashed border-[#5E8F7A] px-2.5 py-0.5 text-left text-[0.66rem] text-[#2D5646]"
+    >
+      Vorschlag: {text}
+    </button>
+  );
+}
+
+/**
+ * Vorschau einer Karte: in dieser Sitzung hochgeladen (blob:) oder aus dem
+ * Dateispeicher geholt (Supabase bzw. Browser) — so auch nach dem Neuladen.
+ */
+function useVorschau(k: Backofficekarte): string | null {
+  const da = k.datei?.vorschau ?? null;
+  const name = k.datei?.name ?? null;
+  const [geholt, setGeholt] = useState<string | null>(null);
+  useEffect(() => {
+    if (da || !name) return;
+    let lebt = true;
+    let url: string | null = null;
+    void dateiLesen(`karte:${k.id}`).then((b) => {
+      if (!b || !lebt) return;
+      url = URL.createObjectURL(b);
+      setGeholt(url);
+    });
+    return () => {
+      lebt = false;
+      if (url) URL.revokeObjectURL(url);
+    };
+  }, [k.id, da, name]);
+  return da ?? geholt;
+}
+
+/**
  * Rechnung zu einem gekauften oder verkauften Objekt: als Zeile der
  * Nachberechnung erfassen. Der Beleg geht trotzdem an Qonto.
  */
@@ -1220,7 +1585,8 @@ function AlsNachberechnung({ karte: k }: { karte: Backofficekarte }) {
   const { objekte, aendern } = useObjekte();
   const o = objekte.find((x) => x.id === k.objektId);
   const [erfasst, setErfasst] = useState(false);
-  if (!o) return null;
+  // Die Nachberechnung zieht erst mit S4b in Supabase um.
+  if (!o || DATENQUELLE === "supabase") return null;
   const abschnitte = [
     ...(o.besitzuebergangAm ? [{ id: null as string | null, titel: "Ankauf" }] : []),
     ...o.einheiten

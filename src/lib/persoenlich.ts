@@ -6,7 +6,7 @@
  * Keine Beispielinhalte: Das Board startet mit leeren Kacheln je
  * Startkategorie, Ziele und Ideen leer.
  */
-import { tagIso, montagVon, type Sprintpunkt, type Zeitblock } from "./cockpit";
+import { tagIso, montagVon, type Sprintpunkt } from "./cockpit";
 
 export const STARTKATEGORIEN = [
   "Unternehmen",
@@ -109,7 +109,7 @@ interface AufgabeFuerWoche {
   art: string;
   faelligAm: string | null;
   erledigtAm: string | null;
-  zeitblock?: Zeitblock | null;
+  beginn?: string | null;
 }
 
 /**
@@ -129,7 +129,7 @@ export function wochenstand(
   let erledigt = 0;
   let gesamt = 0;
   for (const a of aufgaben) {
-    if (!a.faelligAm || !(a.zeitblock || a.art === "termin" || a.art === "besichtigung")) continue;
+    if (!a.faelligAm || !(a.beginn || a.art === "termin" || a.art === "besichtigung")) continue;
     if (!inWoche(new Date(a.faelligAm).getTime())) continue;
     gesamt += 1;
     if (a.erledigtAm) erledigt += 1;

@@ -20,6 +20,7 @@ import {
   type Kalkposition,
 } from "../lib/projektabschluss";
 import { cn } from "../lib/utils";
+import { FehltKopf } from "./WasFehltNoch";
 
 const ABSCHNITT = "rounded-2xl border border-linie bg-flaeche";
 
@@ -67,18 +68,16 @@ function Checkliste({ objekt }: { objekt: Objekt }) {
   const heute = new Date().toISOString().slice(0, 10);
   return (
     <section>
-      <div className="flex flex-wrap items-baseline gap-3">
-        <div className="mini-label">Abschluss-Checkliste</div>
-        <span className="zahl text-[0.72rem] text-grau-stark">
-          {s.punkte.filter((p) => p.erledigt).length} von {s.punkte.length}
-        </span>
-        {s.abgeschlossen && (
-          <span className="flex items-center gap-1 text-[0.72rem] font-semibold text-[#0C5E3A]">
-            <CheckCircle2 size={13} /> Projekt abgeschlossen
-            {s.abgeschlossenAm ? ` am ${f.datum(s.abgeschlossenAm)}` : ""}
-          </span>
-        )}
-      </div>
+      <FehltKopf
+        titel="Abschluss-Checkliste"
+        erledigt={s.punkte.filter((p) => p.erledigt).length}
+        gesamt={s.punkte.length}
+        fertigText={
+          s.abgeschlossen
+            ? `Projekt abgeschlossen${s.abgeschlossenAm ? ` am ${f.datum(s.abgeschlossenAm)}` : ""}`
+            : undefined
+        }
+      />
       <ul className={cn(ABSCHNITT, "mt-3 divide-y divide-linie")}>
         {s.punkte.map(({ punkt, erledigt, automatisch, am }) => (
           <li
@@ -137,25 +136,24 @@ function Datenraum({ objekt }: { objekt: Objekt }) {
     });
   return (
     <section>
-      <div className="flex flex-wrap items-center gap-3">
-        <div className="mini-label">Verkaufsunterlagen · Datenraum</div>
-        <span className="zahl text-[0.72rem] text-grau-stark">
-          {v.da} von {v.gesamt}
-        </span>
-        {v.vollstaendig && (
-          <span className="flex items-center gap-1 text-[0.72rem] font-semibold text-[#0C5E3A]">
-            <CheckCircle2 size={13} /> Datenraum vollständig
-          </span>
-        )}
-        <button
-          type="button"
-          disabled
-          title="Phase 2: Freigabe des Drive-Ordners an Vertrieb und AUVERO"
-          className="ml-auto flex items-center gap-1.5 rounded-full border border-dashed border-linie-stark px-3 py-1.5 text-[0.66rem] font-semibold text-grau"
-        >
-          <Share2 size={12} /> Datenraum freigeben · Phase 2
-        </button>
-      </div>
+      <FehltKopf
+        titel="Verkaufsunterlagen · Datenraum"
+        erledigt={v.da}
+        gesamt={v.gesamt}
+        fertigText={v.vollstaendig ? "Datenraum vollständig" : undefined}
+        rechts={
+          <>
+            <button
+              type="button"
+              disabled
+              title="Phase 2: Freigabe des Drive-Ordners an Vertrieb und AUVERO"
+              className="flex items-center gap-1.5 rounded-full border border-dashed border-linie-stark px-3 py-1.5 text-[0.66rem] font-semibold text-grau"
+            >
+              <Share2 size={12} /> Datenraum freigeben · Phase 2
+            </button>
+          </>
+        }
+      />
       <ul className={cn(ABSCHNITT, "mt-3 divide-y divide-linie")}>
         {VERKAUFSUNTERLAGEN.map((u) => {
           const stand = datenraumStand(objekt, u.id);
@@ -209,8 +207,8 @@ function Datenraum({ objekt }: { objekt: Objekt }) {
 
 function Nachkalkulationsblatt({ objekt }: { objekt: Objekt }) {
   const { aendern } = useObjekte();
-  const { vorgaben } = useEinstellungen();
-  const n = nachkalkulation(objekt, vorgaben);
+  const { vorgaben, mfhVorgaben } = useEinstellungen();
+  const n = nachkalkulation(objekt, vorgaben, mfhVorgaben);
   const vorschlag = istVorschlag(objekt);
 
   function setze(id: string, wert: number | null) {

@@ -8,14 +8,14 @@
  * verschiedene Dinge gut können:
  *
  *  - Mit der Maus: die Karte anfassen und in die andere Spalte ziehen.
- *  - Mit dem Finger: die Stufenknöpfe am Kartenfuß. Ziehen über eine seitwärts
- *    scrollende Fläche ist auf dem Telefon unzumutbar — man trifft die Spalte
- *    nicht und scrollt stattdessen die halbe Pipeline weg.
+ *  - Mit dem Finger: das „…“-Menü am Kartenfuß (N13) oder die Stufenleiste im
+ *    Objektfenster. Ziehen über eine seitwärts scrollende Fläche ist auf dem
+ *    Telefon unzumutbar.
  *
- * Auf den Knöpfen steht der volle Name der Zielstufe, nicht ein Kürzel: wer
- * „No Deal“ antippt, muss vorher gelesen haben, was passiert. Und eine
- * Richtung, die es nicht gibt, bekommt keinen blassen Knopf, sondern gar
- * keinen — ein ausgegrauter Knopf ist eine Frage, die niemand gestellt hat.
+ * Der Kartenfuß zeigt den nächsten Schritt mit Datum (Watchlist: die
+ * Wiedervorlage). „Gekauft“ ist eine Einbahnstraße (N15): die Karten dort
+ * tragen ein Schloss, lassen sich nicht ziehen und öffnen das Projekt; die
+ * Spalte zeigt nur die letzten 30 Tage.
  *
  * Beides schreibt dasselbe: `stufeSetzen`. Es gibt keinen zweiten Zustand,
  * den man synchron halten müsste.
@@ -24,7 +24,7 @@
  * eingeklappt: sie soll erreichbar sein, aber die aktive Pipeline nicht
  * verdrängen. Auch eine zugeklappte Spalte nimmt Karten an.
  */
-import { ChevronLeft, ChevronRight, Phone } from "lucide-react";
+import { ChevronRight, Lock, MoreHorizontal, Phone } from "lucide-react";
 import { useState } from "react";
 
 import {
@@ -32,6 +32,8 @@ import {
   STUFEN,
   ansprechpartnerVon,
   f,
+  inPipeline,
+  naechsterSchrittStand,
   type Ankaufsstufe,
   type Objekt,
 } from "../lib/objekte";
@@ -93,7 +95,7 @@ export function ObjektPipeline({
           className="scroll-pipeline flex snap-x snap-mandatory items-start gap-3 overflow-x-auto px-4 pt-5 pb-3 md:cursor-grab md:snap-none md:gap-2 md:px-6"
         >
           {stufen.map((s) => {
-            const spalte = objekte.filter((o) => o.stufe === s);
+            const spalte = objekte.filter((o) => o.stufe === s && inPipeline(o));
             const summe = spalte.reduce((x, o) => x + (o.kaufpreis ?? 0), 0);
             const ziel = ueber === s && zieht !== null;
             const zu = STUFEN[s].bereich === "ablage" && !offeneAblage.has(s);
@@ -203,7 +205,7 @@ export function ObjektPipeline({
                       <Pipelinekarte
                         key={o.id}
                         objekt={o}
-                        stufen={ablauf}
+                        stufen={[...ablauf, "abgesagt"]}
                         verzoegerung={Math.min(i, 8) * 20}
                         haengt={zieht === o.id}
                         beiKlick={() => oeffnen(o.id)}
@@ -250,7 +252,7 @@ function Pipelinekarte({
   beiStufe,
 }: {
   objekt: Objekt;
-  /** Der Ablauf ohne Ablage — daraus kommen die Vor- und Zurück-Knöpfe. */
+  /** Ziele im „…“-Menü: der Ablauf und No Deal. */
   stufen: Ankaufsstufe[];
   verzoegerung: number;
   haengt: boolean;
@@ -259,18 +261,15 @@ function Pipelinekarte({
   beiLoslassen: () => void;
   beiStufe: (neu: Ankaufsstufe) => void;
 }) {
-  const stelle = stufen.indexOf(objekt.stufe);
-  // Aus der Ablage führt der Weg zurück an den Anfang.
-  const zurueck = stelle > 0 ? stufen[stelle - 1] : stelle === -1 ? stufen[0] : null;
-  const vor = stelle >= 0 && stelle < stufen.length - 1 ? stufen[stelle + 1] : null;
   const kontakt = ansprechpartnerVon(objekt);
   const titel = objekt.bezeichnung?.trim() || objekt.strasse;
+  const gesperrt = objekt.stufe === "angekauft";
 
   return (
     <li
-      draggable
-      onDragStart={beiAnfassen}
-      onDragEnd={beiLoslassen}
+      draggable={!gesperrt}
+      onDragStart={gesperrt ? undefined : beiAnfassen}
+      onDragEnd={gesperrt ? undefined : beiLoslassen}
       className={cn(
         // Weiß auf der getönten Spalte, dazu ein feiner Schatten: so liegt die
         // Karte sichtbar im Stapel statt mit ihm zu verschwimmen.
@@ -282,10 +281,16 @@ function Pipelinekarte({
       <button
         type="button"
         onClick={beiKlick}
-        className="block w-full cursor-grab text-left active:cursor-grabbing"
+        title={gesperrt ? "Gekauft — öffnet das Projekt" : undefined}
+        className={cn("block w-full text-left", !gesperrt && "cursor-grab active:cursor-grabbing")}
       >
-        <div className="h-16 w-full overflow-hidden bg-flaeche-hoch">
+        <div className="relative h-16 w-full overflow-hidden bg-flaeche-hoch">
           <Bildflaeche eintrag={objekt.bilder[0] ?? "Kein Bild"} />
+          {gesperrt && (
+            <span className="absolute top-1.5 right-1.5 flex size-5 items-center justify-center rounded-full bg-flaeche/90 text-grau-stark">
+              <Lock size={10} strokeWidth={2.25} />
+            </span>
+          )}
         </div>
 
         <span className="block px-2.5 pt-2">
@@ -315,8 +320,6 @@ function Pipelinekarte({
         </span>
       </button>
 
-      {/* Der Ansprechpartner liegt außerhalb des Kartenknopfs: die Nummer
-          antippen soll anrufen, nicht das Objekt öffnen. */}
       {/* Firma oder Person — bei „Brandt & Partner, Herr Ostermann“ die Firma.
           Das Telefon nur als Symbol, sonst schneidet die schmale Karte den
           Namen ab. Außerhalb des Kartenknopfs: antippen ruft an. */}
@@ -341,53 +344,86 @@ function Pipelinekarte({
         </div>
       )}
 
-      {/* ----- Stufe wechseln ----- */}
-      {/* `gap-px` über dem Linienton zeichnet die Trenner zwischen den Knöpfen
-          mit — ohne eigenes Element, und es bleibt richtig, wenn nur ein Knopf
-          übrig ist. */}
-      {(zurueck || vor) && (
-        <div className="flex gap-px border-t border-linie bg-linie">
-          {zurueck && (
-            <Stufenknopf
-              richtung="zurueck"
-              ziel={zurueck}
-              beiKlick={beiStufe}
-              strasse={objekt.strasse}
-            />
-          )}
-          {vor && (
-            <Stufenknopf richtung="vor" ziel={vor} beiKlick={beiStufe} strasse={objekt.strasse} />
-          )}
-        </div>
-      )}
+      {!gesperrt && <Kartenfuss objekt={objekt} stufen={stufen} beiStufe={beiStufe} />}
     </li>
   );
 }
 
-function Stufenknopf({
-  richtung,
-  ziel,
-  beiKlick,
-  strasse,
+/**
+ * Fuß der Karte (N13): nächster Schritt mit Datum, klein und grau — fehlt er
+ * oder ist er überfällig, ein roter Punkt. Auf der Watchlist die Wiedervorlage.
+ * Rechts das „…“-Menü zum Verschieben, für alle ohne Maus.
+ */
+function Kartenfuss({
+  objekt,
+  stufen,
+  beiStufe,
 }: {
-  richtung: "zurueck" | "vor";
-  ziel: Ankaufsstufe;
-  beiKlick: (neu: Ankaufsstufe) => void;
-  strasse: string;
+  objekt: Objekt;
+  stufen: Ankaufsstufe[];
+  beiStufe: (neu: Ankaufsstufe) => void;
 }) {
-  const Pfeil = richtung === "zurueck" ? ChevronLeft : ChevronRight;
+  const [menue, setMenue] = useState(false);
+  const stand = naechsterSchrittStand(objekt);
+  const rot = stand === "fehlt" || stand === "ueberfaellig";
+  const text =
+    objekt.stufe === "watchlist"
+      ? objekt.wiedervorlageAm
+        ? `Wiedervorlage ${f.datum(objekt.wiedervorlageAm)}`
+        : "Watchlist"
+      : stand === null
+        ? null
+        : stand === "fehlt"
+          ? "Nächster Schritt fehlt"
+          : `${objekt.naechsterSchritt} · ${f.datum(objekt.naechsterSchrittAm!)}`;
 
   return (
-    <button
-      type="button"
-      onClick={() => beiKlick(ziel)}
-      aria-label={`${strasse} auf ${STUFEN[ziel].titel} setzen`}
-      // Nur der Pfeil — der Stufenname passte in die schmale Spalte nie ganz.
-      // Wohin es geht, sagt der Tooltip. 36 px hoch: am Daumen sicher zu treffen.
-      title={`${richtung === "zurueck" ? "Zurück auf" : "Weiter auf"} „${STUFEN[ziel].titel}“`}
-      className="druckbar flex h-9 min-w-0 flex-1 items-center justify-center rounded-none bg-flaeche text-grau-stark hover:text-tinte"
-    >
-      <Pfeil size={15} strokeWidth={2.2} />
-    </button>
+    <div className="border-t border-linie">
+      <div className="flex items-center gap-1.5 py-1 pr-1 pl-2.5">
+        {rot && <span aria-hidden className="size-1.5 shrink-0 rounded-full bg-[#CF4848]" />}
+        <span
+          title={stand === "ueberfaellig" ? `überfällig — ${text}` : (text ?? undefined)}
+          className={cn(
+            "min-w-0 flex-1 truncate text-[0.6rem]",
+            rot ? "text-[#9A2727]" : "text-grau",
+          )}
+        >
+          {text ?? STUFEN[objekt.stufe].titel}
+        </span>
+        <button
+          type="button"
+          onClick={() => setMenue((m) => !m)}
+          aria-label={`${objekt.strasse} verschieben`}
+          aria-expanded={menue}
+          className="druckbar flex size-6 shrink-0 items-center justify-center rounded-full text-grau hover:bg-flaeche-hoch hover:text-tinte"
+        >
+          <MoreHorizontal size={13} strokeWidth={2} />
+        </button>
+      </div>
+      {/* Aufgeklappt unter dem Fuß statt schwebend — Spalte und Karte schneiden nichts ab. */}
+      {menue && (
+        <div role="menu" className="border-t border-linie bg-flaeche-hoch/60 py-1">
+          <p className="px-3 pt-1 pb-1.5 text-[0.56rem] font-semibold tracking-[0.14em] uppercase text-grau">
+            Verschieben nach
+          </p>
+          {stufen
+            .filter((s) => s !== objekt.stufe)
+            .map((s) => (
+              <button
+                key={s}
+                type="button"
+                role="menuitem"
+                onClick={() => {
+                  setMenue(false);
+                  beiStufe(s);
+                }}
+                className="block w-full px-3 py-1.5 text-left text-[0.68rem] text-tinte hover:bg-flaeche"
+              >
+                {STUFEN[s].titel}
+              </button>
+            ))}
+        </div>
+      )}
+    </div>
   );
 }

@@ -160,6 +160,7 @@ export function Anforderungsdialog({
 
 const TON = {
   fehlt: "bg-[#FBE2E2] text-[#9A2727]",
+  teilweise: "bg-[#FBEBD1] text-[#8A5A08]",
   angefordert: "bg-[#FBEBD1] text-[#8A5A08]",
   liegt_vor: "bg-[#DBF2E6] text-[#0C5E3A]",
   entfaellt: "bg-flaeche-hoch text-grau-stark",

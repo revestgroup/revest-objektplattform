@@ -27,6 +27,7 @@ import {
   antwortAdresse,
   vorschlagFuer,
   type Mailaktion,
+  type Mailvorschlag,
   type Postfach,
   type Posteingangsmail,
 } from "../lib/posteingang";
@@ -39,6 +40,7 @@ import {
   type Routinepunkt,
 } from "../lib/routine";
 import { cn } from "../lib/utils";
+import { DATENQUELLE } from "../lib/db/client";
 
 const feld =
   "h-8 w-full min-w-0 rounded-lg border border-linie bg-flaeche px-2.5 text-[0.74rem] text-tinte focus:border-linie-stark focus:outline-none";
@@ -273,13 +275,14 @@ function ZeitBackoffice() {
 /* Posteingang                                                          */
 /* ------------------------------------------------------------------ */
 
+/** Mails vorsortieren und übernehmen — im Cockpit (Backoffice) und auf der Backoffice-Seite (Reiter „Mails“). */
+export function Mailpostfach() {
+  return <Posteingang />;
+}
+
 function Posteingang() {
-  const { mails, mailVorschlagSetzen, mailUebernommen, mailZuruecknehmen, mailLoeschen } =
-    useCockpit();
-  const { objekte, aktivitaetEintragen } = useObjekte();
-  const { anlegen: aufgabeAnlegen } = useAufgaben();
-  const { todoAnlegen, aendern: karteAendern, weiterleiten } = useBackoffice();
-  const { erfassen } = useEingang();
+  const { mails, mailVorschlagSetzen, mailZuruecknehmen, mailLoeschen } = useCockpit();
+  const { objekte } = useObjekte();
   const [formular, setFormular] = useState(false);
   const heute = tagIso(new Date());
 
@@ -296,98 +299,7 @@ function Posteingang() {
     [objekte],
   );
 
-  /** „Übernehmen“: führt den Vorschlag aus. Gesendet wird nichts. */
-  function uebernehmen(m: Posteingangsmail) {
-    const v = m.vorschlag;
-    const o = v.objektId ? objekte.find((x) => x.id === v.objektId) : undefined;
-    const notiz = [`Aus ${m.postfach} · ${m.absender}`, m.text || null]
-      .filter(Boolean)
-      .join("\n\n");
-    if (o) {
-      aktivitaetEintragen(o.id, {
-        art: "mail",
-        text: `Mail an ${m.postfach}: ${m.betreff} (von ${m.absender})`,
-        mail: {
-          richtung: "ein",
-          von: m.absenderEmail ? `${m.absender} <${m.absenderEmail}>` : m.absender,
-          an: `${m.postfach}revest-projekt.de`,
-          betreff: m.betreff,
-          text: m.text,
-        },
-        quelle: "hand",
-      });
-    }
-    const karte = (art = artAusName(m.betreff)) => {
-      const k = todoAnlegen(m.betreff);
-      karteAendern(k.id, {
-        art,
-        objektId: o?.id ?? null,
-        zustaendig: v.zustaendig,
-        notizen: notiz,
-      });
-      return k;
-    };
-    let verweis: string | null = null;
-    if (v.aktion === "eingang") {
-      const r = textAuslesen(`${m.betreff}\n${m.text}`);
-      if (r.strasse) {
-        const id = neueEingangsId();
-        erfassen({
-          id,
-          strasse: r.strasse,
-          plz: r.plz ?? "",
-          stadt: r.stadt ?? "Ulm",
-          stadtteil: null,
-          preis: r.preis,
-          flaeche: r.flaeche,
-          zimmer: r.zimmer,
-          objektart: r.objektart,
-          absender: r.absender ?? m.absender,
-          absenderEmail: r.absenderEmail ?? m.absenderEmail,
-          kontaktId: null,
-          eingangAm: m.eingangAm,
-          quelle: r.quelle,
-          expose: null,
-          mailtext: m.text || m.betreff,
-          status: "offen",
-          grund: null,
-          objektId: null,
-          gesichtetAm: null,
-        });
-        verweis = "Ankauf-Eingang";
-      } else {
-        // Ohne erkennbare Adresse lieber eine Karte als ein leeres Angebot.
-        const k = todoAnlegen(`Angebot im Ankauf-Eingang erfassen: ${m.betreff}`);
-        karteAendern(k.id, { notizen: notiz });
-        verweis = "Karte: Angebot erfassen";
-      }
-    } else if (v.aktion === "qonto") {
-      const k = karte("rechnung");
-      weiterleiten(k.id, "qonto", `Aus ${m.postfach}: ${m.absender}`);
-      verweis = "Karte → Qonto";
-    } else if (v.aktion === "karte") {
-      karte();
-      verweis = "Backoffice-Karte";
-    } else if (v.aktion === "aufgabe") {
-      const frist = v.frist ?? tagIso(new Date(Date.now() + 7 * 86_400_000));
-      aufgabeAnlegen({
-        titel: m.betreff,
-        beschreibung: notiz,
-        objektId: o?.id ?? null,
-        art: "sonst",
-        dringlichkeit: "normal",
-        faelligAm: new Date(frist).toISOString(),
-        zustaendig: v.zustaendig,
-      });
-      verweis = `Aufgabe bis ${frist.split("-").reverse().join(".")}`;
-    } else if (v.aktion === "antwort") {
-      window.open(antwortAdresse(m), "_blank", "noopener");
-      verweis = "Antwort-Entwurf geöffnet";
-    } else {
-      verweis = "abgelegt";
-    }
-    mailUebernommen(m.id, verweis);
-  }
+  const uebernehmen = useMailUebernehmen();
 
   return (
     <Karte
@@ -510,8 +422,13 @@ function Posteingang() {
                       className={feld}
                     >
                       {(Object.keys(MAILAKTIONEN) as Mailaktion[]).map((a) => (
-                        <option key={a} value={a}>
+                        <option
+                          key={a}
+                          value={a}
+                          disabled={DATENQUELLE === "supabase" && a === "eingang"}
+                        >
                           {MAILAKTIONEN[a]}
+                          {DATENQUELLE === "supabase" && a === "eingang" ? " (folgt)" : ""}
                         </option>
                       ))}
                     </select>
@@ -743,4 +660,113 @@ function VonTimo() {
       </ul>
     </Karte>
   );
+}
+
+/**
+ * „Übernehmen“: führt den Vorschlag einer Mail aus (Ankauf-Eingang, Qonto,
+ * Karte, Aufgabe, Antwort-Entwurf, Ablage) und schreibt bei gewähltem Objekt
+ * in dessen Verlauf. Gesendet wird nichts. Auch für den Eingang (V6).
+ */
+export function useMailUebernehmen() {
+  const { mailUebernommen } = useCockpit();
+  const { objekte, aktivitaetEintragen } = useObjekte();
+  const { anlegen: aufgabeAnlegen } = useAufgaben();
+  const { todoAnlegen, aendern: karteAendern, weiterleiten } = useBackoffice();
+  const { erfassen } = useEingang();
+  return function uebernehmen(m: Posteingangsmail, anders?: Partial<Mailvorschlag>) {
+    const gewuenscht = { ...m.vorschlag, ...anders };
+    // Modus supabase: Der Ankauf-Eingang zieht erst mit S4b um — bis dahin wird daraus eine Karte.
+    const v =
+      DATENQUELLE === "supabase" && gewuenscht.aktion === "eingang"
+        ? { ...gewuenscht, aktion: "karte" as const }
+        : gewuenscht;
+    const o = v.objektId ? objekte.find((x) => x.id === v.objektId) : undefined;
+    const notiz = [`Aus ${m.postfach} · ${m.absender}`, m.text || null]
+      .filter(Boolean)
+      .join("\n\n");
+    if (o) {
+      aktivitaetEintragen(o.id, {
+        art: "mail",
+        text: `Mail an ${m.postfach}: ${m.betreff} (von ${m.absender})`,
+        mail: {
+          richtung: "ein",
+          von: m.absenderEmail ? `${m.absender} <${m.absenderEmail}>` : m.absender,
+          an: `${m.postfach}revest-projekt.de`,
+          betreff: m.betreff,
+          text: m.text,
+        },
+        quelle: "hand",
+      });
+    }
+    const karte = (art = artAusName(m.betreff)) => {
+      const k = todoAnlegen(m.betreff);
+      karteAendern(k.id, {
+        art,
+        objektId: o?.id ?? null,
+        zustaendig: v.zustaendig,
+        notizen: notiz,
+      });
+      return k;
+    };
+    let verweis: string | null = null;
+    if (v.aktion === "eingang") {
+      const r = textAuslesen(`${m.betreff}\n${m.text}`);
+      if (r.strasse) {
+        const id = neueEingangsId();
+        erfassen({
+          id,
+          strasse: r.strasse,
+          plz: r.plz ?? "",
+          stadt: r.stadt ?? "Ulm",
+          stadtteil: null,
+          preis: r.preis,
+          flaeche: r.flaeche,
+          zimmer: r.zimmer,
+          objektart: r.objektart,
+          absender: r.absender ?? m.absender,
+          absenderEmail: r.absenderEmail ?? m.absenderEmail,
+          kontaktId: null,
+          eingangAm: m.eingangAm,
+          quelle: r.quelle,
+          expose: null,
+          mailtext: m.text || m.betreff,
+          status: "offen",
+          grund: null,
+          objektId: null,
+          gesichtetAm: null,
+        });
+        verweis = "Ankauf-Eingang";
+      } else {
+        // Ohne erkennbare Adresse lieber eine Karte als ein leeres Angebot.
+        const k = todoAnlegen(`Angebot im Ankauf-Eingang erfassen: ${m.betreff}`);
+        karteAendern(k.id, { notizen: notiz });
+        verweis = "Karte: Angebot erfassen";
+      }
+    } else if (v.aktion === "qonto") {
+      const k = karte("rechnung");
+      weiterleiten(k.id, "qonto", `Aus ${m.postfach}: ${m.absender}`);
+      verweis = "Karte → Qonto";
+    } else if (v.aktion === "karte") {
+      karte();
+      verweis = "Backoffice-Karte";
+    } else if (v.aktion === "aufgabe") {
+      const frist = v.frist ?? tagIso(new Date(Date.now() + 7 * 86_400_000));
+      aufgabeAnlegen({
+        titel: m.betreff,
+        beschreibung: notiz,
+        objektId: o?.id ?? null,
+        art: "sonst",
+        dringlichkeit: "normal",
+        faelligAm: new Date(frist).toISOString(),
+        zustaendig: v.zustaendig,
+      });
+      verweis = `Aufgabe bis ${frist.split("-").reverse().join(".")}`;
+    } else if (v.aktion === "antwort") {
+      window.open(antwortAdresse(m), "_blank", "noopener");
+      verweis = "Antwort-Entwurf geöffnet";
+    } else {
+      verweis = "abgelegt";
+    }
+    mailUebernommen(m.id, verweis);
+  };
 }

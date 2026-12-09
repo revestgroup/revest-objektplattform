@@ -22,7 +22,6 @@ import {
   AKTIVITAETSFILTER,
   MAILVORLAGEN,
   TERMINARTEN_AKTIVITAET,
-  anredeFuer,
   antwortBetreff,
   fremdesKuerzel,
   kategorieVon,
@@ -30,8 +29,12 @@ import {
   nachMonaten,
   telefonatText,
   terminText,
+  anredeFuerEmpfaenger,
+  eintraegeFuerKontakt,
   type Aktivitaetsfilter,
+  type Kontakteintrag,
 } from "../lib/aktivitaeten";
+import { anzeigename, objekteVon, type Kontaktdatensatz } from "../lib/kontakte";
 import { useAufgaben } from "../lib/aufgabenStore";
 import { useAuth } from "../lib/auth";
 import { mailtextAuslesen } from "../lib/mailToBoard";
@@ -49,8 +52,9 @@ import { Dialog } from "./Dialog";
 type Aktion = "mail" | "telefonat" | "notiz" | "termin" | "einfuegen";
 
 /** Kürzel des Objekts — fehlt es, bekommt das Objekt jetzt seinen Vorschlag. */
-function useKuerzel(objekt: Objekt): { kuerzel: string; sichern: () => void } {
+function useKuerzel(objekt: Objekt | null): { kuerzel: string | null; sichern: () => void } {
   const { objekte, aendern } = useObjekte();
+  if (!objekt) return { kuerzel: null, sichern: () => {} };
   const kuerzel =
     objekt.kuerzel ?? kuerzelVorschlag(objekt.strasse, andereKuerzel(objekte, objekt.id));
   return {
@@ -62,10 +66,97 @@ function useKuerzel(objekt: Objekt): { kuerzel: string; sichern: () => void } {
 }
 
 /* ------------------------------------------------------------------ */
+/* Bezug: Objekt und/oder Kontakt (V5)                                  */
+/* ------------------------------------------------------------------ */
+
+type Teil = Omit<Verlaufseintrag, "id" | "zeitpunkt"> & { zeitpunkt?: string };
+
+/**
+ * Wohin ein Eintrag gehört. Am Objekt: das Objekt. Am Kontakt: wahlweise eines
+ * seiner Objekte (dann im Verlauf des Objekts, mit Kontakt-Verweis) oder nur
+ * der Kontakt. Beteiligte Kontakte werden über E-Mail bzw. Name im Register
+ * gesucht und als `kontaktIds` mitgeschrieben.
+ */
+function useBezug(objektStart: Objekt | null, kontakt?: Kontaktdatensatz | null) {
+  const {
+    objekte,
+    objekt: finde,
+    register,
+    aktivitaetEintragen,
+    kontaktAktivitaetEintragen,
+  } = useObjekte();
+  const seine = kontakt ? objekteVon(kontakt.id, objekte).map((x) => x.objekt) : [];
+  const [objektId, setObjektId] = useState<string>(
+    objektStart?.id ?? (seine.length === 1 ? seine[0].id : ""),
+  );
+  const objekt = objektStart ?? (objektId ? (finde(objektId) ?? null) : null);
+
+  function beteiligte(t: { email?: string | null; name?: string | null }): string[] {
+    const ids = new Set<string>();
+    if (kontakt) ids.add(kontakt.id);
+    const mail = t.email?.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0]?.toLowerCase();
+    const name = t.name?.trim().toLowerCase();
+    for (const r of register) {
+      if (mail && r.email?.toLowerCase() === mail) ids.add(r.id);
+      else if (
+        name &&
+        (r.name.trim().toLowerCase() === name || anzeigename(r).toLowerCase() === name)
+      )
+        ids.add(r.id);
+    }
+    return [...ids];
+  }
+
+  function eintragen(teil: Teil, wer: { email?: string | null; name?: string | null } = {}) {
+    const kontaktIds = beteiligte(wer);
+    if (objekt) aktivitaetEintragen(objekt.id, kontaktIds.length ? { ...teil, kontaktIds } : teil);
+    else if (kontakt) kontaktAktivitaetEintragen(kontakt.id, { ...teil, kontaktIds });
+  }
+
+  const auswahl = kontakt && !objektStart && (
+    <Feld titel="Zu welchem Objekt?">
+      <select className={FELD} value={objektId} onChange={(e) => setObjektId(e.target.value)}>
+        <option value="">— ohne Objekt, nur am Kontakt —</option>
+        {seine.length > 0 && (
+          <optgroup label="Objekte des Kontakts">
+            {seine.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.kuerzel ? `[${o.kuerzel}] ` : ""}
+                {o.bezeichnung?.trim() || o.strasse}
+              </option>
+            ))}
+          </optgroup>
+        )}
+        <optgroup label="Weitere Objekte">
+          {objekte
+            .filter((o) => !seine.some((x) => x.id === o.id))
+            .map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.kuerzel ? `[${o.kuerzel}] ` : ""}
+                {o.bezeichnung?.trim() || o.strasse}
+              </option>
+            ))}
+        </optgroup>
+      </select>
+    </Feld>
+  );
+
+  return { objekt, auswahl, eintragen, kontakt: kontakt ?? null, register };
+}
+
+/* ------------------------------------------------------------------ */
 /* Schnellknöpfe                                                        */
 /* ------------------------------------------------------------------ */
 
-export function Schnellknoepfe({ objekt, kompakt }: { objekt: Objekt; kompakt?: boolean }) {
+export function Schnellknoepfe({
+  objekt = null,
+  kontakt,
+  kompakt,
+}: {
+  objekt?: Objekt | null;
+  kontakt?: Kontaktdatensatz | null;
+  kompakt?: boolean;
+}) {
   const [offen, setOffen] = useState<Aktion | null>(null);
   const knopf = (aktion: Aktion, Zeichen: typeof Mail, titel: string, haupt?: boolean) => (
     <button
@@ -89,11 +180,21 @@ export function Schnellknoepfe({ objekt, kompakt }: { objekt: Objekt; kompakt?: 
         {knopf("termin", CalendarPlus, "Termin")}
         {!kompakt && knopf("einfuegen", Clipboard, "Mail einfügen")}
       </div>
-      {offen === "mail" && <NeueMail objekt={objekt} schliessen={() => setOffen(null)} />}
-      {offen === "telefonat" && <Telefonat objekt={objekt} schliessen={() => setOffen(null)} />}
-      {offen === "notiz" && <Notiz objekt={objekt} schliessen={() => setOffen(null)} />}
-      {offen === "termin" && <Termin objekt={objekt} schliessen={() => setOffen(null)} />}
-      {offen === "einfuegen" && <MailEinfuegen objekt={objekt} schliessen={() => setOffen(null)} />}
+      {offen === "mail" && (
+        <NeueMail objekt={objekt} kontakt={kontakt} schliessen={() => setOffen(null)} />
+      )}
+      {offen === "telefonat" && (
+        <Telefonat objekt={objekt} kontakt={kontakt} schliessen={() => setOffen(null)} />
+      )}
+      {offen === "notiz" && (
+        <Notiz objekt={objekt} kontakt={kontakt} schliessen={() => setOffen(null)} />
+      )}
+      {offen === "termin" && (
+        <Termin objekt={objekt} kontakt={kontakt} schliessen={() => setOffen(null)} />
+      )}
+      {offen === "einfuegen" && (
+        <MailEinfuegen objekt={objekt} kontakt={kontakt} schliessen={() => setOffen(null)} />
+      )}
     </>
   );
 }
@@ -145,41 +246,68 @@ function Fuss({
 }
 
 /** Kontakte des Objekts mit E-Mail — als Empfänger-Vorschläge. */
-function mitEmail(o: Objekt) {
-  return o.kontakte.filter((k) => k.email);
+function mitEmail(o: Objekt | null) {
+  return o ? o.kontakte.filter((k) => k.email) : [];
 }
 
 function NeueMail({
-  objekt,
+  objekt: objektStart,
+  kontakt,
   schliessen,
   antwortAuf,
 }: {
-  objekt: Objekt;
+  objekt: Objekt | null;
+  kontakt?: Kontaktdatensatz | null;
   schliessen: () => void;
   antwortAuf?: Verlaufseintrag;
 }) {
-  const { aktivitaetEintragen } = useObjekte();
+  const { objekt, auswahl, eintragen, register } = useBezug(objektStart, kontakt);
   const { nutzer } = useAuth();
   const { kuerzel, sichern } = useKuerzel(objekt);
   const absender = nutzer?.name ?? "Timo Birk";
   const kontakte = mitEmail(objekt);
   const start = antwortAuf?.mail?.von
     ? (antwortAuf.mail.von.match(/[\w.+-]+@[\w-]+(?:\.[\w-]+)+/)?.[0] ?? "")
-    : (kontakte.find((k) => k.rolle === "makler")?.email ?? kontakte[0]?.email ?? "");
+    : (kontakt?.email ??
+      kontakte.find((k) => k.rolle === "makler")?.email ??
+      kontakte[0]?.email ??
+      "");
   const [an, setAn] = useState(start);
-  const [vorlage, setVorlage] = useState(antwortAuf ? "frei" : "frei");
-  const name = () => objekt.kontakte.find((k) => k.email === an)?.name ?? null;
-  const fuellen = (id: string) => {
-    const v = MAILVORLAGEN.find((x) => x.id === id) ?? MAILVORLAGEN[0];
+  const [vorlage, setVorlage] = useState("frei");
+  // Anrede aus dem Register (Briefanrede), sonst aus dem Namen am Objekt.
+  const anrede = (empf: string) =>
+    anredeFuerEmpfaenger(
+      empf,
+      register,
+      objekt?.kontakte.find((k) => k.email === empf)?.name ?? kontakt?.name ?? null,
+    );
+  const fuellen = (id: string, empf: string = an, o: Objekt | null = objekt) => {
+    const v =
+      (o ? MAILVORLAGEN : MAILVORLAGEN.filter((x) => x.id === "frei")).find((x) => x.id === id) ??
+      MAILVORLAGEN[0];
+    const k = o ? (o.kuerzel ?? kuerzel) : null;
     return {
       betreff: antwortAuf
-        ? antwortBetreff(antwortAuf.mail?.betreff ?? null, kuerzel)
-        : mitKuerzel(v.betreff(objekt), kuerzel),
-      text: v.text({ ...objekt, kuerzel }, anredeFuer(name()), absender),
+        ? antwortBetreff(antwortAuf.mail?.betreff ?? null, k)
+        : o
+          ? mitKuerzel(v.betreff(o), k)
+          : "",
+      text: v.text(o ? { ...o, kuerzel: k } : (null as unknown as Objekt), anrede(empf), absender),
     };
   };
   const [betreff, setBetreff] = useState(() => fuellen("frei").betreff);
   const [text, setText] = useState(() => fuellen("frei").text);
+  const [geaendert, setGeaendert] = useState(false);
+  // Objekt am Kontakt gewechselt: Betreff und Anrede neu, solange noch nichts getippt ist.
+  const [letztesObjekt, setLetztesObjekt] = useState(objekt?.id ?? null);
+  if ((objekt?.id ?? null) !== letztesObjekt) {
+    setLetztesObjekt(objekt?.id ?? null);
+    if (!geaendert) {
+      const neu = fuellen(vorlage, an, objekt);
+      setBetreff(neu.betreff);
+      setText(neu.text);
+    }
+  }
 
   return (
     <Dialog
@@ -188,13 +316,18 @@ function NeueMail({
       schliessen={schliessen}
     >
       <div className="flex flex-col gap-2.5">
+        {auswahl}
         <div className="grid gap-2.5 sm:grid-cols-2">
           <Feld titel="An">
             <input
               className={FELD}
               list="mail-empfaenger"
               value={an}
-              onChange={(e) => setAn(e.target.value)}
+              onChange={(e) => {
+                setAn(e.target.value);
+                // Anrede folgt dem Empfänger, solange der Text unverändert ist.
+                if (!geaendert) setText(fuellen(vorlage, e.target.value).text);
+              }}
             />
             <datalist id="mail-empfaenger">
               {kontakte.map((k) => (
@@ -204,7 +337,7 @@ function NeueMail({
               ))}
             </datalist>
           </Feld>
-          {!antwortAuf && (
+          {!antwortAuf && objekt && (
             <Feld titel="Vorlage">
               <select
                 className={FELD}
@@ -226,14 +359,24 @@ function NeueMail({
           )}
         </div>
         <Feld titel="Betreff">
-          <input className={FELD} value={betreff} onChange={(e) => setBetreff(e.target.value)} />
+          <input
+            className={FELD}
+            value={betreff}
+            onChange={(e) => {
+              setBetreff(e.target.value);
+              setGeaendert(true);
+            }}
+          />
         </Feld>
         <Feld titel="Text">
           <textarea
             rows={10}
             className={TEXTFELD}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => {
+              setText(e.target.value);
+              setGeaendert(true);
+            }}
           />
         </Feld>
       </div>
@@ -244,11 +387,14 @@ function NeueMail({
           const q = new URLSearchParams({ view: "cm", fs: "1", to: an, su: betreff, body: text });
           window.open(`https://mail.google.com/mail/?${q.toString()}`, "_blank", "noopener");
           sichern();
-          aktivitaetEintragen(objekt.id, {
-            art: "mail",
-            text: `Mail-Entwurf an ${an || "?"}: ${betreff}`,
-            mail: { richtung: "aus", von: absender, an: an || null, betreff, text },
-          });
+          eintragen(
+            {
+              art: "mail",
+              text: `Mail-Entwurf an ${an || "?"}: ${betreff}`,
+              mail: { richtung: "aus", von: absender, an: an || null, betreff, text },
+            },
+            { email: an },
+          );
           schliessen();
         }}
       />
@@ -256,15 +402,23 @@ function NeueMail({
   );
 }
 
-function Telefonat({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void }) {
-  const { aktivitaetEintragen } = useObjekte();
+function Telefonat({
+  objekt: objektStart,
+  kontakt,
+  schliessen,
+}: {
+  objekt: Objekt | null;
+  kontakt?: Kontaktdatensatz | null;
+  schliessen: () => void;
+}) {
+  const { objekt, auswahl, eintragen } = useBezug(objektStart, kontakt);
   const { anlegen } = useAufgaben();
   // Makler zuerst — mit ihm telefoniert man im Ankauf am häufigsten.
-  const namen = [...objekt.kontakte]
+  const namen = [...(objekt?.kontakte ?? [])]
     .sort((x, y) => Number(y.rolle === "makler") - Number(x.rolle === "makler"))
     .map((k) => k.name)
     .filter(Boolean);
-  const [mit, setMit] = useState(namen[0] ?? "");
+  const [mit, setMit] = useState(kontakt ? anzeigename(kontakt) : (namen[0] ?? ""));
   const [ergebnis, setErgebnis] = useState("");
   const [wiedervorlage, setWiedervorlage] = useState("");
 
@@ -275,6 +429,7 @@ function Telefonat({ objekt, schliessen }: { objekt: Objekt; schliessen: () => v
       schliessen={schliessen}
     >
       <div className="flex flex-col gap-2.5">
+        {auswahl}
         <Feld titel="Mit wem">
           <input
             className={FELD}
@@ -317,16 +472,12 @@ function Telefonat({ objekt, schliessen }: { objekt: Objekt; schliessen: () => v
             ergebnis: ergebnis.trim(),
             wiedervorlage: wiedervorlage || null,
           };
-          aktivitaetEintragen(objekt.id, {
-            art: "telefonat",
-            text: telefonatText(t),
-            telefonat: t,
-          });
+          eintragen({ art: "telefonat", text: telefonatText(t), telefonat: t }, { name: t.mit });
           if (t.wiedervorlage) {
             anlegen({
               titel: `Wiedervorlage: ${t.mit || "Telefonat"}`,
               beschreibung: t.ergebnis || null,
-              objektId: objekt.id,
+              objektId: objekt?.id ?? null,
               art: "anruf",
               dringlichkeit: "normal",
               faelligAm: new Date(t.wiedervorlage).toISOString(),
@@ -339,8 +490,17 @@ function Telefonat({ objekt, schliessen }: { objekt: Objekt; schliessen: () => v
   );
 }
 
-function Notiz({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void }) {
-  const { notizAnhaengen } = useObjekte();
+function Notiz({
+  objekt: objektStart,
+  kontakt,
+  schliessen,
+}: {
+  objekt: Objekt | null;
+  kontakt?: Kontaktdatensatz | null;
+  schliessen: () => void;
+}) {
+  const { notizAnhaengen, kontaktNotiz } = useObjekte();
+  const { objekt, auswahl, eintragen } = useBezug(objektStart, kontakt);
   const [text, setText] = useState("");
   return (
     <Dialog
@@ -348,6 +508,7 @@ function Notiz({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void 
       unterzeile="Erscheint in der Zeitleiste und in der Übersicht."
       schliessen={schliessen}
     >
+      {auswahl && <div className="mb-2.5">{auswahl}</div>}
       <textarea
         autoFocus
         rows={5}
@@ -361,7 +522,10 @@ function Notiz({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void 
         titel="Eintragen"
         aus={!text.trim()}
         los={() => {
-          notizAnhaengen(objekt.id, text.trim());
+          // Am Objekt wie bisher; am Kontakt ohne Objekt als Kontakt-Notiz.
+          if (objekt && kontakt) eintragen({ art: "notiz", text: text.trim() });
+          else if (objekt) notizAnhaengen(objekt.id, text.trim());
+          else if (kontakt) kontaktNotiz(kontakt.id, text.trim());
           schliessen();
         }}
       />
@@ -369,15 +533,23 @@ function Notiz({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void 
   );
 }
 
-function Termin({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void }) {
-  const { aktivitaetEintragen } = useObjekte();
+function Termin({
+  objekt: objektStart,
+  kontakt,
+  schliessen,
+}: {
+  objekt: Objekt | null;
+  kontakt?: Kontaktdatensatz | null;
+  schliessen: () => void;
+}) {
+  const { objekt, auswahl, eintragen } = useBezug(objektStart, kontakt);
   const { anlegen } = useAufgaben();
   const [art, setArt] = useState<keyof typeof TERMINARTEN_AKTIVITAET>("besichtigung");
   const [datum, setDatum] = useState(() =>
     new Date(Date.now() + 86_400_000).toISOString().slice(0, 10),
   );
   const [uhrzeit, setUhrzeit] = useState("");
-  const [ort, setOrt] = useState(`${objekt.strasse}, ${objekt.stadt}`);
+  const [ort, setOrt] = useState(objekt ? `${objekt.strasse}, ${objekt.stadt}` : "");
 
   return (
     <Dialog
@@ -385,6 +557,7 @@ function Termin({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void
       unterzeile="Erscheint in der Zeitleiste und auf der Startseite unter „Termine“."
       schliessen={schliessen}
     >
+      {auswahl && <div className="mb-2.5">{auswahl}</div>}
       <div className="grid gap-2.5 sm:grid-cols-3">
         <Feld titel="Art">
           <select
@@ -432,11 +605,11 @@ function Termin({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void
             uhrzeit: uhrzeit || null,
             ort: ort.trim() || null,
           };
-          aktivitaetEintragen(objekt.id, { art: "termin", text: terminText(t), termin: t });
+          eintragen({ art: "termin", text: terminText(t), termin: t });
           anlegen({
-            titel: `${t.art} ${objekt.strasse}${t.uhrzeit ? ` · ${t.uhrzeit}` : ""}`,
+            titel: `${t.art} ${objekt?.strasse ?? (kontakt ? anzeigename(kontakt) : "")}${t.uhrzeit ? ` · ${t.uhrzeit}` : ""}`,
             beschreibung: t.ort,
-            objektId: objekt.id,
+            objektId: objekt?.id ?? null,
             art: art === "besichtigung" ? "besichtigung" : "termin",
             dringlichkeit: "normal",
             faelligAm: new Date(`${datum}T${uhrzeit || "09:00"}`).toISOString(),
@@ -448,8 +621,16 @@ function Termin({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void
   );
 }
 
-function MailEinfuegen({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void }) {
-  const { aktivitaetEintragen } = useObjekte();
+function MailEinfuegen({
+  objekt: objektStart,
+  kontakt,
+  schliessen,
+}: {
+  objekt: Objekt | null;
+  kontakt?: Kontaktdatensatz | null;
+  schliessen: () => void;
+}) {
+  const { objekt, auswahl, eintragen } = useBezug(objektStart, kontakt);
   const [roh, setRoh] = useState("");
   const erkannt = useMemo(() => (roh.trim() ? mailtextAuslesen(roh) : null), [roh]);
   const [von, setVon] = useState<string | null>(null);
@@ -465,7 +646,7 @@ function MailEinfuegen({ objekt, schliessen }: { objekt: Objekt; schliessen: () 
   const b = betreff ?? erkannt?.betreff ?? "";
   const d =
     datum ?? (erkannt?.datum ? erkannt.datum.slice(0, 10) : new Date().toISOString().slice(0, 10));
-  const fremd = fremdesKuerzel(b, objekt.kuerzel ?? null);
+  const fremd = fremdesKuerzel(b, objekt?.kuerzel ?? null);
 
   return (
     <Dialog
@@ -473,6 +654,7 @@ function MailEinfuegen({ objekt, schliessen }: { objekt: Objekt; schliessen: () 
       unterzeile="Text aus dem Mailprogramm kopieren — Absender, Datum und Betreff werden erkannt."
       schliessen={schliessen}
     >
+      {auswahl && <div className="mb-2.5">{auswahl}</div>}
       <textarea
         autoFocus
         rows={8}
@@ -512,22 +694,25 @@ function MailEinfuegen({ objekt, schliessen }: { objekt: Objekt; schliessen: () 
         aus={!erkannt}
         los={() => {
           if (!erkannt) return;
-          aktivitaetEintragen(objekt.id, {
-            art: "mail",
-            // Erkannte Uhrzeit behalten, solange niemand den Tag geändert hat.
-            zeitpunkt:
-              datum === null && erkannt.datum
-                ? erkannt.datum
-                : new Date(`${d}T12:00`).toISOString(),
-            text: `Mail von ${v || "?"}: ${b || "(ohne Betreff)"}`,
-            mail: {
-              richtung: "ein",
-              von: v || null,
-              an: null,
-              betreff: b || null,
-              text: erkannt.text,
+          eintragen(
+            {
+              art: "mail",
+              // Erkannte Uhrzeit behalten, solange niemand den Tag geändert hat.
+              zeitpunkt:
+                datum === null && erkannt.datum
+                  ? erkannt.datum
+                  : new Date(`${d}T12:00`).toISOString(),
+              text: `Mail von ${v || "?"}: ${b || "(ohne Betreff)"}`,
+              mail: {
+                richtung: "ein",
+                von: v || null,
+                an: null,
+                betreff: b || null,
+                text: erkannt.text,
+              },
             },
-          });
+            { email: v },
+          );
           schliessen();
         }}
       />
@@ -555,7 +740,20 @@ const ART_ZEICHEN: Partial<Record<Verlaufseintrag["art"], typeof Mail>> = {
   termin: CalendarPlus,
 };
 
-function Eintrag({ e, objekt, letzter }: { e: Verlaufseintrag; objekt: Objekt; letzter: boolean }) {
+function Eintrag({
+  e,
+  objekt,
+  letzter,
+  kontakt,
+  etikett,
+}: {
+  e: Verlaufseintrag;
+  objekt: Objekt | null;
+  letzter: boolean;
+  /** Am Kontakt: Antworten geht an ihn, das Objekt zeigt ein Etikett. */
+  kontakt?: Kontaktdatensatz | null;
+  etikett?: ReactNode;
+}) {
   const [mehr, setMehr] = useState(false);
   const [antwort, setAntwort] = useState(false);
   const Zeichen = ART_ZEICHEN[e.art];
@@ -587,6 +785,7 @@ function Eintrag({ e, objekt, letzter }: { e: Verlaufseintrag; objekt: Objekt; l
             {e.mail && (e.mail.richtung === "ein" ? " · eingehend" : " · ausgehend")}
           </span>
           <span className="zahl text-[0.62rem] text-grau">{f.datumZeit(e.zeitpunkt)}</span>
+          {etikett}
         </div>
         {e.mail ? (
           <div className="mt-1 rounded-xl border border-linie bg-flaeche px-3 py-2">
@@ -643,7 +842,14 @@ function Eintrag({ e, objekt, letzter }: { e: Verlaufseintrag; objekt: Objekt; l
           </p>
         )}
       </div>
-      {antwort && <NeueMail objekt={objekt} antwortAuf={e} schliessen={() => setAntwort(false)} />}
+      {antwort && (
+        <NeueMail
+          objekt={objekt}
+          kontakt={kontakt}
+          antwortAuf={e}
+          schliessen={() => setAntwort(false)}
+        />
+      )}
     </li>
   );
 }
@@ -750,7 +956,7 @@ export function AktivitaetenSpalte({
         onChange={(e) => setKurz(e.target.value)}
         onBlur={kurzSpeichern}
         placeholder="Das Wesentliche in einer Zeile, z. B. „18k für TG locker, eigenes Grundbuch TG?“"
-        className="mt-2.5 w-full resize-y rounded-xl border border-[#EFD9A6] bg-[#FDF8EC] px-3.5 py-2.5 text-[0.8rem] leading-relaxed text-tinte placeholder:text-grau focus:border-[#E0B85C] focus:outline-none"
+        className="mt-2.5 w-full resize-y rounded-xl border border-linie bg-grund px-3.5 py-2.5 text-[0.8rem] leading-relaxed text-tinte placeholder:text-grau focus:border-linie-stark focus:outline-none"
       />
 
       <div className="mt-7 flex items-baseline justify-between">
@@ -786,5 +992,100 @@ export function AktivitaetenSpalte({
         </div>
       )}
     </section>
+  );
+}
+
+/* ------------------------------------------------------------------ */
+/* Am Kontakt (V5)                                                      */
+/* ------------------------------------------------------------------ */
+
+/**
+ * „Mail & Aktivitäten“ am Kontakt: dieselbe Leiste und Zeitleiste wie am
+ * Objekt, über alle Objekte dieser Person — jeder Eintrag mit Objekt-Etikett.
+ * Die Notizen am Kontakt stehen mit darin.
+ */
+export function KontaktAktivitaeten({
+  kontakt,
+  oeffneObjekt,
+}: {
+  kontakt: Kontaktdatensatz;
+  oeffneObjekt: (o: Objekt) => void;
+}) {
+  const { objekte, objekt: finde } = useObjekte();
+  const [filter, setFilter] = useState<Aktivitaetsfilter>("alle");
+  const alle = useMemo(() => eintraegeFuerKontakt(kontakt, objekte), [kontakt, objekte]);
+  const gruppen = useMemo(() => nachMonaten(alle, filter), [alle, filter]);
+
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Schnellknoepfe kontakt={kontakt} kompakt />
+      </div>
+      <div className="mt-3 flex flex-wrap gap-1.5">
+        {(Object.keys(AKTIVITAETSFILTER) as Aktivitaetsfilter[])
+          .filter((k) => k !== "system")
+          .map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setFilter(k)}
+              aria-pressed={filter === k}
+              className={cn(
+                "druckbar rounded-full border px-2.5 py-0.5 text-[0.64rem]",
+                filter === k
+                  ? "border-tinte bg-tinte text-grund"
+                  : "border-linie bg-flaeche text-grau-stark",
+              )}
+            >
+              {AKTIVITAETSFILTER[k]}
+            </button>
+          ))}
+      </div>
+      {gruppen.length === 0 ? (
+        <p className="py-8 text-[0.74rem] text-grau">
+          Noch nichts mit dieser Person. Mails, Telefonate und Notizen erscheinen hier — auch die an
+          ihren Objekten.
+        </p>
+      ) : (
+        gruppen.map((g) => (
+          <section key={g.schluessel} className="mt-4">
+            <h3 className="mb-2.5 text-[0.62rem] font-semibold tracking-[0.18em] uppercase text-grau-stark">
+              {g.titel}
+            </h3>
+            <ol>
+              {g.eintraege.map((e, i) => {
+                const objektId = (e as Kontakteintrag).objektId;
+                const o = objektId ? (finde(objektId) ?? null) : null;
+                return (
+                  <Eintrag
+                    key={`${objektId ?? "k"}-${e.id}`}
+                    e={e}
+                    objekt={o}
+                    kontakt={kontakt}
+                    letzter={i === g.eintraege.length - 1}
+                    etikett={
+                      o ? (
+                        <button
+                          type="button"
+                          onClick={() => oeffneObjekt(o)}
+                          title={`${o.strasse}, ${o.stadt} öffnen`}
+                          className="druckbar rounded-full bg-[#E2EFE9] px-2 py-px text-[0.58rem] font-semibold text-[#2D5646] hover:bg-[#CDE5DA]"
+                        >
+                          {o.kuerzel ?? o.bezeichnung?.trim() ?? o.strasse}
+                        </button>
+                      ) : (
+                        <span className="rounded-full bg-flaeche-hoch px-2 py-px text-[0.58rem] text-grau">
+                          nur Kontakt
+                        </span>
+                      )
+                    }
+                  />
+                );
+              })}
+            </ol>
+          </section>
+        ))
+      )}
+    </div>
   );
 }

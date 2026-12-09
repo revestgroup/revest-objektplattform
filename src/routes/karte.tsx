@@ -77,7 +77,7 @@ function KarteSeite() {
   // Teilorte. Wer sich orientieren will, blendet die Namen kurz ein.
   const [stadtteileZeigen, setStadtteileZeigen] = useState(false);
   // Luftbild ist der Normalfall — hier zählen Dächer und Grundstücke.
-  const [ansicht, setAnsicht] = useState<Kartenansicht>("luftbild");
+  const [ansicht, setAnsicht] = useState<Kartenansicht>("karte");
   const [betont, setBetont] = useState<string | null>(null);
   const [filterOffen, setFilterOffen] = useState(false);
   const [modus, setModus] = useState<Modus>({ art: "zu" });

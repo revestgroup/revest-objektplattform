@@ -17,7 +17,6 @@ import { useMemo, useState } from "react";
 
 import {
   BUNDESLAND_NAMEN,
-  GESELLSCHAFTEN,
   GRUNDERWERBSTEUER,
   KUERZEL_MUSTER,
   OBJEKTARTEN,
@@ -39,10 +38,12 @@ import {
 import { stadtteilAnPunkt, stadtteileDerStadt } from "../lib/stadtteile";
 import { useObjekte, type ObjektEntwurf } from "../lib/objekteStore";
 import { cn } from "../lib/utils";
+import { GesellschaftFeld } from "./GesellschaftFeld";
 import { AnlegeEinstieg } from "./AnlegeEinstieg";
 import { Bilderfeld } from "./Bilder";
 import { Dokumentenfeld, type NeuesDokument } from "./Dokumente";
 import { PunktWaehler } from "./PunktWaehler";
+import { AdressFeld } from "./AdressFeld";
 import {
   Auswahlfeld,
   Bereich,
@@ -393,15 +394,23 @@ export function ObjektFormular({
         <div id="formular-lage" />
 
         <Bereich titel="Lage">
-          <Textfeld
-            id="strasse"
-            label="Straße und Hausnummer"
+          <AdressFeld
             wert={v.strasse}
             setWert={(x) => setze("strasse", x)}
-            platzhalter="Ahornhof 15"
-            pflicht
             fehler={zeig("strasse")}
-            breit
+            ausserObjektId={bestehend?.id}
+            auswaehlen={(a) =>
+              setV((alt) => ({
+                ...alt,
+                strasse: a.strasse,
+                plz: a.plz || alt.plz,
+                stadt: a.stadt === "Ulm" || a.stadt === "Neu-Ulm" ? a.stadt : alt.stadt,
+                stadtteil: a.stadtteil ?? alt.stadtteil,
+                ...(a.laenge !== null && a.breite !== null
+                  ? { laenge: a.laenge.toFixed(5), breite: a.breite.toFixed(5) }
+                  : {}),
+              }))
+            }
           />
           <Textfeld
             id="plz"
@@ -796,15 +805,10 @@ export function ObjektFormular({
                 : "Schlüssel für Drive-Dateinamen und Qonto-Label. Pflicht ab „Gekauft“."
             }
           />
-          <Auswahlfeld
+          <GesellschaftFeld
             id="gesellschaft"
-            label="Gesellschaft"
             wert={v.gesellschaft}
             setWert={(x) => setze("gesellschaft", x)}
-            optionen={Object.entries(GESELLSCHAFTEN).map(([wert, titel]) => ({
-              wert: wert as Gesellschaft,
-              titel,
-            }))}
           />
           <Textfeld
             id="driveOrdnerUrl"

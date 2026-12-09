@@ -10,17 +10,32 @@
  * Revest arbeitet.
  */
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { ArrowUpRight, Mail, Phone, Plus, Search, Send, Trash2, X } from "lucide-react";
+import {
+  Archive,
+  ArrowUpRight,
+  Check,
+  ChevronRight,
+  Copy,
+  Mail,
+  Phone,
+  Plus,
+  Search,
+  X,
+} from "lucide-react";
 import { useMemo, useState } from "react";
 
 import { Fenster, Seitenkopf } from "../components/AppLayout";
 import {
+  ANREDEN,
   KATEGORIEGRUPPEN,
   KONTAKTSTATUS,
   anzeigename,
+  briefanrede,
+  nameAusTeilen,
   letzterKontaktVon,
   neuerDatensatz,
   objekteVon,
+  type Anrede,
   type Kategorie,
   type Kategoriegruppe,
   type Kontaktdatensatz,
@@ -28,6 +43,10 @@ import {
 } from "../lib/kontakte";
 import { KONTAKTROLLEN, STUFEN, f } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
+import { KontaktAktivitaeten } from "../components/Aktivitaeten";
+import { anredeFuerEmpfaenger } from "../lib/aktivitaeten";
+import { useCockpit } from "../lib/cockpitStore";
+import { ArchivierenDialog, Archivliste, useRueckgaengig } from "../components/Archiv";
 import { cn, gmailLink } from "../lib/utils";
 
 export const Route = createFileRoute("/kontakte")({
@@ -81,7 +100,19 @@ type Spalte = "name" | "firma" | "kategorie" | "ort" | "status" | "objekte" | "l
 function KontakteSeite() {
   const { kontakt } = Route.useSearch();
   const navigate = useNavigate();
-  const { register, objekte, kategorien, bereit } = useObjekte();
+  const {
+    register: alle,
+    objekte,
+    kategorien,
+    bereit,
+    kontaktArchivieren,
+    kontaktLoeschen,
+  } = useObjekte();
+  // Archivierte Kontakte stehen nur im Archiv (V3).
+  const register = useMemo(() => alle.filter((r) => !r.archiviertAm), [alle]);
+  const archiv = alle.filter((r) => !!r.archiviertAm);
+  const [archivOffen, setArchivOffen] = useState(false);
+  const { rolle } = useCockpit();
 
   const [filter, setFilter] = useState<Filter>(LEER);
   const [sortierung, setSortierung] = useState<{ spalte: Spalte; ab: boolean }>({
@@ -355,20 +386,18 @@ function KontakteSeite() {
             Tooltip. Schmaler blenden Ort und Objekte aus. */}
         <table className="w-full min-w-[46rem] table-fixed text-left text-[0.78rem]">
           <colgroup>
-            <col className="w-[17%]" />
-            <col className="w-[14%]" />
+            <col className="w-[27%]" />
             <col className="w-[15%]" />
-            <col className="w-[11%]" />
+            <col className="w-[12%]" />
             <col className="w-[17%]" />
             <col className="hidden w-[8%] xl:table-column" />
             <col className="w-[8%]" />
             <col className="hidden w-[5%] xl:table-column" />
-            <col className="w-[9%]" />
+            <col className="w-[12%]" />
           </colgroup>
           <thead>
             <tr className="border-b border-linie text-[0.6rem] font-semibold tracking-[0.14em] text-grau">
               {kopf("name", "Name")}
-              {kopf("firma", "Firma")}
               {kopf("kategorie", "Kategorie")}
               <th className="px-3 py-2 whitespace-nowrap uppercase">Telefon</th>
               <th className="px-3 py-2 whitespace-nowrap uppercase">E-Mail</th>
@@ -383,24 +412,27 @@ function KontakteSeite() {
               <tr
                 key={r.id}
                 onClick={() => oeffnen(r.id)}
-                className="cursor-pointer border-b border-linie hover:bg-flaeche"
+                className="group cursor-pointer border-b border-linie/70 transition-colors duration-150 hover:bg-flaeche-hoch/70"
               >
-                {/* Ohne Personennamen steht die Firma als Name da
-                    („Gebäudeversicherung Süd“), statt „—“. */}
-                <td
-                  title={r.name || r.firma || undefined}
-                  className="truncate px-3 py-2 font-medium text-tinte"
-                >
-                  {r.kontaktNichtGewuenscht && (
-                    <span
-                      title="Kontakt nicht gewünscht"
-                      className="mr-1.5 inline-block size-2 rounded-full bg-[#CF4848] align-middle"
-                    />
-                  )}
-                  {r.name || r.firma || "—"}
-                </td>
-                <td title={r.firma ?? undefined} className="truncate px-3 py-2 text-grau-stark">
-                  {r.name ? (r.firma ?? "") : ""}
+                {/* Initialen, Name kräftig, Firma darunter — die Zeile soll anklickbar wirken (V5). */}
+                <td title={r.name || r.firma || undefined} className="px-3 py-2">
+                  <span className="flex min-w-0 items-center gap-2.5">
+                    <Initialen kontakt={r} gruppeVon={gruppeVon} />
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-1.5 truncate font-semibold text-tinte">
+                        {r.kontaktNichtGewuenscht && (
+                          <span
+                            title="Kontakt nicht gewünscht"
+                            className="inline-block size-2 shrink-0 rounded-full bg-[#CF4848]"
+                          />
+                        )}
+                        <span className="truncate">{r.name || r.firma || "—"}</span>
+                      </span>
+                      {r.name && r.firma && (
+                        <span className="block truncate text-[0.66rem] text-grau">{r.firma}</span>
+                      )}
+                    </span>
+                  </span>
                 </td>
                 <td className="overflow-hidden px-3 py-2">
                   <Kategoriechips kategorien={r.kategorien} gruppeVon={gruppeVon} />
@@ -439,16 +471,53 @@ function KontakteSeite() {
                 <td className="zahl hidden px-3 py-2 text-right text-grau-stark xl:table-cell">
                   {anzahl || ""}
                 </td>
-                <td className="zahl truncate px-3 py-2 text-right whitespace-nowrap text-grau">
-                  {letzter ? f.datum(letzter) : ""}
+                <td className="relative px-3 py-2 text-right whitespace-nowrap text-grau">
+                  <span className="zahl transition-opacity duration-150 group-hover:opacity-0 max-md:hidden">
+                    {letzter ? f.datum(letzter) : ""}
+                  </span>
+                  <Schnellknoepfe kontakt={r} />
+                  <ChevronRight
+                    size={14}
+                    className="absolute top-1/2 right-1 -translate-y-1/2 text-linie-stark transition-transform duration-150 group-hover:translate-x-0.5 group-hover:text-grau-stark"
+                  />
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
-        <p className="mt-3 text-[0.68rem] text-grau">
-          {zeilen.length} von {register.length} Kontakten
+        <p className="mt-3 flex flex-wrap items-center gap-3 text-[0.68rem] text-grau">
+          <span>
+            {zeilen.length} von {register.length} Kontakten
+          </span>
+          {archiv.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setArchivOffen((x) => !x)}
+              className="druckbar flex items-center gap-1 underline-offset-2 hover:text-tinte hover:underline"
+            >
+              <Archive size={11} /> Archiv ({archiv.length})
+            </button>
+          )}
         </p>
+        {archivOffen && (
+          <div className="-mx-4 mt-4 sm:-mx-6 md:-mx-10">
+            <Archivliste
+              eintraege={archiv.map((r) => ({
+                id: r.id,
+                name: anzeigename(r) || "ohne Namen",
+                unterzeile: [r.email, r.telefon].filter(Boolean).join(" · ") || "Kontakt",
+                archiviertAm: r.archiviertAm,
+                gesperrt: objekteVon(r.id, objekte).length
+                  ? "Hängt noch an Objekten — erst dort entfernen"
+                  : null,
+              }))}
+              istGf={rolle === "gf"}
+              zurueckholen={(id) => kontaktArchivieren(id, false)}
+              loeschen={kontaktLoeschen}
+              leer="Nichts archiviert."
+            />
+          </div>
+        )}
       </div>
 
       <Fenster
@@ -477,6 +546,91 @@ function KontakteSeite() {
 /* ------------------------------------------------------------------ */
 /* Bausteine                                                            */
 /* ------------------------------------------------------------------ */
+
+/** Kreis mit Initialen in der Farbe der ersten Kategorie-Gruppe. */
+function Initialen({
+  kontakt: k,
+  gruppeVon,
+}: {
+  kontakt: Kontaktdatensatz;
+  gruppeVon: (titel: string) => Kategoriegruppe;
+}) {
+  const g = k.kategorien[0] ? KATEGORIEGRUPPEN[gruppeVon(k.kategorien[0])] : null;
+  const quelle =
+    k.vorname || k.nachname ? `${k.vorname ?? ""} ${k.nachname ?? ""}` : k.name || k.firma || "";
+  const teile = quelle
+    .replace(/^(Herr|Frau)\s+/i, "")
+    .replace(/\b(Dr|Prof)\.\s*/g, "")
+    .split(/[\s,&]+/)
+    .filter((w) => /^\p{L}/u.test(w));
+  const kuerzel =
+    ((teile[0]?.[0] ?? "") + (teile.length > 1 ? teile.at(-1)![0] : "")).toUpperCase() || "?";
+  return (
+    <span
+      aria-hidden
+      className="flex size-8 shrink-0 items-center justify-center rounded-full text-[0.64rem] font-semibold"
+      style={{ background: g?.weich ?? "#EEF0F4", color: g?.tief ?? "#525C6B" }}
+    >
+      {kuerzel}
+    </span>
+  );
+}
+
+/**
+ * Beim Überfahren: Anrufen · Mail schreiben (Gmail-Entwurf mit Briefanrede) ·
+ * E-Mail kopieren. Am Telefon immer sichtbar.
+ */
+function Schnellknoepfe({ kontakt: k }: { kontakt: Kontaktdatensatz }) {
+  const [kopiert, setKopiert] = useState(false);
+  const tel = k.telefon || k.mobil;
+  const knopf =
+    "druckbar flex size-7 items-center justify-center rounded-full bg-grund text-grau-stark shadow-karte hover:text-tinte";
+  if (!tel && !k.email) return null;
+  return (
+    <span
+      onClick={(e) => e.stopPropagation()}
+      className="absolute top-1/2 right-6 flex -translate-y-1/2 gap-1 opacity-0 transition-opacity duration-150 group-hover:opacity-100 focus-within:opacity-100 max-md:static max-md:translate-y-0 max-md:justify-end max-md:opacity-100"
+    >
+      {tel && (
+        <a
+          href={`tel:${tel.replace(/\s+/g, "")}`}
+          title={`Anrufen ${tel}`}
+          aria-label={`${anzeigename(k)} anrufen`}
+          className={knopf}
+        >
+          <Phone size={12} />
+        </a>
+      )}
+      {k.email && (
+        <a
+          href={gmailLink(k.email, "", `${anredeFuerEmpfaenger(k.email, [k], k.name)}\n\n`)}
+          target="_blank"
+          rel="noreferrer"
+          title="Mail schreiben (Gmail-Entwurf)"
+          aria-label={`${anzeigename(k)} eine Mail schreiben`}
+          className={knopf}
+        >
+          <Mail size={12} />
+        </a>
+      )}
+      {k.email && (
+        <button
+          type="button"
+          title={kopiert ? "Kopiert" : `E-Mail kopieren: ${k.email}`}
+          aria-label="E-Mail kopieren"
+          onClick={() => {
+            void navigator.clipboard?.writeText(k.email!);
+            setKopiert(true);
+            setTimeout(() => setKopiert(false), 1500);
+          }}
+          className={knopf}
+        >
+          {kopiert ? <Check size={12} className="text-[#0C5E3A]" /> : <Copy size={12} />}
+        </button>
+      )}
+    </span>
+  );
+}
 
 export function Kategoriechips({
   kategorien,
@@ -532,12 +686,20 @@ function Kontaktfenster({
   gespeichert?: (id: string) => void;
 }) {
   const navigate = useNavigate();
-  const { register, objekte, kategorien, kontaktSpeichern, kontaktNotiz, kontaktLoeschen } =
-    useObjekte();
-  const [d, setD] = useState<Kontaktdatensatz>(() => kontakt ?? neuerDatensatz());
-  const [notiz, setNotiz] = useState("");
+  const { register, objekte, kategorien, kontaktSpeichern, kontaktArchivieren } = useObjekte();
+  const zeigeRueckgaengig = useRueckgaengig();
+  const [archivFrage, setArchivFrage] = useState(false);
+  const [d, setD] = useState<Kontaktdatensatz>(
+    () => kontakt ?? neuerDatensatz({ typ: "person", duSie: "sie" }),
+  );
   const setze = (teil: Partial<Kontaktdatensatz>) => setD((alt) => ({ ...alt, ...teil }));
   const leer = (v: string) => (v.trim() === "" ? null : v);
+  /** Namensteil ändern: Anzeigename folgt, „prüfen“ ist erledigt. */
+  const setzeTeil = (teil: Partial<Kontaktdatensatz>) =>
+    setD((alt) => {
+      const neu = { ...alt, ...teil, typ: alt.typ ?? "person", namePruefen: false };
+      return { ...neu, name: nameAusTeilen(neu) || alt.name };
+    });
 
   const geaendert = JSON.stringify(d) !== JSON.stringify(kontakt);
   const verknuepft = kontakt ? objekteVon(kontakt.id, objekte) : [];
@@ -565,7 +727,7 @@ function Kontaktfenster({
         </h2>
         {d.email && (
           <a
-            href={gmailLink(d.email)}
+            href={gmailLink(d.email, "", `${anredeFuerEmpfaenger(d.email, [d], d.name)}\n\n`)}
             target="_blank"
             rel="noreferrer"
             className="druckbar flex h-8 items-center gap-1.5 rounded-full bg-tinte px-3.5 text-[0.62rem] font-semibold tracking-[0.12em] uppercase text-grund"
@@ -601,17 +763,103 @@ function Kontaktfenster({
         {d.anschrift && <span className="ml-auto truncate text-grau">{d.anschrift}</span>}
       </label>
 
-      <div className="grid gap-px bg-linie lg:grid-cols-3">
+      <div className="grid gap-px bg-linie lg:grid-cols-[minmax(0,1fr)_minmax(0,1.6fr)_minmax(0,0.9fr)]">
         {/* ----- Daten ----- */}
         <section className="flex flex-col gap-2.5 bg-grund px-4 py-5 md:px-7">
-          <div className="mini-label">Kontaktdaten</div>
-          <input
-            className={FELD}
-            placeholder="Name (Person)"
-            aria-label="Name"
-            value={d.name}
-            onChange={(e) => setze({ name: e.target.value })}
-          />
+          <div className="flex items-center gap-2">
+            <span className="mini-label">Kontaktdaten</span>
+            {d.namePruefen && (
+              <span className="rounded-full bg-[#FCEFD7] px-2 py-0.5 text-[0.58rem] font-semibold text-[#8A600C]">
+                Name prüfen
+              </span>
+            )}
+          </div>
+          <div className="grid grid-cols-2 gap-1 rounded-full bg-flaeche-hoch p-0.5">
+            {(["person", "firma"] as const).map((t) => (
+              <button
+                key={t}
+                type="button"
+                onClick={() =>
+                  setze(
+                    t === "firma"
+                      ? { typ: t, anrede: null, namePruefen: false }
+                      : { typ: t, namePruefen: false },
+                  )
+                }
+                className={cn(
+                  "druckbar h-7 rounded-full text-[0.68rem] font-semibold",
+                  (d.typ ?? "person") === t ? "bg-grund text-tinte shadow-sm" : "text-grau",
+                )}
+              >
+                {t === "person" ? "Person" : "Firma / Institution"}
+              </button>
+            ))}
+          </div>
+          {(d.typ ?? "person") === "person" && (
+            <>
+              <div className="grid grid-cols-[6rem_minmax(0,1fr)_5.5rem] gap-2">
+                <select
+                  className={FELD}
+                  aria-label="Anrede"
+                  value={d.anrede ?? ""}
+                  onChange={(e) => setzeTeil({ anrede: (e.target.value || null) as Anrede | null })}
+                >
+                  <option value="">Anrede</option>
+                  {(Object.keys(ANREDEN) as Anrede[]).map((a) => (
+                    <option key={a} value={a}>
+                      {ANREDEN[a]}
+                    </option>
+                  ))}
+                </select>
+                <input
+                  className={FELD}
+                  placeholder="Titel (Dr., Prof.)"
+                  aria-label="Titel"
+                  value={d.titel ?? ""}
+                  onChange={(e) => setzeTeil({ titel: leer(e.target.value) })}
+                />
+                <select
+                  className={FELD}
+                  aria-label="Sie oder Du"
+                  value={d.duSie ?? "sie"}
+                  onChange={(e) => setze({ duSie: e.target.value as "sie" | "du" })}
+                >
+                  <option value="sie">Sie</option>
+                  <option value="du">Du</option>
+                </select>
+              </div>
+              <div className="grid grid-cols-2 gap-2">
+                <input
+                  className={FELD}
+                  placeholder="Vorname"
+                  aria-label="Vorname"
+                  value={d.vorname ?? ""}
+                  onChange={(e) => setzeTeil({ vorname: leer(e.target.value) })}
+                />
+                <input
+                  className={FELD}
+                  placeholder="Nachname"
+                  aria-label="Nachname"
+                  value={d.nachname ?? ""}
+                  onChange={(e) => setzeTeil({ nachname: leer(e.target.value) })}
+                />
+              </div>
+              <input
+                className={FELD}
+                placeholder="Anzeigename"
+                aria-label="Name"
+                title="Ergibt sich aus Anrede, Titel, Vor- und Nachname; frei änderbar"
+                value={d.name}
+                onChange={(e) => setze({ name: e.target.value })}
+              />
+              <p className="text-[0.66rem] text-grau">
+                Briefanrede:{" "}
+                <span className="text-grau-stark">
+                  {briefanrede({ ...d, typ: d.typ ?? "person" })},
+                </span>
+              </p>
+            </>
+          )}
           <input
             className={FELD}
             placeholder="Firma"
@@ -690,6 +938,38 @@ function Kontaktfenster({
             />
           </div>
 
+          <div className="mini-label mt-2">Mailing</div>
+          <label className="flex cursor-pointer items-center gap-2 text-[0.74rem] text-grau-stark">
+            <input
+              type="checkbox"
+              checked={Boolean(d.einwilligungMailing)}
+              onChange={(e) =>
+                setze({
+                  einwilligungMailing: e.target.checked,
+                  einwilligungAm: e.target.checked
+                    ? (d.einwilligungAm ?? new Date().toISOString())
+                    : null,
+                })
+              }
+              className="size-4"
+            />
+            Einwilligung Mailing
+            {d.einwilligungMailing && d.einwilligungAm && (
+              <span className="zahl text-grau">
+                am {new Date(d.einwilligungAm).toLocaleDateString("de-DE")}
+              </span>
+            )}
+          </label>
+          {d.einwilligungMailing && (
+            <input
+              className={FELD}
+              placeholder="Quelle der Einwilligung (z. B. Formular, Mail vom …)"
+              aria-label="Quelle der Einwilligung"
+              value={d.einwilligungQuelle ?? ""}
+              onChange={(e) => setze({ einwilligungQuelle: leer(e.target.value) })}
+            />
+          )}
+
           <div className="mini-label mt-2">Kategorien</div>
           <div className="flex flex-col gap-1.5">
             {gruppen.map(({ g, liste }) => (
@@ -733,74 +1013,54 @@ function Kontaktfenster({
             >
               Speichern
             </button>
-            {kontakt && verknuepft.length === 0 && (
+            {kontakt && !kontakt.archiviertAm && (
               <button
                 type="button"
-                onClick={() => {
-                  kontaktLoeschen(kontakt.id);
-                  schliessen();
-                }}
+                onClick={() => setArchivFrage(true)}
                 className="druckbar flex h-8 items-center gap-1.5 rounded-full border border-linie px-3 text-[0.64rem] text-grau hover:text-[#9A2727]"
               >
-                <Trash2 size={12} />
-                Löschen
+                <Archive size={12} />
+                Archivieren
               </button>
+            )}
+            {archivFrage && kontakt && (
+              <ArchivierenDialog
+                art="Kontakt"
+                name={anzeigename(kontakt) || "ohne Namen"}
+                hinweis={
+                  verknuepft.length
+                    ? `Der Kontakt verschwindet aus der Liste, bleibt aber an ${verknuepft.length} Objekt(en) stehen. Im Archiv zurückholbar.`
+                    : undefined
+                }
+                bestaetigen={() => {
+                  const id = kontakt.id;
+                  kontaktArchivieren(id, true);
+                  schliessen();
+                  zeigeRueckgaengig(`„${anzeigename(kontakt)}“ archiviert`, () =>
+                    kontaktArchivieren(id, false),
+                  );
+                }}
+                schliessen={() => setArchivFrage(false)}
+              />
             )}
           </div>
         </section>
 
-        {/* ----- Notizen ----- */}
-        <section className="flex flex-col gap-2.5 bg-grund px-4 py-5 md:px-7">
-          <div className="mini-label">Notizen</div>
+        {/* ----- Mail & Aktivitäten (V5): eine Zeitleiste über alle Objekte, Notizen inklusive ----- */}
+        <section className="flex min-w-0 flex-col gap-2.5 bg-grund px-4 py-5 md:px-7">
+          <div className="mini-label">Mail &amp; Aktivitäten</div>
           {kontakt ? (
-            <>
-              <form
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (!notiz.trim()) return;
-                  kontaktNotiz(kontakt.id, notiz.trim());
-                  setNotiz("");
-                }}
-                className="flex gap-2"
-              >
-                <input
-                  value={notiz}
-                  onChange={(e) => setNotiz(e.target.value)}
-                  placeholder="Neue Notiz …"
-                  aria-label="Neue Notiz"
-                  className="min-w-0 flex-1 rounded-xl border border-linie bg-flaeche px-3 py-2 text-[0.78rem] text-tinte focus:border-linie-stark focus:outline-none"
-                />
-                <button
-                  type="submit"
-                  disabled={!notiz.trim()}
-                  aria-label="Notiz speichern"
-                  className="druckbar flex size-9 shrink-0 items-center justify-center rounded-full bg-tinte text-grund disabled:opacity-30"
-                >
-                  <Send size={13} />
-                </button>
-              </form>
-              {aktuell.notizen.length === 0 ? (
-                <p className="text-[0.74rem] text-grau">Noch keine Notizen.</p>
-              ) : (
-                <ul className="flex flex-col gap-3">
-                  {[...aktuell.notizen]
-                    .sort((a, b) => b.zeitpunkt.localeCompare(a.zeitpunkt))
-                    .map((n) => (
-                      <li key={n.id}>
-                        <div className="zahl text-[0.62rem] text-grau">
-                          {f.datum(n.zeitpunkt)}
-                          {n.verfasser && ` · ${n.verfasser}`}
-                        </div>
-                        <p className="mt-0.5 text-[0.78rem] leading-relaxed whitespace-pre-line text-grau-stark">
-                          {n.text}
-                        </p>
-                      </li>
-                    ))}
-                </ul>
-              )}
-            </>
+            <KontaktAktivitaeten
+              kontakt={aktuell}
+              oeffneObjekt={(o) =>
+                void navigate({
+                  to: o.stufe === "angekauft" ? "/projekte" : "/ankauf",
+                  search: { objekt: o.id },
+                })
+              }
+            />
           ) : (
-            <p className="text-[0.74rem] text-grau">Notizen nach dem ersten Speichern.</p>
+            <p className="text-[0.74rem] text-grau">Nach dem ersten Speichern.</p>
           )}
         </section>
 

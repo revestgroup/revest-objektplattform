@@ -7,10 +7,12 @@
  */
 
 import type { EtwKalkulation } from "./kalkulationEtw";
+import type { MfhKalkulation } from "./kalkulationMfh";
 import type { Pruefung } from "./pruefung";
 import type { Ummeldung } from "./ummeldungen";
 import type { Nachberechnungszeile } from "./nachberechnung";
 import type { Nachkalkulation } from "./projektabschluss";
+import { STANDARD_GESELLSCHAFT_ID } from "./gesellschaften";
 
 export type Ankaufsstufe =
   | "neu"
@@ -71,6 +73,8 @@ export const STUFEN: Record<
     tief: string;
     kurz: string;
     bereich: Stufenbereich;
+    /** Ausgangskriterium: wann das Objekt diese Stufe verlassen darf (ein Satz). */
+    ausgang: string;
   }
 > = {
   neu: {
@@ -80,6 +84,7 @@ export const STUFEN: Record<
     tief: "#8A6410",
     kurz: "NEU",
     bereich: "aktiv",
+    ausgang: "Weiter, wenn das Objekt grob passt (Lage, Preis, Art) und Unterlagen angefragt sind.",
   },
   unterlagen: {
     titel: "Unterlagen angefordert",
@@ -88,6 +93,7 @@ export const STUFEN: Record<
     tief: "#8A600C",
     kurz: "UNT",
     bereich: "aktiv",
+    ausgang: "Weiter, wenn die Basis-Unterlagen da sind.",
   },
   qualifiziert: {
     titel: "Qualifiziert",
@@ -96,6 +102,7 @@ export const STUFEN: Record<
     tief: "#8A5608",
     kurz: "QUA",
     bereich: "aktiv",
+    ausgang: "Weiter, wenn ein Besichtigungstermin steht.",
   },
   besichtigt: {
     titel: "Terminiert/Besichtigt",
@@ -104,6 +111,8 @@ export const STUFEN: Record<
     tief: "#7A4D04",
     kurz: "BES",
     bereich: "aktiv",
+    ausgang:
+      "Weiter, wenn besichtigt ist, Prüfpunkte ohne kritischen Befund sind und Timo ein Angebot freigibt.",
   },
   angebot: {
     titel: "Angebot abgegeben",
@@ -112,6 +121,7 @@ export const STUFEN: Record<
     tief: "#6B4003",
     kurz: "ANB",
     bereich: "aktiv",
+    ausgang: "Weiter, wenn eine Rückmeldung zum Angebot kommt.",
   },
   nachfassen: {
     titel: "Nachfassen",
@@ -120,6 +130,7 @@ export const STUFEN: Record<
     tief: "#5A3402",
     kurz: "NAC",
     bereich: "aktiv",
+    ausgang: "Gekauft oder No Deal entscheiden.",
   },
   angekauft: {
     titel: "Gekauft",
@@ -128,6 +139,7 @@ export const STUFEN: Record<
     tief: "#0C5E3A",
     kurz: "GEK",
     bereich: "abschluss",
+    ausgang: "Abschluss: Notartermin und Übergabe laufen im Projekt weiter.",
   },
   watchlist: {
     titel: "Watchlist",
@@ -136,6 +148,7 @@ export const STUFEN: Record<
     tief: "#3A5068",
     kurz: "WAT",
     bereich: "ablage",
+    ausgang: "Interessant, passt gerade nicht — kommt zur Wiedervorlage zurück ins Cockpit.",
   },
   unqualifiziert: {
     titel: "Unqualifiziert",
@@ -144,6 +157,7 @@ export const STUFEN: Record<
     tief: "#555555",
     kurz: "UNQ",
     bereich: "ablage",
+    ausgang: "Bleibt liegen; wieder aufnehmen nur, wenn das Objekt mit neuen Eckdaten zurückkommt.",
   },
   abgesagt: {
     titel: "No Deal",
@@ -152,6 +166,7 @@ export const STUFEN: Record<
     tief: "#9A2727",
     kurz: "NOD",
     bereich: "ablage",
+    ausgang: "Abgeschlossen mit Absagegrund; kommt es wieder, als neue Preisnennung aufnehmen.",
   },
 };
 
@@ -233,6 +248,16 @@ export const BUNDESLAND_NAMEN: Record<string, string> = {
   RP: "Rheinland-Pfalz",
 };
 
+/** Verkaufsstand der Einheit — getrennt von `status` (Bauphase). */
+export type Verkaufsstatus = "frei" | "reserviert" | "beurkundet" | "uebergeben";
+
+export const VERKAUFSSTATUS: Record<Verkaufsstatus, string> = {
+  frei: "frei",
+  reserviert: "reserviert",
+  beurkundet: "beurkundet",
+  uebergeben: "übergeben",
+};
+
 export interface Einheit {
   id: string;
   bezeichnung: string;
@@ -255,6 +280,21 @@ export interface Einheit {
   verkaufspreis: number | null;
   /** Tag der Beurkundung. Startpunkt jeder Frist, die am Verkauf hängt. */
   verkauftAm: string | null;
+
+  /* ----- seit V1 (MFH-Kalkulation, Zahlen je Einheit); optional ----- */
+  /** Nettokaltmiete heute (€/Monat). Ältere Stände: `kaltmiete`. */
+  nkmIst?: number | null;
+  /** Nettokaltmiete nach Neuvermietung (€/Monat). */
+  nkmNeu?: number | null;
+  /** Verkaufspreis €/m² (Kalkulation). */
+  vkQm?: number | null;
+  /** Sanierung dieser Einheit (€). */
+  sanierung?: number | null;
+  verkaufsstatus?: Verkaufsstatus;
+  /** Tatsächlicher Verkaufspreis; `verkaufspreis` ist der Soll-Abgabepreis. */
+  verkaufspreisIst?: number | null;
+  /** Welches Haus im Paket (z. B. „Kasernstr. 8“) — seit V4. */
+  haus?: string | null;
 }
 
 /* ------------------------------------------------------------------ */
@@ -677,6 +717,35 @@ export function hatTeilung(o: Objekt): boolean {
  * Deal gestellt wird: bei einer Wohnung „ETW oder WG?", bei einem Haus
  * „wie viele wovon?".
  */
+/**
+ * N16: Einzelobjekt — genau eine verkaufbare Einheit (ETW, EFH). Keine
+ * Teilung, im Verkauf eine einfache Verkaufskarte statt Einheitenliste.
+ * Pakete und Objekte mit mehreren Einheiten sind nie Einzelobjekte.
+ */
+export function istEinzelobjekt(o: Objekt): boolean {
+  if (o.paket) return false;
+  if (o.objektart !== "etw" && o.objektart !== "efh") return false;
+  return o.einheiten.length <= 1;
+}
+
+/** Die eine Einheit eines Einzelobjekts, aus den Objektdaten (N16). */
+export function einzelEinheit(o: Objekt, soll: number | null): Einheit {
+  return {
+    id: `${o.id}-einheit`,
+    bezeichnung: o.objektart === "efh" ? "Haus" : (o.bezeichnung?.trim() || "Wohnung"),
+    geschoss: o.etage ?? "",
+    wohnflaeche: o.wohnflaeche ?? 0,
+    zimmer: o.zimmer ?? 0,
+    kaltmiete: null,
+    status: "geplant",
+    kaeufer: null,
+    kaeuferKontakt: null,
+    verkaufspreis: soll,
+    verkauftAm: null,
+    verkaufsstatus: "frei",
+  };
+}
+
 export function istEinzelwohnung(o: Objekt): boolean {
   return o.objektart === "etw";
 }
@@ -719,7 +788,7 @@ export function aufteilungText(o: Objekt, istWg?: (e: Einheit) => boolean): stri
 /* ------------------------------------------------------------------ */
 
 export type Kontaktrolle =
-  "eigentuemer" | "makler" | "verwalter" | "notar" | "handwerker" | "sonst";
+  "eigentuemer" | "makler" | "verwalter" | "notar" | "handwerker" | "sonst" | "kaeufer";
 
 export const KONTAKTROLLEN: Record<Kontaktrolle, string> = {
   eigentuemer: "Eigentümer",
@@ -728,6 +797,7 @@ export const KONTAKTROLLEN: Record<Kontaktrolle, string> = {
   notar: "Notar",
   handwerker: "Handwerker",
   sonst: "Sonstige",
+  kaeufer: "Käufer",
 };
 
 /**
@@ -740,6 +810,7 @@ export const KONTAKTROLLEN_REIHENFOLGE: Kontaktrolle[] = [
   "verwalter",
   "notar",
   "handwerker",
+  "kaeufer",
   "sonst",
 ];
 
@@ -763,6 +834,8 @@ export interface Kontakt {
    * Laden wird nachgetragen.
    */
   kontaktId?: string | null;
+  /** Seit V2: bei Käufern die gekaufte Einheit. */
+  einheitId?: string | null;
 }
 
 /** Der Eigentümer, falls einer hinterlegt ist. Für Liste, Suche und Übersicht. */
@@ -796,6 +869,17 @@ export function gekauftSeit(o: Objekt): string | null {
   return wechsel?.zeitpunkt ?? null;
 }
 
+/**
+ * N15: In der Pipeline steht „Gekauft“ nur 30 Tage — danach lebt das Objekt im
+ * Bereich Projekte. Alle anderen Stufen stehen immer.
+ */
+export function inPipeline(o: Objekt, heute: Date = new Date()): boolean {
+  if (o.stufe !== "angekauft") return true;
+  const seit = gekauftSeit(o);
+  if (!seit) return true;
+  return heute.getTime() - new Date(seit.slice(0, 10)).getTime() <= 30 * 86_400_000;
+}
+
 /** Alles, wonach man einen Kontakt suchen würde — als eine Zeile. */
 export function kontakteAlsText(o: Objekt): string {
   return o.kontakte
@@ -809,6 +893,10 @@ export interface Dokument {
   ordner: string;
   groesseKb: number;
   hochgeladenAm: string;
+  /** Name nach Konvention (Ablageplan bei „Gekauft“) — umbenannt wird mit der Drive-Anbindung. */
+  zielName?: string | null;
+  /** Checklistenpunkt (Unterlagen-ID aus `pruefung.ts`), zu dem die Datei gehört — beliebig viele je Punkt (N6). */
+  checklistenpunkt?: string | null;
 }
 
 export interface Verlaufseintrag {
@@ -845,6 +933,8 @@ export interface Verlaufseintrag {
   vonHand?: boolean;
   /** Wer die Notiz geschrieben hat — kommt mit echter Anmeldung in Phase 2. */
   verfasser?: string | null;
+  /** Beteiligte Kontakte (Register-IDs) — für „Mail & Aktivitäten“ am Kontakt (V5). */
+  kontaktIds?: string[];
 }
 
 /** Systemtexte aus der Zeit vor `vonHand` — damit alte Stände sauber bleiben. */
@@ -966,6 +1056,23 @@ export interface Objekt {
    * ein zweites Mal — und dann ist die alte Begründung die erste Frage.
    */
   absagegrund?: string | null;
+  /** Seit V1 Pflicht bei „No Deal“ (Auswahl); `absagegrund` bleibt die Notiz dazu. */
+  absagegrundArt?: Absagegrund | null;
+  /** Jedes laufende Objekt hat genau einen nächsten Schritt mit Datum — ohne steht es rot. */
+  naechsterSchritt?: string | null;
+  naechsterSchrittAm?: string | null;
+  /** Watchlist (N12): wieder vorlegen am — erscheint dann im Cockpit unter „Heute auf dem Tisch“. */
+  wiedervorlageAm?: string | null;
+  /** „Kauf rückgängig“ (N15): Projekt archiviert, Objekt zurück in den Ankauf bzw. No Deal. */
+  rueckabwicklung?: Rueckabwicklung | null;
+  /** Verkauf nach Teilung je Einheit oder als ganzes Haus. Steuert die Übergabe (V2). */
+  verkaufsart?: Verkaufsart | null;
+  /** Kalkulationsstände: „ankauf“ eingefroren beim Deal, „aktuell“ anpassbar. */
+  kalkulationStaende?: Kalkulationsstand[];
+  /** Archiviert (Fehleintrag, Doppelt) — aus allen Listen raus, im Archiv zurückholbar. */
+  archiviertAm?: string | null;
+  /** Reiter Zahlen: als abgeschlossen markierte Positionen (ID → Datum). */
+  positionenAbgeschlossen?: Record<string, string>;
   /**
    * Die Aufteilung in Wohnungseigentum. Null heißt: nicht angestoßen. Dann
    * bleibt der Reiter im Objekt grau, statt eine leere Ablage anzubieten.
@@ -1016,6 +1123,8 @@ export interface Objekt {
   pruefung?: Pruefung | null;
   /** Kalkulation nach Timos Excel (nur ETW). Siehe `kalkulationEtw.ts`. */
   kalkulationEtw?: EtwKalkulation | null;
+  /** Kalkulation Mehrfamilienhaus (MFH, Wohn-/Geschäftshaus). Siehe `kalkulationMfh.ts`. */
+  kalkulationMfh?: MfhKalkulation | null;
   angebote: Angebot[];
   sanierung: Sanierungsposten[];
   verlauf: Verlaufseintrag[];
@@ -1029,15 +1138,13 @@ export interface Objekt {
 /* Gesellschaft und Kürzel                                              */
 /* ------------------------------------------------------------------ */
 
-export type Gesellschaft = "revest_projekt" | "revest_asset" | "gt_projekt";
+/**
+ * ID aus der Gesellschaftsliste (Einstellungen, `gesellschaften.ts`).
+ * Ältere Stände tragen dieselben IDs; unbekannte Werte bleiben als Text stehen.
+ */
+export type Gesellschaft = string;
 
-export const GESELLSCHAFTEN: Record<Gesellschaft, string> = {
-  revest_projekt: "Revest Projekt GmbH",
-  revest_asset: "Revest Asset GmbH",
-  gt_projekt: "GT Projekt GmbH",
-};
-
-export const STANDARD_GESELLSCHAFT: Gesellschaft = "revest_projekt";
+export const STANDARD_GESELLSCHAFT: Gesellschaft = STANDARD_GESELLSCHAFT_ID;
 
 /** Erlaubte Form: Großbuchstaben und Ziffern, 2 bis 12 Zeichen. */
 export const KUERZEL_MUSTER = /^[A-Z0-9]{2,12}$/;
@@ -1125,6 +1232,9 @@ const ORDNER_BAUM: readonly OrdnerKnoten[] = [
           { name: "04_Versicherung" },
           { name: "05_Schornsteinfeger" },
           { name: "06_Grundbesitzabgaben_Stadt" },
+          // Seit V2 (Haus/MFH): Mieter und Wartungsverträge.
+          { name: "07_Mieter" },
+          { name: "08_Vertraege" },
         ],
       },
       { name: "03_Notar_Grundbuchsachen" },
@@ -1364,7 +1474,7 @@ export interface Kennzahlen {
 }
 
 /** Notar und Grundbuch liegen in der Praxis zusammen bei rund 1,5 %. */
-const NOTAR_SATZ = 1.5;
+export const NOTAR_SATZ = 1.5;
 
 export function berechneKennzahlen(o: Objekt): Kennzahlen {
   const kp = o.kaufpreis;
@@ -1608,4 +1718,139 @@ export function umrissAusMitte(
   });
 
   return [...gedreht, gedreht[0]];
+}
+
+/* ------------------------------------------------------------------ */
+/* Absage, nächster Schritt, Verkaufsart, Kalkulationsstände (V1)       */
+/* ------------------------------------------------------------------ */
+
+export type Absagegrund =
+  | "zu_teuer"
+  | "lage"
+  | "zustand"
+  | "rendite"
+  | "anderweitig_verkauft"
+  | "verkaeufer_abgesprungen"
+  | "finanzierung"
+  | "rechtliches"
+  | "sonst"
+  | "unbekannt";
+
+/** Auswahl im Absage-Dialog. „unbekannt“ gibt es nur für Altbestände. */
+export const ABSAGEGRUENDE: Record<Exclude<Absagegrund, "unbekannt">, string> = {
+  zu_teuer: "Zu teuer",
+  zustand: "Zustand / Sanierungsstau",
+  verkaeufer_abgesprungen: "Verkäufer abgesprungen",
+  anderweitig_verkauft: "Anderweitig verkauft",
+  lage: "Lage",
+  rendite: "Rendite passt nicht",
+  finanzierung: "Finanzierung",
+  rechtliches: "Rechtliches (Erbbau, Baulast …)",
+  sonst: "Sonstiges",
+};
+
+/**
+ * Auswahl im No-Deal-Dialog (N12), in dieser Reihenfolge. „Unqualifiziert“ und
+ * „Watchlist“ sind keine Absage, sondern legen das Objekt in die Ablage.
+ */
+export type NoDealWahl = Absagegrund | "unqualifiziert" | "watchlist";
+export const NODEAL_WAHL: [NoDealWahl, string][] = [
+  ["zu_teuer", "Zu teuer"],
+  ["lage", "Lage"],
+  ["zustand", "Zustand / Sanierungsstau"],
+  ["rendite", "Rendite passt nicht"],
+  ["verkaeufer_abgesprungen", "Verkäufer abgesprungen"],
+  ["unqualifiziert", "Unqualifiziert (passt nicht ins Profil)"],
+  ["watchlist", "Watchlist – interessant, passt gerade nicht"],
+];
+
+/** Wiedervorlage in n Monaten (ISO-Datum). */
+export function inMonaten(n: number, heute: Date = new Date()): string {
+  const d = new Date(heute.getFullYear(), heute.getMonth() + n, heute.getDate());
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Watchlist-Objekte, deren Wiedervorlage heute oder früher ist (N12). */
+export function wiedervorlagenFaellig(objekte: Objekt[], heute: Date = new Date()): Objekt[] {
+  const tag = `${heute.getFullYear()}-${String(heute.getMonth() + 1).padStart(2, "0")}-${String(heute.getDate()).padStart(2, "0")}`;
+  return objekte.filter(
+    (o) =>
+      o.stufe === "watchlist" &&
+      !o.archiviertAm &&
+      !!o.wiedervorlageAm &&
+      o.wiedervorlageAm.slice(0, 10) <= tag,
+  );
+}
+
+export function absagegrundTitel(a: Absagegrund | null | undefined): string | null {
+  if (!a) return null;
+  if (a === "unbekannt") return "Grund nicht erfasst";
+  return ABSAGEGRUENDE[a];
+}
+
+export type Verkaufsart = "einzeln" | "global";
+
+export const VERKAUFSARTEN: Record<Verkaufsart, string> = {
+  einzeln: "Einzeln (nach Teilung)",
+  global: "Global (ganzes Haus)",
+};
+
+export interface Kalkulationsstand {
+  art: "ankauf" | "aktuell";
+  /** Kopie der Rechenstände zum Zeitpunkt (ETW-Kalkulation, Verkaufsplan, Kaufpreis). */
+  daten: {
+    kaufpreis: number | null;
+    kalkulationEtw: EtwKalkulation | null;
+    verkaufsplan: Verkaufsplan | null;
+    /** Seit V4 (MFH, Wohn-/Geschäftshaus). Fehlt bei älteren Ständen. */
+    kalkulationMfh?: MfhKalkulation | null;
+  };
+  /** Gesetzt = nicht mehr änderbar. */
+  eingefrorenAm: string | null;
+}
+
+/** Stand „Ankauf“ aus dem aktuellen Objekt — wird beim Deal eingefroren. */
+export function ankaufsstandEinfrieren(o: Objekt, jetzt: Date = new Date()): Kalkulationsstand[] {
+  const vorhanden = o.kalkulationStaende ?? [];
+  if (vorhanden.some((s) => s.art === "ankauf" && s.eingefrorenAm)) return vorhanden;
+  const daten = {
+    kaufpreis: o.kaufpreis,
+    kalkulationEtw: o.kalkulationEtw ? structuredClone(o.kalkulationEtw) : null,
+    verkaufsplan: o.verkaufsplan ? structuredClone(o.verkaufsplan) : null,
+    kalkulationMfh: o.kalkulationMfh ? structuredClone(o.kalkulationMfh) : null,
+  };
+  return [
+    ...vorhanden.filter((s) => s.art !== "ankauf"),
+    { art: "ankauf", daten, eingefrorenAm: jetzt.toISOString() },
+  ];
+}
+
+export interface Rueckabwicklung {
+  grund: string;
+  am: string;
+  von: string | null;
+  /** Wohin das Objekt ging: eine Ankauf-Stufe oder „abgesagt“ (No Deal). */
+  ziel: Ankaufsstufe;
+}
+
+export type Schrittstand = "fehlt" | "ueberfaellig" | "heute" | "geplant";
+
+/**
+ * Stand des nächsten Schritts. Null für Objekte in der Ablage (Watchlist,
+ * Unqualifiziert, No Deal) — dort wird nichts mehr erwartet.
+ */
+export function naechsterSchrittStand(o: Objekt, jetzt: Date = new Date()): Schrittstand | null {
+  if (STUFEN[o.stufe].bereich === "ablage") return null;
+  if (!o.naechsterSchritt?.trim() || !o.naechsterSchrittAm) return "fehlt";
+  const heute = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, "0")}-${String(jetzt.getDate()).padStart(2, "0")}`;
+  const tag = o.naechsterSchrittAm.slice(0, 10);
+  if (tag < heute) return "ueberfaellig";
+  if (tag === heute) return "heute";
+  return "geplant";
+}
+
+/** Rot in Liste und Pipeline: kein nächster Schritt oder überfällig. */
+export function schrittRot(o: Objekt, jetzt: Date = new Date()): boolean {
+  const s = naechsterSchrittStand(o, jetzt);
+  return s === "fehlt" || s === "ueberfaellig";
 }

@@ -7,17 +7,12 @@
 import { Search } from "lucide-react";
 import { useState } from "react";
 
-import {
-  ABLAGE_GESELLSCHAFTEN,
-  WEITERLEITUNGEN,
-  archivFiltern,
-  archivZiel,
-  type Archivfilter,
-} from "../lib/backoffice";
+import { WEITERLEITUNGEN, archivFiltern, archivZiel, type Archivfilter } from "../lib/backoffice";
 import { useBackoffice } from "../lib/backofficeStore";
 import { f } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
 import { cn } from "../lib/utils";
+import { GesellschaftName, GesellschaftOptionen } from "./GesellschaftFeld";
 
 const ZIELTITEL: Record<string, string> = {
   ...Object.fromEntries(WEITERLEITUNGEN.map((w) => [w.id, w.titel.replace("→ ", "")])),
@@ -69,11 +64,7 @@ export function Backofficearchiv({ oeffnen }: { oeffnen: (id: string) => void })
           onChange={(e) => setze({ gesellschaft: e.target.value })}
         >
           <option value="">Alle Gesellschaften</option>
-          {ABLAGE_GESELLSCHAFTEN.map((g) => (
-            <option key={g} value={g}>
-              {g}
-            </option>
-          ))}
+          <GesellschaftOptionen />
         </select>
         <select
           className={feld}
@@ -145,7 +136,7 @@ export function Backofficearchiv({ oeffnen }: { oeffnen: (id: string) => void })
                     )}
                   </td>
                   <td className="px-3 py-2 text-grau-stark">
-                    {k.gesellschaft ?? ""}
+                    <GesellschaftName id={k.gesellschaft} />
                     {o && <div className="text-[0.66rem] text-grau">{o.kuerzel ?? o.strasse}</div>}
                   </td>
                   <td className="max-w-[14rem] truncate px-3 py-2">

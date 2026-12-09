@@ -6,7 +6,8 @@ Interne Ankaufs- und Projektverwaltung der Revest Projekt GmbH.
 
 Phase 1 ist abgeschlossen: Frontend mit Mock-Daten, alle Daten im Browser (localStorage).
 Phase 2, Stufe 1 läuft: Umstellung auf Supabase (Datenbank, Anmeldung, Rechte), siehe
-„Datenbank“. Bis die Module umgestellt sind (S4), arbeitet die App weiter lokal.
+„Datenbank“. Entschieden 08.12.2026: erst S3 + S4 für alle Module fertig, dann alles auf einmal live
+(Plan `docs/planung/PLAN_S4_BACKOFFICE.md`, lokal). Module, die noch nicht umgestellt sind, speichern weiter lokal.
 
 ## Datenbank (Phase 2, Supabase)
 
@@ -56,6 +57,156 @@ Data API erreichbar. Antworten auf `fragen` darf nur die GF (Trigger). Nach jede
 prüfen: `supabase db query --remote --read-only` auf Tabellen ohne RLS/Regeln, `anon`-Rechte
 und Lösch-Rechte (alles muss leer sein), dazu `supabase db advisors --remote`.
 
+Vereinfachung V1 (`2026111310001{0..3}_*.sql`, auf revest-test): `gesellschaften` (sprechende IDs,
+`firma_gf`), `gesellschaft_unterlagen` (`nur_gf`, Bucket `vertraulich`), `ablage_regeln`, `ordner_sperren`,
+`kalkulation_staende` (eingefroren = per Trigger unveränderbar), `kosten_buchungen`, `kosten_regeln`,
+`scan_belege` (1:1 zu `aufgaben`). `sprintpunkte`, `fragen`, `backoffice_karten` und
+`aufgaben.zeitblock_*` sind entfernt (Freigabe Timo 13.11.2026): Sprint-Punkte, Fragen und
+Backoffice-Karten sind Aufgaben (`beginn`/`ende`, `art = frage`, `status`), private Aufgaben sieht nur
+der Besitzer. `objekte.gesellschaft` und `einheiten.kaltmiete` sind veraltet, bleiben stehen.
+
+Anmeldung (S3, `20261208100017_anmeldung.sql`): E-Mail-Link (Magic Link) über `src/lib/db/anmeldung.ts`.
+Trigger auf `auth.users`: `anmeldung_pruefen` weist alles außer `@revest-projekt.de` ab, `profil_anlegen` legt das
+Profil an (GF-Adresse → `gf`, sonst `backoffice`). `auth.tsx` nutzt im Modus `supabase` den Link (`ANMELDEART`),
+im Modus `local` weiter die Kennwort-Tür. Backoffice-Nutzer haben im Cockpit keinen Rollenumschalter (`rolleFest`).
+In Supabase (Authentication → URL Configuration) müssen Site-URL und Redirect-URLs zur App-Adresse passen.
+
+Umstellung S4a (Modus `supabase`, Migration `20261208100018` Bucket `firma` alle Dateitypen):
+- Speicher bleiben React-State; `db/spiegel.ts` (`useSpiegel`) gleicht nach jeder Änderung ab (400 ms gesammelt),
+  schreibt nur Geändertes per upsert (Zeilen mit gleichen Feldern zusammen, `nachFeldern`), Entferntes wird
+  archiviert. Fehler erscheinen als Meldung (`db/meldungen.ts`, `components/DbMeldung.tsx`), nie still.
+- In Supabase: Aufgaben + Board (`db/aufgaben.ts`), Gesellschaften/Unterlagen/Sperren/Ablage-Regeln/Bereiche
+  (`db/einstellungen.ts`), Briefkasten = Mails (`db/posteingang.ts`, Ansicht „Briefkasten“ auf `/backoffice`),
+  Objekte-Haupttabelle + Dokumente + Verlauf (`db/objekte.ts`), Dateien in Storage (`db/dateien.ts` hinter
+  `dateispeicher.ts`: `unterlage:` → `vertraulich`, sonst `firma`). Keine Beispieldaten, kein localStorage dafür.
+- Noch lokal bis S4b (`NOCH_LOKAL`): Kontakte-Register und Unterlisten am Objekt (Einheiten, Ummeldungen …),
+  Schlüsselbox-Code; Änderungen daran melden sich. Ankauf-Eingang (Mail → Eingang wird Karte), übrige Einstellungen,
+  Cockpit-Rest, Vermietung, Kosten, Persönlich folgen in S4b–d.
+- Bereiche freigeben: `lib/bereiche.ts` (`IN_SUPABASE` wächst mit S4b–d), Einstellung nur GF (`einstellungen.bereiche`),
+  Menü (`useNavigation`), Adressschutz in `Schleuse`, Startseite = erster freier Bereich.
+- Testdaten nur revest-test: `supabase/testdaten/revest_test.sql` (erfunden, mehrfach ausführbar).
+
+Nachtrag N1–N4 (`docs/planung/AUFTRAG_NACHTRAG.md`, lokal; Migration `20261208100019_briefkasten.sql`):
+- Projekt-Kurzanlage (`components/ProjektKurzanlage.tsx`, `lib/projektKurzanlage.ts`): Kürzel (eindeutig), Adresse,
+  Gesellschaft → echtes Objekt auf „Gekauft“. Im Backoffice-Kopf und in „→ Projekt“, also ohne Bereich Projekte erreichbar.
+- Briefkasten = Posteingangsbuch, **nur Scans** (`lib/briefkasten.ts`, `briefkastenStore.tsx`, `db/briefkasten.ts`,
+  Ansicht `components/BriefkastenAnsicht.tsx`). Tabellen `briefkasten` + `briefkasten_ereignisse` nur Einfügen und
+  Lesen; Korrekturen (Eingangsdatum genau einmal, Absender, Gesellschaft) und Verbleib sind Ereignisse. Original unter
+  `briefkasten/<id>` im Bucket `firma`, Ersetzen per Regel gesperrt; die Karte ist eine Kopie (`karte_id`).
+  Drive (Variante B) dockt über `herkunft = 'drive'` und `drive_datei_id` an. Der frühere Mail-Reiter heißt „Mails“
+  (`Mailpostfach` in `CockpitBackoffice.tsx`).
+- Karte: „Archivieren“ mit Bestätigung und 10 s Rückgängig statt Löschen. Vorschläge ohne KI aus dem PDF-Text
+  (`lib/pdfText.ts` mit pdf.js, Regeln in `lib/kartenVorschlag.ts`): gestrichelt, einzeln oder „Alles übernehmen“.
+  Dateiname überall `JJJJ-MM-TT_Kürzel_Dokumentart_Beschreibung` (`dateinameVorschlag` in `lib/scan.ts`).
+
+## Lücken V1–V6 (V7)
+
+- Anleitung je Checklistenpunkt: Texte zentral in `lib/anleitungen.ts` (Unterlagen, Prüfpunkte, Um-/Abmeldungen; Test
+  prüft, dass jeder Punkt einen Text hat), „?“ über `useAnleitung` (`components/Anleitung.tsx`), Text über die ganze Zeile.
+- Ausgangskriterium je Stufe: `STUFEN[…].ausgang`, steht unter der Stufenleiste und im Tooltip der Segmente.
+- Auswertung: oben nur die fünf Zahlen gegen ihr Ziel, alles Weitere (auch der Rest der Seite als `children`) unter
+  „Alle Zahlen“ zugeklappt (`Leadauswertung`).
+- Ziele an einer Stelle: `revest.ziele.v1` in den Einstellungen. Persönlich rechnet die Geschäftsziele je Quartal
+  (`jahresziele` in `lib/cockpit.ts`), abgehakt wird dort nur Privates; `geschaeftQuartale` bleibt gespeichert, wird
+  nicht mehr gezeigt.
+- „Was fehlt noch“: ein Kopf für alle fünf Listen (`FehltKopf` in `components/WasFehltNoch.tsx`) — Checkliste Ankauf,
+  Ummeldungen, Übergabe, Verkaufsunterlagen, Abschluss.
+
+## Vereinfachung V1 (App, Modus local)
+
+- Gesellschaften: `lib/gesellschaften.ts`, gepflegt in den Einstellungen (`revest.gesellschaften.v1`),
+  Auswahl immer über `GesellschaftFeld`/`GesellschaftOptionen`; Altwerte über `gesellschaftAusAltwert`.
+  Am Objekt steht die ID in `gesellschaft`.
+- Aufgaben: Sprint-Punkte (Zeitraum ohne Frist) und Fragen (`art: "frage"`) liegen in
+  `revest.aufgaben.v2`; `useAufgaben().aufgaben` ist die Liste ohne beides. Zeitblock heißt jetzt
+  `beginn`/`ende` (lokal „JJJJ-MM-TTTHH:MM“). Übernahme aus `revest.cockpit.v1` einmalig
+  (`revest.aufgaben.uebernahme.v1`), der alte Schlüssel bleibt. Board-Karten ↔ DB:
+  `lib/db/aufgabenAbbildung.ts`, das Board selbst folgt in V6.
+- Kontakte: `typ`, Anrede, Titel, Vor-/Nachname, Sie/Du, Einwilligung Mailing; `namenVorschlag`
+  teilt nur sicher auf, sonst `namePruefen`; Briefanrede über `briefanrede`.
+- Objekt: nächster Schritt mit Datum (`NaechsterSchritt.tsx`, rot ohne/überfällig), No Deal nur mit
+  `absagegrundArt` (`AbsageDialog`, auch per Ziehen über `useStufenwechsel`), Verkaufsart, beim Deal
+  friert `ankaufsstandEinfrieren` den Stand „Ankauf“ ein. Ist-Kosten: Typen in `lib/kosten.ts`.
+
+## Projektansicht (Vereinfachung V2)
+
+Projekt = gekauftes Objekt, 8 Reiter: Übersicht (mit `AufgabenKarte`) · Drive · Übergabe · Sanierung ·
+Zahlen · Verkauf · Abschluss · Mail & Aktivitäten; alte Reiter-Schlüssel leiten über `REITER_UMZUG` um, die
+aktuelle Phase (`projektphase` in `lib/projekt.ts`) bekommt einen Punkt. Migration `20261114100014`.
+- Übergabe: `components/Uebergabe.tsx` — Eckdaten (Datum/Gesellschaft aus Deal, Verkäufer/Käufer und
+  Hausverwaltung als Kontakte), Protokoll, „Was fehlt noch“ (Klick: offen → gemeldet → bestätigt).
+  Listen nach Objektart · Richtung · Verkaufsart · WEG in `artenFuer` (`istWeg`, `mitGlobalAbmeldungen`).
+  Vorlage Übergabeprotokoll zentral in den Einstellungen (`revest.uebergabevorlage.v1`).
+- Käufer ist ein Kontakt mit Rolle `kaeufer` und `einheitId`; `einheitVerkaufen` legt ihn an.
+  `einheit.verkaufspreis` = Soll-Abgabepreis, `verkaufspreisIst` = tatsächlicher Preis,
+  `verkaufsstatus` = Verkaufsstand (frei · reserviert · beurkundet · übergeben). Ältere Stände stellt
+  `verkaufAusAltstand` beim Laden um.
+- Zahlen: Rechenkern `lib/zahlen.ts` (Tests mit den Entwurfswerten), Ansicht `components/Zahlen.tsx`.
+  Soll aus Stand Ankauf (eingefroren) oder Aktuell (laufende Kalkulation), Ist aus Buchungen
+  (`kostenStore.tsx`, `revest.kosten.v1`; von Hand oder Qonto-CSV über `csvLesen`, Dubletten über
+  `qontoId`), Position merken über `regelMerken`. Gewerke ohne Buchung nehmen das Ist von Hand aus dem
+  Reiter Sanierung. Miete beim Haus = Jahresnettokaltmiete / 12 × geplante Monate. Abschluss misst gegen
+  den Stand Ankauf.
+- Verkauf: `components/Verkauf.tsx` — Verkaufsart, die eine Einheitenliste (`Einheiten mitVerkauf`),
+  Teilung, Verkaufsplanung.
+
+## Ankauf (Vereinfachung V3)
+
+- Checkliste (`components/Pruefung.tsx`): Etikett-Spalte, gleich breite Schalter, Kreis nur Anzeige, Notiz als
+  Symbol. Eine passende Datei ist nur ein **Vorschlag** (`vorschlagFuer`), verknüpft wird per Klick oder Ziehen
+  (Block „Dateien“ bzw. vom Rechner auf den Punkt). Grundbuch-Datum setzt sich selbst (`grundbuchDatum`).
+- Dateiinhalte bis S4 im Browser (IndexedDB, `lib/dateispeicher.ts`, Schlüssel = Dokument-ID bzw.
+  `unterlage:<id>`); `dokumenteAnhaengen` nimmt `datei` mit und gibt die IDs zurück.
+- Ablageplan bei „Gekauft“: `lib/ablage.ts` (`ABLAGEZIEL` in `pruefung.ts`), Vorschau im Deal-Dialog;
+  `dealAbschliessen` sortiert ein und merkt `zielName`. Drive-Umbenennen folgt mit der Anbindung.
+- Bankpaket: Inhalt `lib/bankpaket.ts`, Datei (jszip + pdf-lib) `lib/bankpaketDatei.ts`, Dialog
+  `components/Bankpaket.tsx`. Firmenunterlagen nur für die GF.
+- Archivieren statt Löschen: `components/Archiv.tsx` (Bestätigung, 10 s Rückgängig, Archivliste).
+  `useObjekte().objekte` enthält keine archivierten (`archivierte`, `objekt(id)` findet alle). Endgültig löschen
+  nur GF im Archiv mit Namenseingabe, **nur lokal** — in Supabase gibt es weiter keine Löschrechte.
+- Adresse: `components/AdressFeld.tsx` mit `adressVorschlaege` und `gebaeudeHistorie` (`lib/gebaeude.ts`); hier
+  docken später Google Places/Photon an.
+
+## Cockpit und Backoffice (Vereinfachung V6)
+
+- Zeitleiste: Logik `lib/zeitleiste.ts` (Viertelstunden-Raster, Ziehen/Verlängern, Woche/Monat in Tagesschritten mit
+  Uhrzeit), Tests. Im Cockpit Stundenleiste oben, KW im Kopf; Blöcke mit Maus ziehen (auch in einen anderen
+  Bereich), Klick in eine freie Stelle legt einen Sprint-Block an. Google-Kalender-Rückschreiben folgt mit der Anbindung.
+- Ein Eingang: `components/EingangKarte.tsx` (Reiter Angebote · Mails · Gedanken), Logik `lib/eingangEinheit.ts`.
+  Je Eintrag zum Objekt · Aufgabe · erledigt, Sonderwege im „…“-Menü. Mail-Übernahme über `useMailUebernehmen`
+  aus `CockpitBackoffice.tsx`. „Fragen vom Backoffice“ bleibt eigener Block.
+- Backoffice-Board liest/schreibt Aufgaben mit `karte` (`lib/boardAufgaben.ts`, `istKarte`); einmalige Übernahme aus
+  `revest.backoffice.v1` (Merker `revest.backoffice.uebernahme.v1`, alter Schlüssel bleibt). Abbildung auf
+  `aufgaben` + `scan_belege` über `aufgabeZuZeilen`.
+- Scan: Posteingang wählen → Gesellschaft steht fest. Ablage mit Ordnerliste aus `ABLAGE_ORDNER` (bis Drive für alle
+  Gesellschaften gleich), Vorauswahl über gelernte Regeln (`revest.ablageregeln.v1`), Dateiname
+  `JJJJ-MM-TT_Absender_Stichwort.pdf` (`lib/scan.ts`). Mit Drive kommt der echte Baum live.
+
+## Nachtrag N6–N17 (ohne N14)
+
+Migration `20261209100020_nachtrag_n12_n17.sql` (revest-test): `objekte.wiedervorlage_am`, `objekte.rueckabwicklung`,
+`angebotseingang.gebaeude_id/breite/laenge/preis_qm` (berechnet), Status `gesichtet_kein_interesse`.
+- Checkliste (N6–N8, N10): mehrere Dateien je Punkt (`Dokument.checklistenpunkt`, `dateienFuer`), Soll-Anzahl
+  (`SOLL_ANZAHL`, „2 von 3“ = teilweise), Exposé „entfällt“ bei Direktangebot (`istDirektangebot`), kein Drive-Ordner
+  im Ankauf (Hinweis `kuenftigerDriveOrdner`), Farben ruhig: nur „fehlt“ bei Basis rot.
+- Ankauf-Objekt (N9–N12): vier Reiter (Übersicht · Checkliste · Kalkulation · Mail & Aktivitäten; alte über
+  `ANKAUF_UMZUG`), Zahl am Reiter nur „x offen“. Übersicht: Kontakte als Chips (`Kontaktkacheln chips`),
+  `AufgabenKarte`, `ChecklisteKarte` (ein Zähler, rot nur Basis offen ab Angebot), Kurznotiz weiß, „Alle Dateien“
+  unter der Checkliste. Stufenleiste nur die sechs aktiven Stufen (Gelbtöne `ERLEDIGT`), Ausgänge als Kontur-Knöpfe.
+  Nächster Schritt: `SCHRITT_VORSCHLAEGE` je Stufe, Datumsknöpfe, „Erledigt“ schreibt in den Verlauf; nur roter Punkt.
+- No Deal (N12): `AbsageDialog` mit `NODEAL_WAHL` (Pflicht) inkl. Unqualifiziert und Watchlist (`ablegen`,
+  Wiedervorlage 1/3/6 Monate über `inMonaten`). Fällige Wiedervorlagen (`wiedervorlagenFaellig`) stehen im Cockpit
+  unter „Heute auf dem Tisch“. Ziehen in Watchlist/Unqualifiziert öffnet denselben Dialog.
+- Pipeline (N13/N15): keine ‹ ›, Fuß mit nächstem Schritt (Watchlist: Wiedervorlage), „…“-Menü zum Verschieben.
+  Gekauft ist Einbahnstraße: Schloss, nicht ziehbar, nur 30 Tage (`inPipeline`), `stufeSetzen` verlässt „angekauft“
+  nie. „Kauf rückgängig machen“ nur GF (`profilRolle`) im „…“-Menü (`KaufRueckgaengigDialog`, `kaufRueckgaengig`):
+  Name + Grund, zurück auf Ankauf-Stufe oder No Deal, Daten bleiben, `rueckabwicklung` am Objekt. Drive-Suffix
+  `_rueckabgewickelt` folgt mit Drive.
+- Einzelobjekt (N16): `istEinzelobjekt` (ETW/EFH, kein Paket, ≤ 1 Einheit) — eine Einheit entsteht im Hintergrund
+  (`einzelEinheit`, Soll aus `sollWerte`), Verkauf-Reiter zeigt die `Verkaufskarte`, keine Teilung (Ausnahme „…“).
+- Angebote (N17, vorbereitet): `keinInteresse`, `preisJeQm`, `preisHistorie`; nie löschen. Karte als
+  Marktdatenbank ist ein eigener Auftrag.
+
 ## Design-Regeln
 
 - **Hell und freundlich.** Grund hell, Flächen leicht abgesetzt. Tokens in `src/styles.css`.
@@ -92,6 +243,16 @@ Vorgabe ist `KALKULATION_ETW.md` (Timos Excel, liegt lokal unter `docs/planung`,
 `src/lib/kalkulationEtw.test.ts` prüft die Werte aus Abschnitt 3 der Vorgabe. Stellplatz/Garage steht je Szenario, zählt zum Gesamtverkaufspreis (Vermarktung, Gewinn), nicht zum €/m² —
 nach jeder Änderung an der Rechnung `bun run test` laufen lassen. Standardwerte und
 Katalogpreise liegen in den Einstellungen, Abweichungen je Objekt in `kalkulationEtw`.
+
+## Kalkulation MFH (Vereinfachung V4)
+
+Für MFH und Wohn-/Geschäftshaus (EFH bleibt bei der Verkaufsplanung). Rechenkern `src/lib/kalkulationMfh.ts`
+(Tests mit den Werten aus Timos Excel „Grundkalkulation MFH“, Nebenkosten hier einzeln statt pauschal 10 %),
+Reiter `components/KalkulationMfh.tsx` (Hausübersicht · Einheiten · Sanierung im Detail). Residual zirkelfrei,
+zwei Spalten „Zum Angebot“ / „Max. bei Zielmarge“, Kaufpreis je Haus anteilig nach Erlös, Rendite-Check je Einheit
+(Gewerbe mit eigener Zielrendite). Eingaben in `Objekt.kalkulationMfh`, Standardwerte in den Einstellungen
+(`revest.kalkulationsvorgaben.mfh.v1`). „Als Einheiten anlegen“ (`alsEinheiten`) ergänzt `Objekt.einheiten`
+(mit `haus`), nichts wird gelöscht. Zahlen, Abschluss, Bankpaket und Stand Ankauf nehmen das Soll über `mfhSoll`.
 
 ## Checkliste Ankauf
 
@@ -209,6 +370,12 @@ Dialog `components/MailToBoard.tsx`, Karte über `mailAufnehmen` im Backoffice-S
 ist die Zeitleiste: Einträge vom Typ `mail`, `telefonat`, `termin` tragen ihre Details in eigenen
 Feldern, `quelle`/`externeId` sind für Gmail und Kalender in Phase 2 vorbereitet. Neue Einträge
 über `aktivitaetEintragen`. Termin und Telefonat mit Wiedervorlage legen zusätzlich eine Aufgabe an.
+Seit V5 derselbe Baustein auch am **Kontakt** (`KontaktAktivitaeten`, im Kontaktfenster statt „Notizen“):
+Einträge aller Objekte, die die Person betreffen (`eintraegeFuerKontakt`: `kontaktIds`, bei Altbestand E-Mail
+bzw. Name), eigene Einträge ohne Objekt (`Kontaktdatensatz.aktivitaeten`, `kontaktAktivitaetEintragen`) und die
+Kontakt-Notizen — mit Objekt-Etikett. Die Dialoge nehmen Objekt und/oder Kontakt (`useBezug`), am Kontakt mit
+Objekt-Auswahl. Mail-Anrede über `anredeFuerEmpfaenger` (Briefanrede aus dem Register). Kontaktliste mit
+Initialen, Hover und Schnellknöpfen (Anrufen · Mail · kopieren).
 
 ## Ankauf-Eingang
 

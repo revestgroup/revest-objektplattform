@@ -13,7 +13,6 @@ import { Camera, Download, Eye, EyeOff, FileUp, Plus, Trash2 } from "lucide-reac
 import { useState } from "react";
 
 import {
-  GESELLSCHAFTEN,
   ZAEHLERARTEN,
   type Objekt,
   type Objektinfos,
@@ -26,6 +25,7 @@ import { useObjekte } from "../lib/objekteStore";
 import { ausAnkaufUebernehmen, mitProtokoll, protokollVon, zaehlerHinweis } from "../lib/uebergabe";
 import { fehlendeAngaben, type Objektgruppe, type Uebergabeangaben } from "../lib/ummeldungen";
 import { cn } from "../lib/utils";
+import { useGesellschaftOptionen } from "./GesellschaftFeld";
 
 const FELD =
   "w-full rounded-lg border border-linie bg-grund px-2.5 py-1.5 text-[0.72rem] text-grau-stark placeholder:text-grau focus:border-linie-stark focus:outline-none";
@@ -109,6 +109,7 @@ export function Uebergabekopf({
   emailTitel: string;
 }) {
   const fehlt = new Set(fehlendeAngaben(angaben, gruppe));
+  const gesellschaftOptionen = useGesellschaftOptionen(angaben.gesellschaft);
   return (
     <div className="rounded-2xl border border-linie bg-flaeche px-4 py-3.5">
       <div className="flex flex-wrap items-baseline gap-2">
@@ -137,9 +138,9 @@ export function Uebergabekopf({
             className={cn(FELD, fehlt.has("Gesellschaft") && "border-[#EFD9A6] bg-[#FDF8EC]")}
           >
             <option value="">— wählen —</option>
-            {Object.entries(GESELLSCHAFTEN).map(([w, t]) => (
-              <option key={w} value={w}>
-                {t}
+            {gesellschaftOptionen.map((o) => (
+              <option key={o.wert} value={o.wert}>
+                {o.titel}
               </option>
             ))}
           </select>

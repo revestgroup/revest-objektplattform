@@ -1,8 +1,7 @@
 /**
  * Cockpit im Browser — gleiche Bauart wie die übrigen Speicher.
  *
- * Die Rolle steht unter eigenem Schlüssel. Gedanken, Fragen an Timo,
- * Sprint-Punkte, Bereiche und die Vermerke von „Heute auf dem Tisch“ liegen
+ * Die Rolle steht unter eigenem Schlüssel. Gedanken, Bereiche und die Vermerke von „Heute auf dem Tisch“ liegen
  * zusammen unter `revest.cockpit.v1`, ebenso Backoffice-Routinen, ihre Haken
  * (zugleich Zeiterfassung) und die von Hand angelegten Mails des Posteingangs.
  * Persönliches liegt getrennt in `persoenlichStore.tsx`.
@@ -10,8 +9,16 @@
 import { createContext, useContext, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
 
+import { useAufgaben } from "./aufgabenStore";
+import { useAuth } from "./auth";
+import { DATENQUELLE } from "./db/client";
+import { fehlertext, meldung } from "./db/meldungen";
+import { mailsLaden, mailsSchreiben } from "./db/posteingang";
+import { useSpiegel } from "./db/spiegel";
+
+/** Modus supabase (S4a): Mails des Posteingangs aus der Datenbank; der Rest des Cockpits bis S4d im Browser. */
+const DB = DATENQUELLE === "supabase";
 import {
-  ANTWORTEN_STANDARD,
   STANDARD_BEREICHE,
   rolleLesen,
   tagIso,
@@ -57,10 +64,19 @@ const LEER: Stand = {
   mails: [],
 };
 
-interface StoreWert extends Stand {
+/**
+ * Fragen an Timo und Sprint-Punkte sind seit V1 Aufgaben (`aufgabenStore`).
+ * Der Cockpit-Speicher behält die alten Listen unangetastet; gelesen und
+ * geschrieben wird über die Aufgaben.
+ */
+interface StoreWert extends Omit<Stand, "fragen" | "sprintpunkte"> {
+  fragen: Frage[];
+  sprintpunkte: Sprintpunkt[];
   rolle: Rolle;
   bereit: boolean;
   rolleSetzen: (r: Rolle) => void;
+  /** true für Backoffice-Nutzer: kein Umschalter. */
+  rolleFest: boolean;
 
   gedankeErfassen: (text: string) => void;
   /** Ziel setzen; `verweisId` ist die Aufgabe/Karte, die daraus wurde. */
@@ -102,15 +118,43 @@ function neueId(praefix: string) {
 }
 
 export function CockpitProvider({ children }: { children: ReactNode }) {
-  const [rolle, setRolle] = useState<Rolle>("gf");
+  const [gewaehlt, setRolle] = useState<Rolle>("gf");
+  // Backoffice-Nutzer (Rolle aus der Datenbank) arbeiten immer als Backoffice; nur die GF darf umschalten.
+  const { nutzer } = useAuth();
+  const festeRolle = nutzer?.profilRolle === "backoffice";
+  const rolle: Rolle = festeRolle ? "backoffice" : gewaehlt;
   const [stand, setStand] = useState<Stand>(LEER);
   const [bereit, setBereit] = useState(false);
+  const nutzerId = nutzer?.id ?? null;
+  const [mailsBereit, setMailsBereit] = useState(false);
+  const spMails = useSpiegel("Mails", DB && mailsBereit, stand.mails, mailsSchreiben);
+
+  useEffect(() => {
+    if (!DB || !nutzerId) return;
+    let lebt = true;
+    mailsLaden()
+      .then((mails) => {
+        if (!lebt) return;
+        spMails.basis(mails);
+        setStand((s) => ({ ...s, mails }));
+        setMailsBereit(true);
+      })
+      .catch((e: unknown) => meldung(`Mails: nicht geladen — ${fehlertext(e)}`));
+    return () => {
+      lebt = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur bei Anmeldung neu laden
+  }, [nutzerId]);
 
   useEffect(() => {
     try {
       setRolle(rolleLesen(localStorage.getItem(SPEICHER_ROLLE)));
       const roh = localStorage.getItem(SPEICHER);
-      if (roh) setStand({ ...LEER, ...(JSON.parse(roh) as Partial<Stand>) });
+      if (roh) {
+        const alt = { ...LEER, ...(JSON.parse(roh) as Partial<Stand>) };
+        // In Supabase kommen die Mails aus der Datenbank, nicht aus dem Browser.
+        setStand(DB ? { ...alt, mails: [] } : alt);
+      }
     } catch {
       // Beschädigter oder gesperrter Speicher: leer anfangen.
     }
@@ -120,20 +164,36 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     if (!bereit) return;
     try {
-      localStorage.setItem(SPEICHER_ROLLE, rolle);
-      localStorage.setItem(SPEICHER, JSON.stringify(stand));
+      localStorage.setItem(SPEICHER_ROLLE, gewaehlt);
+      // Modus supabase: Mails nie in den Browser schreiben. Ein früherer lokaler Stand bleibt dabei stehen.
+      if (DB) {
+        const roh = localStorage.getItem(SPEICHER);
+        const alteMails = roh ? ((JSON.parse(roh) as Partial<Stand>).mails ?? []) : [];
+        localStorage.setItem(SPEICHER, JSON.stringify({ ...stand, mails: alteMails }));
+      } else localStorage.setItem(SPEICHER, JSON.stringify(stand));
     } catch {
       // Speicher voll oder gesperrt — die Sitzung läuft trotzdem weiter.
     }
-  }, [rolle, stand, bereit]);
+  }, [gewaehlt, stand, bereit]);
+
+  const auf = useAufgaben();
 
   const wert = useMemo<StoreWert>(() => {
     const aendern = (bauen: (s: Stand) => Stand) => setStand(bauen);
     return {
       ...stand,
+      fragen: auf.fragen,
+      sprintpunkte: auf.sprintpunkte,
+      frageStellen: auf.frageStellen,
+      frageBeantworten: auf.frageBeantworten,
+      sprintpunktSpeichern: auf.sprintpunktSpeichern,
+      sprintpunktLoeschen: auf.sprintpunktLoeschen,
       rolle,
       bereit,
-      rolleSetzen: setRolle,
+      rolleSetzen: (r: Rolle) => {
+        if (!festeRolle) setRolle(r);
+      },
+      rolleFest: festeRolle,
 
       gedankeErfassen: (text) => {
         const t = text.trim();
@@ -177,41 +237,6 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
           ),
         })),
 
-      frageStellen: (f) => {
-        const neu: Frage = {
-          ...f,
-          antworten: f.antworten ?? ANTWORTEN_STANDARD,
-          id: neueId("frg"),
-          gestelltAm: new Date().toISOString(),
-          antwort: null,
-          beantwortetAm: null,
-        };
-        aendern((s) => ({ ...s, fragen: [neu, ...s.fragen] }));
-        return neu;
-      },
-      frageBeantworten: (id, antwort) =>
-        aendern((s) => ({
-          ...s,
-          fragen: s.fragen.map((f) =>
-            f.id === id
-              ? { ...f, antwort, beantwortetAm: antwort ? new Date().toISOString() : null }
-              : f,
-          ),
-        })),
-
-      sprintpunktSpeichern: (p) =>
-        aendern((s) => {
-          if (p.id && s.sprintpunkte.some((x) => x.id === p.id))
-            return {
-              ...s,
-              sprintpunkte: s.sprintpunkte.map((x) =>
-                x.id === p.id ? { ...x, ...p, id: x.id } : x,
-              ),
-            };
-          return { ...s, sprintpunkte: [...s.sprintpunkte, { ...p, id: neueId("spr") }] };
-        }),
-      sprintpunktLoeschen: (id) =>
-        aendern((s) => ({ ...s, sprintpunkte: s.sprintpunkte.filter((x) => x.id !== id) })),
       bereichHinzufuegen: (name) => {
         const n = name.trim();
         if (!n) return;
@@ -282,7 +307,7 @@ export function CockpitProvider({ children }: { children: ReactNode }) {
           return { ...s, tisch };
         }),
     };
-  }, [stand, rolle, bereit]);
+  }, [stand, rolle, festeRolle, bereit, auf]);
 
   return <Kontext.Provider value={wert}>{children}</Kontext.Provider>;
 }

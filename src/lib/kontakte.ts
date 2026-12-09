@@ -6,7 +6,7 @@
  * alle zwölf. Das Objekt verweist nur (`Kontakt.kontaktId` + Rolle) und hält
  * eine Kopie von Name, Telefon und E-Mail, die das Register aktuell hält.
  */
-import type { Kontakt, Kontaktrolle, Objekt } from "./objekte";
+import type { Kontakt, Kontaktrolle, Objekt, Verlaufseintrag } from "./objekte";
 
 /* ------------------------------------------------------------------ */
 /* Kategorien und Status                                                */
@@ -71,6 +71,7 @@ const KATEGORIE_DER_ROLLE: Record<Kontaktrolle, string> = {
   notar: "Notar",
   handwerker: "Handwerker / Dienstleister",
   sonst: "Sonstiges",
+  kaeufer: "Kaufinteressent",
 };
 
 /* ------------------------------------------------------------------ */
@@ -105,7 +106,32 @@ export interface Kontaktdatensatz {
   anschrift?: string | null;
   /** Ausdrücklich keine Ansprache — gilt vor jeder Kampagne. */
   kontaktNichtGewuenscht?: boolean;
+
+  /* ----- seit V1; optional, damit ältere Stände gültig bleiben ----- */
+  /** Person oder Firma/Institution (Stadtwerke, Versicherung, Erbengemeinschaft …). */
+  typ?: Kontakttyp;
+  anrede?: Anrede | null;
+  /** „Dr.“, „Prof. Dr.“ … */
+  titel?: string | null;
+  vorname?: string | null;
+  nachname?: string | null;
+  duSie?: "sie" | "du";
+  /** Mailing (Brevo später): ohne Einwilligung kein Export. */
+  einwilligungMailing?: boolean;
+  einwilligungAm?: string | null;
+  einwilligungQuelle?: string | null;
+  /** Name beim Übergang nicht sicher aufgeteilt → von Hand prüfen. */
+  namePruefen?: boolean;
+  /** Archiviert — nicht mehr in der Liste, im Archiv zurückholbar (V3). */
+  archiviertAm?: string | null;
+  /** Mails, Telefonate, Termine ohne Objekt — nur an diesem Kontakt (V5). */
+  aktivitaeten?: Verlaufseintrag[];
 }
+
+export type Kontakttyp = "person" | "firma";
+export type Anrede = "herr" | "frau" | "ohne";
+
+export const ANREDEN: Record<Anrede, string> = { herr: "Herr", frau: "Frau", ohne: "ohne" };
 
 /** Wie der Kontakt am Objekt heißt: „Firma, Person“ oder was es gibt. */
 export function anzeigename(k: Pick<Kontaktdatensatz, "name" | "firma">): string {
@@ -253,4 +279,155 @@ export function sucheKontakte(register: Kontaktdatensatz[], begriff: string): Ko
       [r.name, r.firma, r.email, r.ort].some((f) => klein(f).includes(b)) ||
       (tel.length >= 3 && (ziffern(r.telefon).includes(tel) || ziffern(r.mobil).includes(tel))),
   );
+}
+
+/* ------------------------------------------------------------------ */
+/* Namen: aufteilen, zusammensetzen, Briefanrede                        */
+/* ------------------------------------------------------------------ */
+
+/** Wörter, an denen man eine Firma oder Institution erkennt. */
+const FIRMENWORT =
+  /\b(gmbh|mbh|ag|kg|ohg|gbr|ug|e\.\s?v\.|e\.\s?k\.|se|stadtwerke|versicherung\w*|erbengemeinschaft|bank|sparkasse|volksbank|notariat|kanzlei|hausverwaltung|verwaltung|immobilien|makler\w*|partner|genossenschaft|wohnungsbau\w*|stadt|gemeinde|landratsamt|finanzamt|amt|grundbuchamt|bauamt|handwerk\w*|bau|elektro|sanitär|heizung|gmbh & co)\b/i;
+const ANREDE_WORT: Record<string, Anrede> = {
+  herr: "herr",
+  "hr.": "herr",
+  hr: "herr",
+  frau: "frau",
+  "fr.": "frau",
+  fr: "frau",
+};
+const TITEL_WORT = /^(dr\.|prof\.|dipl\.-[a-z]+\.?|dr\.-ing\.|mag\.|ing\.)$/i;
+const NAMENSZUSATZ = /^(von|van|de|der|zu|vom|ten|ter)$/i;
+
+export interface Namensvorschlag {
+  typ: Kontakttyp;
+  anrede: Anrede | null;
+  titel: string | null;
+  vorname: string | null;
+  nachname: string | null;
+  /** Alles erkannt — sonst „prüfen“. */
+  sicher: boolean;
+}
+
+/**
+ * „Herr Dr. Brenner“ → Anrede Herr, Titel Dr., Nachname Brenner (sicher).
+ * „Stadtwerke Ulm“ → Firma (sicher). „Max Albrecht“ → Vorname/Nachname, aber
+ * ohne Anrede → prüfen. Lieber „prüfen“ als falsch.
+ */
+export function namenVorschlag(name: string, firma?: string | null): Namensvorschlag {
+  const roh = name.trim();
+  const leer: Namensvorschlag = {
+    typ: "person",
+    anrede: null,
+    titel: null,
+    vorname: null,
+    nachname: null,
+    sicher: false,
+  };
+  if (!roh) return firma?.trim() ? { ...leer, typ: "firma", sicher: true } : leer;
+  if (FIRMENWORT.test(roh)) return { ...leer, typ: "firma", sicher: true };
+
+  // „Brenner, Max“
+  const komma = roh.match(/^([^,]+),\s*([^,]+)$/);
+  let woerter: string[];
+  if (komma && !/^(herr|frau|hr\.?|fr\.?)\b/i.test(komma[2])) {
+    woerter = [...komma[2].trim().split(/\s+/), ...komma[1].trim().split(/\s+/)];
+  } else {
+    woerter = roh.split(/\s+/);
+  }
+
+  let anrede: Anrede | null = null;
+  const titel: string[] = [];
+  while (woerter.length) {
+    const w = woerter[0];
+    const a = ANREDE_WORT[w.toLowerCase()];
+    if (a && !anrede) {
+      anrede = a;
+      woerter.shift();
+    } else if (TITEL_WORT.test(w)) {
+      titel.push(w.replace(/^dr\.$/i, "Dr.").replace(/^prof\.$/i, "Prof."));
+      woerter.shift();
+    } else break;
+  }
+  if (woerter.some((w) => /[^\p{L}.'-]/u.test(w))) return { ...leer, anrede, sicher: false };
+
+  const t = titel.length ? titel.join(" ") : null;
+  if (woerter.length === 0) return { ...leer, anrede, titel: t };
+  if (woerter.length === 1) {
+    // Ein Wort: mit Anrede der Nachname, ohne Anrede unklar (Vor- oder Nachname?).
+    return anrede
+      ? { typ: "person", anrede, titel: t, vorname: null, nachname: woerter[0], sicher: true }
+      : { ...leer, titel: t, nachname: woerter[0] };
+  }
+  // Namenszusatz („von Weizsäcker“) gehört zum Nachnamen.
+  let i = woerter.length - 1;
+  while (i > 1 && NAMENSZUSATZ.test(woerter[i - 1])) i -= 1;
+  if (i > 0 && NAMENSZUSATZ.test(woerter[i - 1])) i -= 1;
+  const vorname = woerter.slice(0, i).join(" ") || null;
+  const nachname = woerter.slice(i).join(" ");
+  const eindeutig = woerter.length === 2 || woerter.length - i > 1;
+  return {
+    typ: "person",
+    anrede,
+    titel: t,
+    vorname,
+    nachname,
+    sicher: eindeutig && anrede !== null,
+  };
+}
+
+/** Anzeigename aus den Teilen: „Dr. Max Albrecht“ bzw. „Herr Dr. Albrecht“. */
+export function nameAusTeilen(k: {
+  anrede?: Anrede | null;
+  titel?: string | null;
+  vorname?: string | null;
+  nachname?: string | null;
+}): string {
+  const nach = k.nachname?.trim() ?? "";
+  const vor = k.vorname?.trim() ?? "";
+  if (!nach && !vor) return "";
+  const teile =
+    vor || !k.anrede || k.anrede === "ohne"
+      ? [k.titel, vor, nach]
+      : [ANREDEN[k.anrede], k.titel, nach];
+  return teile.filter((x) => x && x.trim()).join(" ");
+}
+
+/**
+ * Anrede für Brief und Mail, ohne Komma:
+ * „Sehr geehrter Herr Dr. Albrecht“ · „Sehr geehrte Frau Brenner“ · „Hallo Max“ ·
+ * Firma oder unbekannt: „Sehr geehrte Damen und Herren“.
+ */
+export function briefanrede(
+  k: Pick<Kontaktdatensatz, "typ" | "anrede" | "titel" | "vorname" | "nachname" | "duSie">,
+): string {
+  const nach = k.nachname?.trim();
+  const vor = k.vorname?.trim();
+  if (k.typ !== "firma" && k.duSie === "du" && (vor || nach)) return `Hallo ${vor || nach}`;
+  if (k.typ === "firma" || !nach) return "Sehr geehrte Damen und Herren";
+  const titel = k.titel?.trim() ? `${k.titel.trim()} ` : "";
+  if (k.anrede === "herr") return `Sehr geehrter Herr ${titel}${nach}`;
+  if (k.anrede === "frau") return `Sehr geehrte Frau ${titel}${nach}`;
+  if (k.anrede === "ohne" && vor) return `Guten Tag ${titel}${vor} ${nach}`;
+  return "Sehr geehrte Damen und Herren";
+}
+
+/**
+ * Beim Laden älterer Stände: Namensfelder ergänzen, nur was sicher erkannt
+ * wird; der Rest bekommt „prüfen“. Bereits gesetzte Felder bleiben unberührt.
+ */
+export function namensfelderErgaenzen(k: Kontaktdatensatz): Kontaktdatensatz {
+  if (k.typ) return k;
+  const v = namenVorschlag(k.name, k.firma);
+  if (v.typ === "firma") return { ...k, typ: "firma", anrede: null, namePruefen: false };
+  if (!v.sicher) return { ...k, typ: "person", namePruefen: Boolean(k.name.trim()) };
+  return {
+    ...k,
+    typ: "person",
+    anrede: v.anrede,
+    titel: v.titel,
+    vorname: v.vorname,
+    nachname: v.nachname,
+    namePruefen: false,
+  };
 }

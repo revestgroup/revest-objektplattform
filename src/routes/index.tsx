@@ -2,32 +2,58 @@ import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { useEffect, useState } from "react";
 
-import { useAuth } from "../lib/auth";
+import { ANMELDEART, useAuth } from "../lib/auth";
+import { startpfad } from "../lib/bereiche";
+import { useEinstellungen } from "../lib/einstellungenStore";
 
 export const Route = createFileRoute("/")({ component: Anmeldung });
 
 function Anmeldung() {
   const { nutzer, bereit, anmelden } = useAuth();
   const navigate = useNavigate();
+  const { bereiche, firmaBereit } = useEinstellungen();
 
   const [kennung, setKennung] = useState("");
   const [kennwort, setKennwort] = useState("");
   const [fehler, setFehler] = useState<string | null>(null);
+  const [gesendetAn, setGesendetAn] = useState<string | null>(null);
+  const [sendet, setSendet] = useState(false);
+  const perLink = ANMELDEART === "link";
 
-  // Wer schon angemeldet ist, landet direkt im Cockpit.
+  // Abgelaufener oder schon benutzter Link: Supabase hängt den Fehler an die Adresse.
   useEffect(() => {
-    if (bereit && nutzer) navigate({ to: "/cockpit", replace: true });
-  }, [bereit, nutzer, navigate]);
+    const roh = window.location.hash.replace(/^#/, "") || window.location.search.replace(/^\?/, "");
+    const p = new URLSearchParams(roh);
+    if (p.get("error_code") || p.get("error")) {
+      setFehler(
+        p.get("error_code") === "otp_expired"
+          ? "Der Link ist abgelaufen oder wurde schon benutzt. Bitte neu anfordern."
+          : "Die Anmeldung über den Link hat nicht geklappt. Bitte neu anfordern.",
+      );
+      window.history.replaceState(null, "", window.location.pathname);
+    }
+  }, []);
+
+  // Wer schon angemeldet ist, landet im ersten freigegebenen Bereich.
+  useEffect(() => {
+    if (bereit && nutzer && firmaBereit) navigate({ to: startpfad(bereiche), replace: true });
+  }, [bereit, nutzer, navigate, firmaBereit, bereiche]);
 
   async function absenden(e: React.FormEvent) {
     e.preventDefault();
-    const ergebnis = await anmelden(kennung, kennwort);
+    if (sendet) return;
+    setSendet(true);
+    const ergebnis = await anmelden(kennung, kennwort).finally(() => setSendet(false));
     if (!ergebnis.ok) {
       setFehler(ergebnis.fehler ?? "Anmeldung fehlgeschlagen.");
       return;
     }
     setFehler(null);
-    navigate({ to: "/cockpit", replace: true });
+    if (ergebnis.linkGesendet) {
+      setGesendetAn(kennung.trim().toLowerCase());
+      return;
+    }
+    // Kennwort-Tür (local): Weiterleitung übernimmt der Effekt oben.
   }
 
   return (
@@ -43,46 +69,69 @@ function Anmeldung() {
             style={{ animationDelay: "0ms" }}
           />
 
-          <form
-            onSubmit={absenden}
-            className="eintritt mt-12 space-y-5"
-            style={{ animationDelay: "80ms" }}
-          >
-            <Feld
-              id="kennung"
-              label="E-Mail"
-              typ="email"
-              wert={kennung}
-              setWert={setKennung}
-              autoComplete="username"
-              autoFocus
-            />
-            <Feld
-              id="kennwort"
-              label="Passwort"
-              typ="password"
-              wert={kennwort}
-              setWert={setKennwort}
-              autoComplete="current-password"
-            />
-
-            {/* Höhe reserviert, damit das Formular beim Fehler nicht springt. */}
-            <div className="min-h-[1.1rem] text-[0.72rem] text-grau-stark" aria-live="polite">
-              {fehler}
-            </div>
-
-            <button
-              type="submit"
-              className="druckbar group flex w-full items-center justify-center gap-2.5 rounded-full bg-tinte px-6 py-3.5 text-[0.7rem] font-semibold tracking-[0.18em] uppercase text-grund shadow-karte hover:bg-grau-stark"
+          {gesendetAn ? (
+            <div
+              className="eintritt mt-12 space-y-4 text-center"
+              style={{ animationDelay: "0ms" }}
+              aria-live="polite"
             >
-              Anmelden
-              <ArrowRight
-                size={14}
-                strokeWidth={2.25}
-                className="transition-transform duration-200 ease-out-stark group-hover:translate-x-1"
+              <div className="text-sm font-medium text-tinte">Link ist unterwegs.</div>
+              <p className="text-[0.8rem] leading-relaxed text-grau-stark">
+                Wir haben einen Anmeldelink an <span className="text-tinte">{gesendetAn}</span>{" "}
+                geschickt. Öffne ihn in diesem Browser — er gilt eine Stunde.
+              </p>
+              <button
+                type="button"
+                onClick={() => setGesendetAn(null)}
+                className="text-[0.72rem] text-grau underline-offset-4 hover:text-tinte hover:underline"
+              >
+                Andere Adresse oder neu senden
+              </button>
+            </div>
+          ) : (
+            <form
+              onSubmit={absenden}
+              className="eintritt mt-12 space-y-5"
+              style={{ animationDelay: "80ms" }}
+            >
+              <Feld
+                id="kennung"
+                label="E-Mail"
+                typ="email"
+                wert={kennung}
+                setWert={setKennung}
+                autoComplete="username"
+                autoFocus
               />
-            </button>
-          </form>
+              {!perLink && (
+                <Feld
+                  id="kennwort"
+                  label="Passwort"
+                  typ="password"
+                  wert={kennwort}
+                  setWert={setKennwort}
+                  autoComplete="current-password"
+                />
+              )}
+
+              {/* Höhe reserviert, damit das Formular beim Fehler nicht springt. */}
+              <div className="min-h-[1.1rem] text-[0.72rem] text-grau-stark" aria-live="polite">
+                {fehler}
+              </div>
+
+              <button
+                type="submit"
+                className="druckbar group flex w-full items-center justify-center gap-2.5 rounded-full bg-tinte px-6 py-3.5 text-[0.7rem] font-semibold tracking-[0.18em] uppercase text-grund shadow-karte hover:bg-grau-stark"
+              >
+                {perLink ? (sendet ? "Wird gesendet …" : "Anmeldelink senden") : "Anmelden"}
+                <ArrowRight
+                  size={14}
+                  strokeWidth={2.25}
+                  className="transition-transform duration-200 ease-out-stark group-hover:translate-x-1"
+                />
+              </button>
+            </form>
+          )}
         </div>
       </div>
     </div>

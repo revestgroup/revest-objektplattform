@@ -14,6 +14,13 @@ import {
   unterlagenstatus,
   warnungFuer,
   zugeordneteDatei,
+  vorschlagFuer,
+  grundbuchDatum,
+  anzeigeName,
+  dateiAnzahl,
+  dateienFuer,
+  fehlendeZumAnfordern,
+  kannEntfallen,
 } from "./pruefung";
 
 const etw = (teil: Partial<Objekt> = {}): Objekt => ({
@@ -106,11 +113,35 @@ describe("Checkliste Ankauf: Warnung", () => {
 });
 
 describe("Checkliste Ankauf: Dateien und Grundbuch", () => {
-  test("Zuordnung über den Dateinamen, von Hand gesetzt gewinnt", () => {
+  test("Passender Dateiname ist nur ein Vorschlag (V3), von Hand gesetzt gewinnt", () => {
     const o = etw({
       dokumente: [dok("d1", "Grundbuchauszug_Eselsberg.pdf"), dok("d2", "WEG_Protokoll_2025.pdf")],
     });
-    expect(zugeordneteDatei(o, "weg_protokolle")?.id).toBe("d2");
+    expect(zugeordneteDatei(o, "weg_protokolle")).toBeNull();
+    expect(unterlagenstatus(o, "weg_protokolle")).toBe("fehlt");
+    expect(vorschlagFuer(o, "weg_protokolle")?.id).toBe("d2");
+    const bestaetigt = etw({
+      ...o,
+      pruefung: { unterlagen: { weg_protokolle: { status: "liegt_vor", dokumentId: "d2" } } },
+    });
+    expect(zugeordneteDatei(bestaetigt, "weg_protokolle")?.id).toBe("d2");
+    expect(vorschlagFuer(bestaetigt, "weg_protokolle")).toBeNull();
+    // Eine verknüpfte Datei wird nirgends sonst vorgeschlagen.
+    expect(
+      vorschlagFuer(
+        {
+          ...bestaetigt,
+          pruefung: { unterlagen: { grundbuch: { status: "liegt_vor", dokumentId: "d2" } } },
+        },
+        "weg_protokolle",
+      ),
+    ).toBeNull();
+    // Ältere Stände: Status gesetzt, Datei automatisch erkannt — bleibt.
+    const alt = etw({
+      ...o,
+      pruefung: { unterlagen: { weg_protokolle: { status: "liegt_vor" } } },
+    });
+    expect(zugeordneteDatei(alt, "weg_protokolle")?.id).toBe("d2");
     const vonHand = etw({
       ...o,
       pruefung: { unterlagen: { grundbuch: { status: "fehlt", dokumentId: null } } },
@@ -126,12 +157,22 @@ describe("Checkliste Ankauf: Dateien und Grundbuch", () => {
 
   test("älter als 3 Monate → neu anfordern", () => {
     const heute = new Date("2026-11-11");
-    const alt = etw({ dokumente: [dok("d1", "Grundbuchauszug_2026-07-01.pdf")] });
+    const alt = etw({
+      dokumente: [dok("d1", "Grundbuchauszug_2026-07-01.pdf")],
+      pruefung: { unterlagen: { grundbuch: { status: "liegt_vor", dokumentId: "d1" } } },
+    });
     expect(grundbuchstand(alt, heute)).toEqual({ datum: "2026-07-01", ausName: true, alt: true });
     const eingegeben = etw({
       pruefung: { unterlagen: { grundbuch: { status: "liegt_vor", datum: "2026-10-01" } } },
     });
     expect(grundbuchstand(eingegeben, heute).alt).toBe(false);
+  });
+});
+
+describe("Grundbuch-Datum automatisch (V3)", () => {
+  test("aus dem Dateinamen, sonst heute", () => {
+    expect(grundbuchDatum({ name: "GB_2026-10-02.pdf" })).toBe("2026-10-02");
+    expect(grundbuchDatum(null, new Date("2026-11-13T10:00:00Z"))).toBe("2026-11-13");
   });
 });
 
@@ -152,5 +193,83 @@ describe("Checkliste Ankauf: Unterlagen anfordern", () => {
     expect(m.text).not.toContain("Bodenrichtwert");
     expect(m.ids).toContain("ruecklagennachweis");
     expect(gmailEntwurfLink(m)).toContain("su=%5BREB9%5D");
+  });
+});
+
+describe("N6: mehrere Dateien je Punkt", () => {
+  const p = (id: string, name: string, punkt: string | null) => ({
+    ...dok(id, name),
+    checklistenpunkt: punkt,
+  });
+
+  test("Soll-Anzahl: teilweise bis erreicht, dann liegt vor", () => {
+    const eine = etw({ dokumente: [p("a", "Protokoll ETV 2025.pdf", "weg_protokolle")] });
+    expect(dateiAnzahl(eine, "weg_protokolle")).toEqual({ ist: 1, soll: 3 });
+    expect(unterlagenstatus(eine, "weg_protokolle")).toBe("teilweise");
+    expect(fehlendeZumAnfordern(eine).map((x) => x.id)).toContain("weg_protokolle");
+    const drei = etw({
+      dokumente: [
+        p("a", "Protokoll ETV 2025.pdf", "weg_protokolle"),
+        p("b", "Protokoll ETV 2024.pdf", "weg_protokolle"),
+        p("c", "Protokoll ETV 2023.pdf", "weg_protokolle"),
+      ],
+    });
+    expect(unterlagenstatus(drei, "weg_protokolle")).toBe("liegt_vor");
+    // Von Hand „liegt vor“ gewinnt über teilweise.
+    expect(
+      unterlagenstatus(
+        etw({ ...eine, pruefung: { unterlagen: { weg_protokolle: { status: "liegt_vor" } } } }),
+        "weg_protokolle",
+      ),
+    ).toBe("liegt_vor");
+  });
+
+  test("ohne Soll ab einer Datei liegt vor; jüngste Datei zuerst; Grundbuch-Stand = jüngste", () => {
+    const o = etw({
+      dokumente: [
+        p("a", "Grundbuch_2026-07-01.pdf", "grundbuch"),
+        p("b", "Grundbuch_2026-11-20.pdf", "grundbuch"),
+      ],
+    });
+    expect(unterlagenstatus(o, "grundbuch")).toBe("liegt_vor");
+    expect(dateienFuer(o, "grundbuch").map((d) => d.id)).toEqual(["b", "a"]);
+    expect(zugeordneteDatei(o, "grundbuch")?.id).toBe("b");
+    expect(grundbuchstand(o, new Date("2026-12-09")).datum).toBe("2026-11-20");
+  });
+
+  test("alte 1:1-Verknüpfung zählt mit, solange die Datei keinem Punkt fest gehört", () => {
+    const o = etw({
+      dokumente: [dok("x", "Hausgeld 2024.pdf"), p("y", "Hausgeld 2025.pdf", "hausgeldabrechnung")],
+      pruefung: { unterlagen: { hausgeldabrechnung: { status: "liegt_vor", dokumentId: "x" } } },
+    });
+    expect(
+      dateienFuer(o, "hausgeldabrechnung")
+        .map((d) => d.id)
+        .sort(),
+    ).toEqual(["x", "y"]);
+  });
+
+  test("„Kopie von “ fällt im Anzeigenamen weg", () => {
+    expect(anzeigeName("Kopie von Kopie von Exposé.pdf")).toBe("Exposé.pdf");
+    expect(anzeigeName("Exposé.pdf")).toBe("Exposé.pdf");
+  });
+});
+
+describe("N8: Exposé nicht immer nötig", () => {
+  test("Exposé darf entfallen, andere Basis nicht", () => {
+    expect(kannEntfallen({ id: "expose", gruppe: "basis" })).toBe(true);
+    expect(kannEntfallen({ id: "grundbuch", gruppe: "basis" })).toBe(false);
+  });
+
+  test("Direktangebot ohne Makler: entfällt von selbst, von Hand wieder aktivierbar", () => {
+    const direkt = etw({ quelle: "Eigentümer direkt", kontakte: [] });
+    expect(unterlagenstatus(direkt, "expose")).toBe("entfaellt");
+    expect(pruefstand(direkt).offenePflicht).not.toContain("Exposé");
+    const wieder = etw({
+      ...direkt,
+      pruefung: { unterlagen: { expose: { status: "fehlt" } } },
+    });
+    expect(unterlagenstatus(wieder, "expose")).toBe("fehlt");
+    expect(unterlagenstatus(etw({ quelle: "ImmoScout", kontakte: [] }), "expose")).toBe("fehlt");
   });
 });

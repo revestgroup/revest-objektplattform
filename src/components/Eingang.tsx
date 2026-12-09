@@ -25,6 +25,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   AUSSORTIER_GRUENDE,
   EINGANGSQUELLEN,
+  keinInteresse,
+  preisHistorie,
   profilAbweichungen,
   sortiereEingang,
   textAuslesen,
@@ -47,15 +49,9 @@ import {
   type Objektart,
 } from "../lib/objekte";
 import { useObjekte, type ObjektEntwurf } from "../lib/objekteStore";
-import { STADTTEIL_NAMEN, stadtteilAnPunkt } from "../lib/stadtteile";
+import { STADTKERN, STADTTEIL_NAMEN, stadtteilAnPunkt } from "../lib/stadtteile";
 import { cn } from "../lib/utils";
 import { Dialog } from "./Dialog";
-
-/** Stadtkern als Notlösung, wenn die Adresssuche nichts findet. */
-const STADTKERN: Record<string, [number, number]> = {
-  Ulm: [9.9916, 48.3984],
-  "Neu-Ulm": [10.0047, 48.3922],
-};
 
 /* ------------------------------------------------------------------ */
 /* Aus einem Angebot ein Objekt                                         */
@@ -226,8 +222,8 @@ export function Eingangsansicht({ oeffneObjekt }: { oeffneObjekt: (id: string) =
   }
 
   function aussortieren(e: Angebotseingang) {
-    sichten(e.id, "aussortiert", { grund });
-    setZuletzt({ id: e.id, text: `${e.strasse}: aussortiert${grund ? ` (${grund})` : ""}` });
+    sichten(e.id, "gesichtet_kein_interesse", { grund });
+    setZuletzt({ id: e.id, text: `${e.strasse}: kein Interesse${grund ? ` (${grund})` : ""}` });
     setGrund(null);
   }
 
@@ -442,6 +438,26 @@ export function Eingangsansicht({ oeffneObjekt }: { oeffneObjekt: (id: string) =
                   )}
                 </div>
               )}
+              {/* N17: frühere Angebote desselben Hauses als Preis-Historie. */}
+              {(() => {
+                const historie = preisHistorie(fokus, eingaenge);
+                if (historie.length < 2) return null;
+                return (
+                  <div className="rounded-xl border border-linie px-3 py-2 text-[0.7rem] text-grau-stark">
+                    <span className="mini-label">Preis-Historie</span>
+                    <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-0.5">
+                      {historie.map((h, i) => (
+                        <li key={`${h.datum}-${i}`} className="zahl">
+                          {f.datum(h.datum)}: {f.eur(h.preis)}
+                          {h.preisQm != null && (
+                            <span className="text-grau"> · {f.eur(h.preisQm)}/m²</span>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                );
+              })()}
               {abweichung.length > 0 && (
                 <div className="rounded-xl bg-[#FBEBD1] px-3 py-2 text-[0.72rem] text-[#8A5A08]">
                   Außerhalb des Suchprofils: {abweichung.join(", ")}
@@ -757,7 +773,7 @@ function Archiv({ oeffneObjekt }: { oeffneObjekt: (id: string) => void }) {
   const { eingaenge, zuruecknehmen } = useEingang();
   const { objekte } = useObjekte();
   const [suche, setSuche] = useState("");
-  const [status, setStatus] = useState<"" | "interessant" | "aussortiert">("");
+  const [status, setStatus] = useState<"" | "interessant" | "kein_interesse">("");
   const [preisVon, setPreisVon] = useState("");
   const [preisBis, setPreisBis] = useState("");
   const [von, setVon] = useState("");
@@ -768,7 +784,8 @@ function Archiv({ oeffneObjekt }: { oeffneObjekt: (id: string) => void }) {
     .filter((e) => e.status !== "offen")
     .filter((e) => {
       const b = suche.trim().toLowerCase();
-      if (status && e.status !== status) return false;
+      if (status === "interessant" && e.status !== "interessant") return false;
+      if (status === "kein_interesse" && !keinInteresse(e)) return false;
       if (
         b &&
         ![e.strasse, e.stadtteil, e.stadt, e.absender, e.grund].join(" ").toLowerCase().includes(b)
@@ -811,7 +828,7 @@ function Archiv({ oeffneObjekt }: { oeffneObjekt: (id: string) => void }) {
         >
           <option value="">Alle gesichteten</option>
           <option value="interessant">Interessant</option>
-          <option value="aussortiert">Aussortiert</option>
+          <option value="kein_interesse">Gesichtet · kein Interesse</option>
         </select>
         <input
           value={preisVon}
@@ -886,8 +903,8 @@ function Archiv({ oeffneObjekt }: { oeffneObjekt: (id: string) => void }) {
                         interessant{o ? ` · ${STUFEN[o.stufe].titel}` : ""}
                       </button>
                     ) : (
-                      <span className="rounded-full bg-[#FBE2E2] px-2 py-0.5 text-[0.62rem] font-semibold text-[#9A2727]">
-                        aussortiert{e.grund ? ` · ${e.grund}` : ""}
+                      <span className="rounded-full bg-flaeche-hoch px-2 py-0.5 text-[0.62rem] font-semibold text-grau-stark">
+                        kein Interesse{e.grund ? ` · ${e.grund}` : ""}
                       </span>
                     )}
                   </td>

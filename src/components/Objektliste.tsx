@@ -24,7 +24,18 @@
  * der Auswertung.
  */
 import { useNavigate } from "@tanstack/react-router";
-import { Columns3, Inbox, LayoutGrid, Plus, Search, X } from "lucide-react";
+import {
+  Archive,
+  Columns3,
+  Inbox,
+  LayoutGrid,
+  Plus,
+  RotateCcw,
+  Scale,
+  Search,
+  Undo2,
+  X,
+} from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 
 import { Fenster, Seitenkopf } from "./AppLayout";
@@ -33,11 +44,16 @@ import type { NeuesDokument } from "./Dokumente";
 import { ObjektDetail, ObjektKachel } from "./ObjektDetail";
 import { ObjektFormular } from "./ObjektFormular";
 import { ObjektPipeline } from "./ObjektPipeline";
+import { ArchivierenDialog, Archivliste, useRueckgaengig } from "./Archiv";
+import { AbsageDialog, KaufRueckgaengigDialog } from "./Deal";
+import { useAuth } from "../lib/auth";
+import { useCockpit } from "../lib/cockpitStore";
 import {
   STUFEN,
   STUFEN_REIHENFOLGE,
   berechneKennzahlen,
   gekauftSeit,
+  istEinzelobjekt,
   kontakteAlsText,
   type Ankaufsstufe,
   type Objekt,
@@ -129,7 +145,26 @@ type Modus =
 
 export function Objektliste({ bereich, oeffne }: { bereich: Bereich; oeffne?: string }) {
   const b = BEREICHE[bereich];
-  const { objekte, bereit, anlegen, aendern, dokumenteAnhaengen } = useObjekte();
+  const {
+    objekte,
+    objekt,
+    archivierte,
+    archivieren,
+    zurueckholen,
+    loeschen,
+    bereit,
+    anlegen,
+    aendern,
+    dokumenteAnhaengen,
+    teilungSetzen,
+  } = useObjekte();
+  const { rolle } = useCockpit();
+  const zeigeRueckgaengig = useRueckgaengig();
+  const [archivAnsicht, setArchivAnsicht] = useState(false);
+  const [dialog, setDialog] = useState<"absage" | "archiv" | "rueckgaengig" | null>(null);
+  const { nutzer } = useAuth();
+  // N15: nur die Geschäftsführung (echte Rolle, nicht der Umschalter im Cockpit).
+  const istGf = nutzer?.profilRolle === "gf";
 
   const [suche, setSuche] = useState("");
   const [stufen, setStufen] = useState<Set<Ankaufsstufe>>(new Set());
@@ -185,9 +220,10 @@ export function Objektliste({ bereich, oeffne }: { bereich: Bereich; oeffne?: st
   }, [objekte, b.stufen, b.pipelineStufen, ansicht]);
 
   const gewaehlt =
-    modus.art === "detail" || modus.art === "bearbeiten"
-      ? (objekte.find((o) => o.id === modus.id) ?? null)
-      : null;
+    modus.art === "detail" || modus.art === "bearbeiten" ? (objekt(modus.id) ?? null) : null;
+  const archivHier = archivierte.filter(
+    (o) => b.stufen.includes(o.stufe) || b.pipelineStufen.includes(o.stufe),
+  );
 
   const liste = useMemo(() => {
     const begriff = suche.trim().toLowerCase();
@@ -475,7 +511,32 @@ export function Objektliste({ bereich, oeffne }: { bereich: Bereich; oeffne?: st
       </div>
 
       {/* ----- Bestand ----- */}
-      {ansicht === "eingang" ? (
+      {archivAnsicht ? (
+        <div className="py-4">
+          <div className="flex items-center justify-between px-4 pb-3 sm:px-6 md:px-10">
+            <span className="mini-label">Archiv · {archivHier.length}</span>
+            <button
+              type="button"
+              onClick={() => setArchivAnsicht(false)}
+              className="druckbar flex items-center gap-1 rounded-full border border-linie-stark px-3 py-1.5 text-[0.66rem] font-semibold text-tinte"
+            >
+              <X size={11} /> Archiv schließen
+            </button>
+          </div>
+          <Archivliste
+            eintraege={archivHier.map((o) => ({
+              id: o.id,
+              name: o.bezeichnung?.trim() || o.strasse,
+              unterzeile: `${o.strasse}, ${o.stadt} · ${STUFEN[o.stufe].titel}`,
+              archiviertAm: o.archiviertAm,
+            }))}
+            istGf={rolle === "gf"}
+            zurueckholen={zurueckholen}
+            loeschen={loeschen}
+            leer="Nichts archiviert."
+          />
+        </div>
+      ) : ansicht === "eingang" ? (
         <Eingangsansicht oeffneObjekt={(id) => wechsle({ art: "detail", id })} />
       ) : !bereit ? (
         <div className="h-48" />
@@ -521,14 +582,76 @@ export function Objektliste({ bereich, oeffne }: { bereich: Bereich; oeffne?: st
               ))}
             </ul>
           )}
-          <p className="border-t border-linie px-4 py-5 text-[0.68rem] text-grau sm:px-6 md:px-10">
-            {liste.length} {liste.length === 1 ? "Objekt" : "Objekte"}
-            {gefiltert && ` von ${bestand.length}`}
+          <p className="flex flex-wrap items-center gap-3 border-t border-linie px-4 py-5 text-[0.68rem] text-grau sm:px-6 md:px-10">
+            <span>
+              {liste.length} {liste.length === 1 ? "Objekt" : "Objekte"}
+              {gefiltert && ` von ${bestand.length}`}
+            </span>
+            {archivHier.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setArchivAnsicht(true)}
+                className="druckbar flex items-center gap-1 text-grau underline-offset-2 hover:text-tinte hover:underline"
+              >
+                <Archive size={11} /> Archiv ({archivHier.length})
+              </button>
+            )}
           </p>
         </>
       )}
 
       <Fenster
+        menue={
+          modus.art === "detail" && gewaehlt && !gewaehlt.archiviertAm
+            ? [
+                ...(gewaehlt.stufe !== "angekauft" && gewaehlt.stufe !== "abgesagt"
+                  ? [{ titel: "Absagen (No Deal)", Zeichen: X, aktion: () => setDialog("absage") }]
+                  : []),
+                // N16: Teilung bei Einzelobjekten nur als Ausnahme über „…“.
+                ...(gewaehlt.stufe === "angekauft" && istEinzelobjekt(gewaehlt) && !gewaehlt.teilung
+                  ? [
+                      {
+                        titel: "Teilung anstoßen (Ausnahme)",
+                        Zeichen: Scale,
+                        aktion: () =>
+                          teilungSetzen(gewaehlt.id, {
+                            gestartetAm: new Date().toISOString().slice(0, 10),
+                            status: "vorbereitung",
+                            notar: gewaehlt.kontakte.find((k) => k.rolle === "notar")?.name ?? null,
+                            einheiten: gewaehlt.anzahlEinheiten,
+                            erwartetAm: null,
+                            notiz: null,
+                          }),
+                      },
+                    ]
+                  : []),
+                ...(gewaehlt.stufe === "angekauft" && istGf
+                  ? [
+                      {
+                        titel: "Kauf rückgängig machen",
+                        Zeichen: Undo2,
+                        gefahr: true,
+                        aktion: () => setDialog("rueckgaengig"),
+                      },
+                    ]
+                  : []),
+                {
+                  titel: "Archivieren",
+                  Zeichen: Archive,
+                  gefahr: true,
+                  aktion: () => setDialog("archiv"),
+                },
+              ]
+            : modus.art === "detail" && gewaehlt?.archiviertAm
+              ? [
+                  {
+                    titel: "Aus dem Archiv zurückholen",
+                    Zeichen: RotateCcw,
+                    aktion: () => zurueckholen(gewaehlt.id),
+                  },
+                ]
+              : undefined
+        }
         offen={modus.art !== "zu"}
         schliessen={() => wechsle({ art: "zu" })}
         vorher={
@@ -567,6 +690,30 @@ export function Objektliste({ bereich, oeffne }: { bereich: Bereich; oeffne?: st
           <ObjektDetail
             objekt={gewaehlt}
             onBearbeiten={() => wechsle({ art: "bearbeiten", id: gewaehlt.id })}
+          />
+        )}
+        {dialog === "rueckgaengig" && gewaehlt && (
+          <KaufRueckgaengigDialog
+            objekt={gewaehlt}
+            von={nutzer?.name ?? null}
+            schliessen={() => setDialog(null)}
+          />
+        )}
+        {dialog === "absage" && gewaehlt && (
+          <AbsageDialog objekt={gewaehlt} schliessen={() => setDialog(null)} />
+        )}
+        {dialog === "archiv" && gewaehlt && (
+          <ArchivierenDialog
+            art={gewaehlt.stufe === "angekauft" ? "Projekt" : "Objekt"}
+            name={gewaehlt.bezeichnung?.trim() || gewaehlt.strasse}
+            bestaetigen={() => {
+              const id = gewaehlt.id;
+              const name = gewaehlt.bezeichnung?.trim() || gewaehlt.strasse;
+              archivieren(id);
+              wechsle({ art: "zu" });
+              zeigeRueckgaengig(`„${name}“ archiviert`, () => zurueckholen(id));
+            }}
+            schliessen={() => setDialog(null)}
           />
         )}
       </Fenster>

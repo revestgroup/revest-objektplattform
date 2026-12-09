@@ -30,6 +30,9 @@ import {
 import { cn } from "../lib/utils";
 import { anzeigename } from "../lib/kontakte";
 import { zaehlerFuer } from "../lib/uebergabe";
+import { ANLEITUNG_UMMELDUNG } from "../lib/anleitungen";
+import { useAnleitung } from "./Anleitung";
+import { FehltKopf } from "./WasFehltNoch";
 
 /** Welche Kategorien im Register als Anbieter in Frage kommen. */
 const ANBIETER_KATEGORIEN: Record<Ummeldung["art"], string[]> = {
@@ -45,6 +48,13 @@ const ANBIETER_KATEGORIEN: Record<Ummeldung["art"], string[]> = {
   versicherung: ["Versicherung"],
   schornsteinfeger: ["Handwerker / Dienstleister"],
   grundbesitzabgaben: ["Amt / Behörde"],
+  mieter_informieren: [],
+  mietvertraege_kautionen: [],
+  kautionen_uebergeben: [],
+  allgemeinstrom: ["Versorger"],
+  muell: ["Amt / Behörde", "Versorger"],
+  wartungsvertraege: ["Handwerker / Dienstleister"],
+  mietverwaltung: ["Hausverwaltung"],
 };
 
 const TON: Record<Ummeldestatus, string> = {
@@ -270,15 +280,12 @@ function Liste({
   ).length;
   return (
     <section>
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <div>
-          <div className="mini-label">{titel}</div>
-          {unterzeile && <div className="mt-1 text-[0.68rem] text-grau">{unterzeile}</div>}
-        </div>
-        <div className="zahl text-[0.74rem] text-grau-stark">
-          {erledigt} von {eintraege.length} erledigt
-        </div>
-      </div>
+      <FehltKopf
+        titel={titel}
+        erledigt={erledigt}
+        gesamt={eintraege.length}
+        unterzeile={unterzeile}
+      />
       <ul className="mt-3 divide-y divide-linie overflow-hidden rounded-2xl border border-linie bg-flaeche">
         {eintraege.map((u) => {
           const a = UMMELDEARTEN.find((x) => x.art === u.art)!;
@@ -296,6 +303,15 @@ function Liste({
   );
 }
 
+/** Ein Punkt mit allen Feldern — im Reiter Übergabe als Aufklapper unter der Zeile. */
+export function UmmeldungEintrag(p: {
+  objekt: Objekt;
+  u: Ummeldung;
+  art: (typeof UMMELDEARTEN)[number];
+}) {
+  return <Eintrag {...p} />;
+}
+
 function Eintrag({
   objekt,
   u,
@@ -311,6 +327,7 @@ function Eintrag({
     .map((r) => anzeigename(r));
   const setze = (teil: Partial<Ummeldung>) => ummeldungSetzen(objekt.id, u.id, teil);
   const ueberfaellig = istUeberfaellig(objekt, u);
+  const hilfe = useAnleitung(ANLEITUNG_UMMELDUNG[u.art], art.titel);
   // Zählerdaten aus dem Übergabeprotokoll — überschreibbar.
   const ausProtokoll = zaehlerFuer(objekt, u);
   const dateien = objekt.dokumente.filter((d) => liegtIn(d.ordner, art.ordner)).length;
@@ -333,6 +350,7 @@ function Eintrag({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 text-[0.8rem] font-medium text-tinte">
             {art.titel}
+            {hilfe.knopf}
             {ueberfaellig && (
               <span
                 title={`Seit mehr als 14 Tagen ohne Fortschritt (Stichtag ${stichtag(objekt, u) ? f.datum(stichtag(objekt, u)!) : "—"})`}
@@ -374,6 +392,8 @@ function Eintrag({
           ))}
         </div>
       </div>
+
+      {hilfe.text && <div className="mt-2">{hilfe.text}</div>}
 
       <div className={cn("mt-3 grid gap-2", art.zaehler ? "sm:grid-cols-5" : "sm:grid-cols-3")}>
         <Feld

@@ -10,7 +10,15 @@
  * Reload nicht, und Dateien im localStorage sprengen das Limit. Was Timo in
  * einer Sitzung hochlädt, bleibt in dieser Sitzung sichtbar.
  */
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import type { ReactNode } from "react";
 
 import type {
@@ -25,8 +33,12 @@ import type {
   Teilungserklaerung,
   Verkaufsplan,
   Verlaufseintrag,
+  Absagegrund,
+  Ankaufsstufe,
 } from "./objekte";
 import {
+  absagegrundTitel,
+  ankaufsstandEinfrieren,
   STUFEN,
   TEILUNGSSTATUS,
   andereKuerzel,
@@ -36,13 +48,40 @@ import {
   stufeUmstellen,
 } from "./objekte";
 import { MOCK_OBJEKTE } from "./mockDaten";
+import { verkaufAusAltstand } from "./projekt";
+import { dateiAblegen } from "./dateispeicher";
+import { ablageAnwenden } from "./ablage";
 import { MOCK_KONTAKTE } from "./mockKontakte";
+import { useAuth } from "./auth";
+import { DATENQUELLE } from "./db/client";
+import { fehlertext, meldung } from "./db/meldungen";
+import {
+  NOCH_LOKAL,
+  dokumenteSchreiben,
+  eintraegeSchreiben,
+  objektZuZeile,
+  objekteLaden,
+  objekteSchreiben,
+  type Objektdokument,
+  type Objekteintrag,
+} from "./db/objekte";
+import { useSpiegel } from "./db/spiegel";
+
+/**
+ * Modus supabase (S4a): Objekte (Haupttabelle), Dokumente und Verlauf aus der
+ * Datenbank, keine Beispieldaten, nichts im localStorage. Kontakte-Register
+ * und die Unterlisten am Objekt folgen mit S4b — Änderungen daran melden sich.
+ */
+const DB = DATENQUELLE === "supabase";
+const abdruckNochLokal = (o: Objekt) =>
+  JSON.stringify([...NOCH_LOKAL.map((k) => o[k] ?? null), o.infos?.schluesselboxCode ?? null]);
 import {
   STANDARD_KATEGORIEN,
   istDerselbe,
   kopienAktualisieren,
   neueKontaktId,
   neuerDatensatz,
+  namensfelderErgaenzen,
   registerAbgleichen,
   type Kategorie,
   type Kontaktdatensatz,
@@ -78,11 +117,14 @@ function ausSpeicher(objekte: Objekt[]): Objekt[] {
       kuerzel = kuerzelVorschlag(o.strasse, vergeben);
       vergeben.push(kuerzel);
     }
-    return mitUmmeldungen({
-      ...o,
-      kuerzel,
-      dokumente: (o.dokumente ?? []).map((d) => ({ ...d, ordner: ordnerUmziehen(d.ordner) })),
-    });
+    // Seit V2: Käufer als Kontakt, tatsächlicher Preis in `verkaufspreisIst`.
+    return mitUmmeldungen(
+      verkaufAusAltstand({
+        ...o,
+        kuerzel,
+        dokumente: (o.dokumente ?? []).map((d) => ({ ...d, ordner: ordnerUmziehen(d.ordner) })),
+      }),
+    );
   });
 }
 
@@ -148,7 +190,14 @@ interface StoreWert {
   objekte: Objekt[];
   /** Vor dem ersten Hydrieren rendert die Liste nichts — sonst blitzt der Mock-Stand auf. */
   bereit: boolean;
+  /** Auch archivierte — für das Archiv und Verweise. */
   objekt: (id: string) => Objekt | undefined;
+  /** Archivierte Objekte (V3). `objekte` enthält sie nicht. */
+  archivierte: Objekt[];
+  archivieren: (id: string) => void;
+  zurueckholen: (id: string) => void;
+  /** Kontakt archivieren bzw. zurückholen (`false`). */
+  kontaktArchivieren: (kontaktId: string, archiviert: boolean) => void;
   anlegen: (entwurf: ObjektEntwurf) => Objekt;
   aendern: (id: string, teil: Partial<Objekt>, verlaufstext?: string) => void;
   loeschen: (id: string) => void;
@@ -156,7 +205,31 @@ interface StoreWert {
   /** Der Deal. Macht aus einem Ankaufsobjekt ein Projekt. */
   dealAbschliessen: (id: string, abschluss: Dealabschluss) => void;
   /** Kein Deal — mit Grund, weil die Frage in zwei Jahren wiederkommt. */
-  absagen: (id: string, grund: string) => void;
+  /** No Deal: Grund aus der Auswahl ist Pflicht, die Notiz frei. */
+  absagen: (id: string, art: Absagegrund, notiz: string) => void;
+  /**
+   * N15: „Kauf rückgängig“ (nur GF). Das Projekt endet, alle Daten bleiben am
+   * Objekt; es geht zurück in eine Ankauf-Stufe oder auf No Deal (mit Grund).
+   */
+  kaufRueckgaengig: (
+    id: string,
+    a: {
+      grund: string;
+      ziel: Ankaufsstufe;
+      absagegrundArt?: Absagegrund | null;
+      von: string | null;
+    },
+  ) => void;
+  /**
+   * No Deal mit Grund „Unqualifiziert“ oder „Watchlist“ (N12): Objekt verlässt
+   * die Pipeline. Watchlist mit Wiedervorlage — dann im Cockpit unter „Heute auf dem Tisch“.
+   */
+  ablegen: (
+    id: string,
+    ziel: "watchlist" | "unqualifiziert",
+    notiz: string,
+    wiedervorlageAm?: string | null,
+  ) => void;
   /** Teilungserklärung nachträglich anstoßen oder ändern. */
   teilungSetzen: (id: string, teilung: Teilungserklaerung | null) => void;
   notizAnhaengen: (id: string, text: string) => void;
@@ -165,7 +238,11 @@ interface StoreWert {
     id: string,
     eintrag: Omit<Verlaufseintrag, "id" | "zeitpunkt"> & { zeitpunkt?: string },
   ) => void;
-  dokumenteAnhaengen: (id: string, dokumente: Omit<Dokument, "id" | "hochgeladenAm">[]) => void;
+  /** Gibt die neuen Dokument-IDs zurück; Inhalte (`datei`) landen im Dateispeicher. */
+  dokumenteAnhaengen: (
+    id: string,
+    dokumente: (Omit<Dokument, "id" | "hochgeladenAm"> & { datei?: Blob })[],
+  ) => string[];
   dokumentLoeschen: (id: string, dokumentId: string) => void;
   /** Ankaufsdateien in die Projektstruktur einsortieren: Dokument-ID → Ordner. */
   dokumenteEinsortieren: (id: string, ziele: Record<string, string>) => void;
@@ -195,10 +272,21 @@ interface StoreWert {
   /** Anlegen oder ändern; die Kopien an allen Objekten ziehen nach. */
   kontaktSpeichern: (k: Kontaktdatensatz) => void;
   kontaktNotiz: (kontaktId: string, text: string) => void;
+  /** Mail, Telefonat oder Termin nur am Kontakt (ohne Objekt) — V5. */
+  kontaktAktivitaetEintragen: (
+    kontaktId: string,
+    eintrag: Omit<Verlaufseintrag, "id" | "zeitpunkt"> & { zeitpunkt?: string },
+  ) => void;
   /** Nur ohne verknüpfte Objekte — sonst bliebe ein Verweis ins Leere. */
   kontaktLoeschen: (kontaktId: string) => void;
   /** Einen Register-Kontakt mit einer Rolle an ein Objekt hängen. */
-  kontaktVerknuepfen: (objektId: string, kontaktId: string, rolle: Kontakt["rolle"]) => void;
+  kontaktVerknuepfen: (
+    objektId: string,
+    kontaktId: string,
+    rolle: Kontakt["rolle"],
+    /** Bei Käufern: die gekaufte Einheit. */
+    einheitId?: string | null,
+  ) => void;
   kategorienSetzen: (k: Kategorie[]) => void;
   /**
    * Eigentümerliste WEG speichern und jeden Eigentümer ins Register übernehmen
@@ -212,7 +300,7 @@ const SPEICHER_REGISTER = "revest.kontakte.v1";
 const SPEICHER_KATEGORIEN = "revest.kontaktkategorien.v1";
 
 /** Mock-Stand: Objekte und Register, schon miteinander abgeglichen. */
-const START = registerAbgleichen(MOCK_OBJEKTE, MOCK_KONTAKTE);
+const START = registerAbgleichen(MOCK_OBJEKTE.map(verkaufAusAltstand), MOCK_KONTAKTE);
 
 const Kontext = createContext<StoreWert | null>(null);
 
@@ -227,12 +315,74 @@ function eintrag(art: Verlaufseintrag["art"], text: string, vonHand?: boolean): 
 }
 
 export function ObjekteProvider({ children }: { children: ReactNode }) {
-  const [objekte, setObjekte] = useState<Objekt[]>(START.objekte);
-  const [register, setRegister] = useState<Kontaktdatensatz[]>(START.register);
+  const [objekte, setObjekte] = useState<Objekt[]>(DB ? [] : START.objekte);
+  const [register, setRegister] = useState<Kontaktdatensatz[]>(DB ? [] : START.register);
   const [kategorien, setKategorien] = useState<Kategorie[]>(STANDARD_KATEGORIEN);
   const [bereit, setBereit] = useState(false);
 
+  // ----- Modus supabase -----
+  const { nutzer } = useAuth();
+  const nutzerId = nutzer?.id ?? null;
+  const dbAktiv = DB && bereit;
+  const dokumente = useMemo<Objektdokument[]>(
+    () => objekte.flatMap((o) => o.dokumente.map((d) => ({ ...d, objektId: o.id }))),
+    [objekte],
+  );
+  const eintraege = useMemo<Objekteintrag[]>(
+    () => objekte.flatMap((o) => o.verlauf.map((e) => ({ ...e, objektId: o.id }))),
+    [objekte],
+  );
+  const spObjekte = useSpiegel("Objekte", dbAktiv, objekte, objekteSchreiben, (o) =>
+    JSON.stringify(objektZuZeile(o)),
+  );
+  const spDokumente = useSpiegel("Dokumente", dbAktiv, dokumente, dokumenteSchreiben);
+  const spEintraege = useSpiegel("Verlauf", dbAktiv, eintraege, eintraegeSchreiben);
+  const nochLokal = useRef(new Map<string, string>());
+
   useEffect(() => {
+    if (!DB || !nutzerId) return;
+    let lebt = true;
+    objekteLaden()
+      .then((geladen) => {
+        if (!lebt) return;
+        // Wie beim Mutieren ergänzen, damit selbst angelegte Ummeldungen/Platzhalter
+        // nicht als Änderung an den S4b-Listen zählen.
+        const liste = geladen.map((o) => mitAbgleich(mitUmmeldungen(o)));
+        spObjekte.basis(liste);
+        spDokumente.basis(liste.flatMap((o) => o.dokumente.map((d) => ({ ...d, objektId: o.id }))));
+        spEintraege.basis(liste.flatMap((o) => o.verlauf.map((e) => ({ ...e, objektId: o.id }))));
+        nochLokal.current = new Map(liste.map((o) => [o.id, abdruckNochLokal(o)]));
+        setObjekte(liste);
+        setBereit(true);
+      })
+      .catch((e: unknown) => meldung(`Objekte: nicht geladen — ${fehlertext(e)}`));
+    return () => {
+      lebt = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- nur bei Anmeldung neu laden
+  }, [nutzerId]);
+
+  // Unterlisten, die erst mit S4b in Supabase landen: nicht still verlieren, sondern melden.
+  useEffect(() => {
+    if (!dbAktiv) return;
+    for (const o of objekte) {
+      const a = abdruckNochLokal(o);
+      const vorher = nochLokal.current.get(o.id);
+      if (vorher !== undefined && vorher !== a) {
+        nochLokal.current.set(o.id, a);
+        meldung(
+          `${o.kuerzel ?? o.strasse}: Kontakte, Einheiten und weitere Listen am Objekt werden erst mit S4b in Supabase gespeichert — diese Änderung geht beim Neuladen verloren.`,
+          "hinweis",
+        );
+      }
+      // Neu angelegt: Grundstand wie nach dem ersten Mutieren, sonst meldet sich die Selbstergänzung.
+      if (vorher === undefined)
+        nochLokal.current.set(o.id, abdruckNochLokal(mitAbgleich(mitUmmeldungen(o))));
+    }
+  }, [objekte, dbAktiv]);
+
+  useEffect(() => {
+    if (DB) return;
     try {
       const roh = localStorage.getItem(SPEICHER);
       const rohR = localStorage.getItem(SPEICHER_REGISTER);
@@ -243,7 +393,8 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
       const reg = rohR ? (JSON.parse(rohR) as Kontaktdatensatz[]) : MOCK_KONTAKTE;
       const abgeglichen = registerAbgleichen(obj, reg);
       setObjekte(abgeglichen.objekte);
-      setRegister(abgeglichen.register);
+      // Seit V1: Anrede, Titel, Vor- und Nachname — nur sicher Erkanntes, Rest „prüfen“.
+      setRegister(abgeglichen.register.map(namensfelderErgaenzen));
       if (rohK) setKategorien(JSON.parse(rohK) as Kategorie[]);
     } catch {
       // Beschädigter Stand: lieber mit den Mock-Daten weiterarbeiten.
@@ -252,7 +403,7 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!bereit) return;
+    if (DB || !bereit) return;
     try {
       localStorage.setItem(SPEICHER_REGISTER, JSON.stringify(register));
       localStorage.setItem(SPEICHER_KATEGORIEN, JSON.stringify(kategorien));
@@ -264,7 +415,7 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
   // Ein Kontakt, der am Objekt neu eingetragen wurde, kommt ins Register —
   // oder findet dort seinen Zwilling. An einer Stelle statt an jedem Formular.
   useEffect(() => {
-    if (!bereit) return;
+    if (DB || !bereit) return;
     const offen = objekte.some((o) =>
       o.kontakte.some(
         (k) => k.name.trim() && (!k.kontaktId || !register.some((r) => r.id === k.kontaktId)),
@@ -277,7 +428,7 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
   }, [objekte, register, bereit]);
 
   useEffect(() => {
-    if (!bereit) return;
+    if (DB || !bereit) return;
     try {
       localStorage.setItem(SPEICHER, JSON.stringify(fuerSpeicher(objekte)));
     } catch {
@@ -299,10 +450,34 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
 
   const wert = useMemo<StoreWert>(
     () => ({
-      objekte,
+      // Archivierte stehen nirgends mehr — nur im Archiv (V3).
+      objekte: objekte.filter((o) => !o.archiviertAm),
+      archivierte: objekte.filter((o) => !!o.archiviertAm),
       bereit,
 
       objekt: (id) => objekte.find((o) => o.id === id),
+
+      archivieren: (id) =>
+        mutieren(id, (o) => ({
+          ...o,
+          archiviertAm: new Date().toISOString(),
+          verlauf: [...o.verlauf, eintrag("notiz", "Archiviert", false)],
+        })),
+      zurueckholen: (id) =>
+        mutieren(id, (o) => ({
+          ...o,
+          archiviertAm: null,
+          verlauf: [...o.verlauf, eintrag("notiz", "Aus dem Archiv zurückgeholt", false)],
+        })),
+
+      kontaktArchivieren: (kontaktId, archiviert) =>
+        setRegister((alt) =>
+          alt.map((r) =>
+            r.id === kontaktId
+              ? { ...r, archiviertAm: archiviert ? new Date().toISOString() : null }
+              : r,
+          ),
+        ),
 
       anlegen: (entwurf) => {
         const neu: Objekt = {
@@ -324,7 +499,17 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
           verlauf: verlaufstext ? [...o.verlauf, eintrag("notiz", verlaufstext, false)] : o.verlauf,
         })),
 
-      loeschen: (id) => setObjekte((alt) => alt.filter((o) => o.id !== id)),
+      loeschen: (id) => {
+        // In Supabase gibt es kein endgültiges Löschen — archiviert bleibt archiviert.
+        if (DB) {
+          meldung(
+            "Endgültig löschen gibt es in der Datenbank nicht — das Objekt bleibt im Archiv.",
+            "hinweis",
+          );
+          return;
+        }
+        setObjekte((alt) => alt.filter((o) => o.id !== id));
+      },
 
       // Ab „Angekauft“ ist das Kürzel Pflicht. Wer per Drag & Drop oder
       // Stufenknopf dorthin springt, statt den Deal-Dialog zu nehmen, bekommt
@@ -334,11 +519,16 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
         setObjekte((alle) =>
           alle.map((o) => {
             if (o.id !== id || o.stufe === stufe) return o;
+            // N15: Gekauft ist eine Einbahnstraße — zurück nur über „Kauf rückgängig“.
+            if (o.stufe === "angekauft") return o;
             const verlauf = [
               ...o.verlauf,
               { ...eintrag("status", `Stufe auf ${STUFEN[stufe].titel} gesetzt`), stufe },
             ];
-            if (stufe !== "angekauft" || o.kuerzel) return { ...o, stufe, verlauf };
+            // Wer die Watchlist verlässt, braucht keine Wiedervorlage mehr.
+            const wv = stufe === "watchlist" ? o.wiedervorlageAm : null;
+            if (stufe !== "angekauft" || o.kuerzel)
+              return { ...o, stufe, verlauf, wiedervorlageAm: wv ?? null };
             const kuerzel = kuerzelVorschlag(o.strasse, andereKuerzel(alle, o.id));
             return {
               ...o,
@@ -373,6 +563,11 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
             // Die Frist war die Zusage an den Verkäufer. Sie ist eingelöst.
             fristBis: null,
             absagegrund: null,
+            absagegrundArt: null,
+            // „Stand Ankauf“ einfrieren: daran wird im Projekt alles gemessen.
+            kalkulationStaende: ankaufsstandEinfrieren({ ...o, kaufpreis: preis }),
+            // Ablageplan: Dateien in die Projektordner, Name nach Konvention (V3).
+            dokumente: ablageAnwenden(o).dokumente,
             vertriebsweg: a.vertriebsweg,
             wgZimmer: a.wgZimmer,
             aufteilung: a.aufteilung,
@@ -409,17 +604,70 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
           };
         }),
 
-      absagen: (id, grund) =>
-        mutieren(id, (o) => ({
-          ...o,
-          stufe: "abgesagt",
-          fristBis: null,
-          absagegrund: grund.trim() || null,
-          verlauf: [
-            ...o.verlauf,
-            eintrag("status", grund.trim() ? `Kein Deal: ${grund.trim()}` : "Kein Deal"),
-          ],
-        })),
+      ablegen: (id, ziel, notiz, wiedervorlageAm) =>
+        mutieren(id, (o) => {
+          const text =
+            ziel === "watchlist"
+              ? `Watchlist${wiedervorlageAm ? ` · Wiedervorlage ${f.datum(wiedervorlageAm)}` : ""}`
+              : "Unqualifiziert (passt nicht ins Profil)";
+          return {
+            ...o,
+            stufe: ziel,
+            fristBis: null,
+            wiedervorlageAm: ziel === "watchlist" ? (wiedervorlageAm ?? null) : null,
+            absagegrund: notiz.trim() || o.absagegrund || null,
+            verlauf: [
+              ...o.verlauf,
+              {
+                ...eintrag(
+                  "status",
+                  `No Deal: ${[text, notiz.trim()].filter(Boolean).join(" — ")}`,
+                ),
+                stufe: ziel,
+              },
+            ],
+          };
+        }),
+
+      kaufRueckgaengig: (id, a) =>
+        mutieren(id, (o) => {
+          if (o.stufe !== "angekauft") return o;
+          const jetzt = new Date().toISOString();
+          const ziel = a.ziel === "abgesagt" && !a.absagegrundArt ? "angebot" : a.ziel;
+          return {
+            ...o,
+            stufe: ziel,
+            absagegrundArt: ziel === "abgesagt" ? (a.absagegrundArt ?? null) : o.absagegrundArt,
+            absagegrund: ziel === "abgesagt" ? a.grund : o.absagegrund,
+            rueckabwicklung: { grund: a.grund, am: jetzt, von: a.von, ziel },
+            verlauf: [
+              ...o.verlauf,
+              {
+                ...eintrag(
+                  "status",
+                  `Kauf rückgängig: ${a.grund} — zurück auf ${STUFEN[ziel].titel}`,
+                ),
+                stufe: ziel,
+              },
+            ],
+          };
+        }),
+
+      absagen: (id, art, notiz) =>
+        mutieren(id, (o) => {
+          const text = [absagegrundTitel(art), notiz.trim()].filter(Boolean).join(" — ");
+          return {
+            ...o,
+            stufe: "abgesagt",
+            fristBis: null,
+            absagegrundArt: art,
+            absagegrund: notiz.trim() || null,
+            verlauf: [
+              ...o.verlauf,
+              { ...eintrag("status", `Kein Deal: ${text}`), stufe: "abgesagt" as const },
+            ],
+          };
+        }),
 
       teilungSetzen: (id, teilung) =>
         mutieren(id, (o) => {
@@ -455,13 +703,15 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
           ],
         })),
 
-      dokumenteAnhaengen: (id, neue) =>
+      dokumenteAnhaengen: (id, neue) => {
+        // IDs und Inhalte außerhalb des State-Updates — sonst doppelt im Strict Mode.
+        const am = new Date().toISOString();
+        const angelegt = neue.map(({ datei, ...d }) => {
+          const neuId = neueId("d");
+          if (datei) void dateiAblegen(neuId, datei);
+          return { ...d, id: neuId, hochgeladenAm: am };
+        });
         mutieren(id, (o) => {
-          const angelegt = neue.map((d) => ({
-            ...d,
-            id: neueId("d"),
-            hochgeladenAm: new Date().toISOString(),
-          }));
           const text =
             angelegt.length === 1
               ? `Dokument hinterlegt: ${angelegt[0].name}`
@@ -471,7 +721,9 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
             dokumente: [...o.dokumente, ...angelegt],
             verlauf: [...o.verlauf, eintrag("dokument", text)],
           };
-        }),
+        });
+        return angelegt.map((d) => d.id);
+      },
 
       dokumentLoeschen: (id, dokumentId) =>
         mutieren(id, (o) => ({
@@ -514,11 +766,32 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
                         status: "verkauft" as const,
                         kaeufer: v.kaeufer,
                         kaeuferKontakt: v.kontakt,
-                        verkaufspreis: v.preis,
+                        // Seit V2: `verkaufspreis` bleibt der Soll-Abgabepreis, der
+                        // tatsächliche Preis steht in `verkaufspreisIst`.
+                        verkaufspreis: x.verkaufspreis ?? v.preis,
+                        verkaufspreisIst: v.preis,
+                        verkaufsstatus: "beurkundet" as const,
                         verkauftAm: v.datum,
                       }
                     : x,
                 ),
+                // Der Käufer als Kontakt an der Einheit (ins Register übernimmt der Abgleich).
+                kontakte: o.kontakte.some(
+                  (k) => k.rolle === "kaeufer" && k.einheitId === einheitId && k.name === v.kaeufer,
+                )
+                  ? o.kontakte
+                  : [
+                      ...o.kontakte,
+                      {
+                        id: neueId("kon"),
+                        rolle: "kaeufer" as const,
+                        name: v.kaeufer,
+                        telefon: v.kontakt && !v.kontakt.includes("@") ? v.kontakt : null,
+                        email: v.kontakt?.includes("@") ? v.kontakt : null,
+                        notiz: null,
+                        einheitId,
+                      },
+                    ],
                 verlauf: [
                   ...o.verlauf,
                   eintrag(
@@ -546,8 +819,20 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
                 ...o,
                 einheiten: o.einheiten.map((x) =>
                   x.id === einheitId
-                    ? { ...x, status, kaeufer: null, kaeuferKontakt: null, verkauftAm: null }
+                    ? {
+                        ...x,
+                        status,
+                        kaeufer: null,
+                        kaeuferKontakt: null,
+                        verkauftAm: null,
+                        verkaufspreisIst: null,
+                        verkaufsstatus: "frei" as const,
+                      }
                     : x,
+                ),
+                // Die Verknüpfung zum Käufer fällt weg, der Kontakt bleibt im Register.
+                kontakte: o.kontakte.filter(
+                  (k) => !(k.rolle === "kaeufer" && k.einheitId === einheitId),
                 ),
                 verlauf: [
                   ...o.verlauf,
@@ -598,6 +883,8 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
         })),
 
       zuruecksetzen: () => {
+        // Nie Beispieldaten in die Datenbank schreiben.
+        if (DB) return;
         setObjekte(START.objekte);
         setRegister(START.register);
       },
@@ -605,13 +892,37 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
       register,
       kategorien,
 
-      kontaktSpeichern: (k) => {
+      kontaktSpeichern: (eingabe) => {
+        const k = namensfelderErgaenzen(eingabe);
         const neu = register.some((r) => r.id === k.id)
           ? register.map((r) => (r.id === k.id ? k : r))
           : [...register, k];
         setRegister(neu);
         setObjekte((alt) => alt.map((o) => kopienAktualisieren(o, neu)));
       },
+
+      kontaktAktivitaetEintragen: (kontaktId, e) =>
+        setRegister((alt) =>
+          alt.map((r) =>
+            r.id === kontaktId
+              ? {
+                  ...r,
+                  letzterKontakt: e.art === "notiz" ? r.letzterKontakt : new Date().toISOString(),
+                  aktivitaeten: [
+                    ...(r.aktivitaeten ?? []),
+                    {
+                      vonHand: true,
+                      quelle: "hand" as const,
+                      ...e,
+                      kontaktIds: [kontaktId],
+                      id: neueKontaktId(),
+                      zeitpunkt: e.zeitpunkt ?? new Date().toISOString(),
+                    },
+                  ],
+                }
+              : r,
+          ),
+        ),
 
       kontaktNotiz: (kontaktId, text) =>
         setRegister((alt) =>
@@ -692,7 +1003,7 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
         }));
       },
 
-      kontaktVerknuepfen: (objektId, kontaktId, rolle) => {
+      kontaktVerknuepfen: (objektId, kontaktId, rolle, einheitId = null) => {
         const r = register.find((x) => x.id === kontaktId);
         if (!r) return;
         mutieren(objektId, (o) =>
@@ -709,6 +1020,7 @@ export function ObjekteProvider({ children }: { children: ReactNode }) {
                   email: null,
                   notiz: null,
                   kontaktId,
+                  einheitId,
                 },
               ],
               verlauf: [...o.verlauf, eintrag("notiz", "Kontakte gepflegt", false)],

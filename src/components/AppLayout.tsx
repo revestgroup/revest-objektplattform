@@ -25,7 +25,10 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 
 import { useAuth } from "../lib/auth";
 import { useBackoffice } from "../lib/backofficeStore";
+import { bereichFuerPfad } from "../lib/bereiche";
+import { useEinstellungen } from "../lib/einstellungenStore";
 import { cn } from "../lib/utils";
+import { DbMeldung } from "./DbMeldung";
 
 /**
  * Die Reihenfolge ist der Arbeitsweg: im Cockpit sehen, was ansteht, im
@@ -70,12 +73,23 @@ export function AppLayout({ children }: { children?: ReactNode }) {
         {children}
       </main>
       <Unterleiste />
+      <DbMeldung />
     </div>
   );
 }
 
+/** Menüpunkte der freigegebenen Bereiche (Einstellungen immer). */
+function useNavigation() {
+  const { bereiche } = useEinstellungen();
+  return NAVIGATION.filter((n) => {
+    const b = bereichFuerPfad(n.zu);
+    return b === null || bereiche.includes(b);
+  });
+}
+
 function Seitenleiste() {
   const { nutzer, abmelden } = useAuth();
+  const navigation = useNavigation();
   // Ziel: Posteingang abends leer. Die Zahl steht deshalb immer im Blick.
   const { karten } = useBackoffice();
   const posteingang = karten.filter((k) => k.spalte === "posteingang").length;
@@ -93,7 +107,7 @@ function Seitenleiste() {
       </div>
 
       <nav className="flex flex-1 flex-col gap-px p-2">
-        {NAVIGATION.map(({ zu, titel, icon: Icon }) => (
+        {navigation.map(({ zu, titel, icon: Icon }) => (
           <Link
             key={zu}
             to={zu}
@@ -215,9 +229,14 @@ function Kopfzeile() {
 
 /** Auf dem Telefon wandert die Navigation nach unten — ohne Einstellungen. */
 function Unterleiste() {
+  const navigation = useNavigation().filter((n) => n.zu !== "/einstellungen");
+  // Sind nur wenige Bereiche frei (z. B. nur Backoffice), stehen sie hier unten, auch wenn sonst nicht.
+  const unten = navigation.filter((n) => n.unten);
+  const liste =
+    unten.length >= 4 ? unten : [...unten, ...navigation.filter((n) => !n.unten)].slice(0, 5);
   return (
     <nav className="fixed inset-x-0 bottom-0 z-40 flex h-14 border-t border-linie bg-flaeche pb-[env(safe-area-inset-bottom)] md:hidden">
-      {NAVIGATION.filter(({ unten }) => unten).map(({ zu, kurz, icon: Icon }) => (
+      {liste.map(({ zu, kurz, icon: Icon }) => (
         <Link
           key={zu}
           to={zu}
@@ -395,6 +414,7 @@ export function Fenster({
   titel,
   vorher,
   nachher,
+  menue: eintraege,
   children,
 }: {
   offen: boolean;
@@ -403,6 +423,8 @@ export function Fenster({
   /** Fehlt, wenn es keinen Nachbarn gibt — dann ist der Pfeil grau. */
   vorher?: () => void;
   nachher?: () => void;
+  /** Eigene Einträge im Menü „…“ (z. B. Absagen, Archivieren). */
+  menue?: { titel: string; Zeichen?: typeof X; gefahr?: boolean; aktion: () => void }[];
   children: ReactNode;
 }) {
   const rolle = useRef<HTMLDivElement>(null);
@@ -518,7 +540,7 @@ export function Fenster({
               <Maximize2 size={14} strokeWidth={2} />
             )}
           </button>
-          {verlinkbar && (
+          {(verlinkbar || (eintraege?.length ?? 0) > 0) && (
             <div className="relative">
               <button
                 type="button"
@@ -534,17 +556,36 @@ export function Fenster({
                 <>
                   <div aria-hidden onClick={() => setMenue(false)} className="fixed inset-0 z-10" />
                   <div className="absolute top-full right-0 z-20 mt-1 min-w-48 overflow-hidden rounded-xl border border-linie bg-flaeche py-1 shadow-schwebe">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        window.open(window.location.href, "_blank", "noopener");
-                        setMenue(false);
-                      }}
-                      className="druckbar flex w-full items-center gap-2 px-3 py-2 text-left text-[0.74rem] text-tinte"
-                    >
-                      <ExternalLink size={13} strokeWidth={2} />
-                      In neuem Tab öffnen
-                    </button>
+                    {eintraege?.map((m) => (
+                      <button
+                        key={m.titel}
+                        type="button"
+                        onClick={() => {
+                          setMenue(false);
+                          m.aktion();
+                        }}
+                        className={cn(
+                          "druckbar flex w-full items-center gap-2 px-3 py-2 text-left text-[0.74rem]",
+                          m.gefahr ? "text-[#9A2727]" : "text-tinte",
+                        )}
+                      >
+                        {m.Zeichen && <m.Zeichen size={13} strokeWidth={2} />}
+                        {m.titel}
+                      </button>
+                    ))}
+                    {verlinkbar && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          window.open(window.location.href, "_blank", "noopener");
+                          setMenue(false);
+                        }}
+                        className="druckbar flex w-full items-center gap-2 px-3 py-2 text-left text-[0.74rem] text-tinte"
+                      >
+                        <ExternalLink size={13} strokeWidth={2} />
+                        In neuem Tab öffnen
+                      </button>
+                    )}
                   </div>
                 </>
               )}

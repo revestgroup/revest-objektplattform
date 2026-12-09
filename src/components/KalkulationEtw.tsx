@@ -26,6 +26,7 @@ import {
   verkaufspreisePruefen,
   type EtwKalkulation,
   type EtwVorgaben,
+  type Gewerk,
 } from "../lib/kalkulationEtw";
 import { BUNDESLAND_NAMEN, GRUNDERWERBSTEUER, f, type Objekt } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
@@ -69,7 +70,7 @@ const LANG: Record<string, string> = {
   Gewinn: "Gewinn vor Steuer",
 };
 
-function Eingabe({
+export function Eingabe({
   wert,
   vorgabe,
   setWert,
@@ -115,7 +116,7 @@ function Eingabe({
 /* Zeilen                                                               */
 /* ------------------------------------------------------------------ */
 
-function Karte({
+export function Karte({
   titel,
   hinweis,
   children,
@@ -138,7 +139,7 @@ function Karte({
 }
 
 /** Eingabezeile: Bezeichnung · Feld mit Einheit · Ergebnis. */
-function Zeile({
+export function Zeile({
   label,
   einheit,
   ergebnis,
@@ -182,7 +183,7 @@ function Zeile({
   );
 }
 
-function Summenzeile({
+export function Summenzeile({
   label,
   wert,
   stark = true,
@@ -677,7 +678,11 @@ export function KalkulationEtwBlatt({ objekt }: { objekt: Objekt }) {
 /* Katalog                                                              */
 /* ------------------------------------------------------------------ */
 
-function Katalog({
+/**
+ * Aufwertungskatalog. Auch für die MFH-Kalkulation (V4): dann mit
+ * erweitertem Katalog (`gewerke`) und eigener Preisauflösung (`preisVon`).
+ */
+export function Katalog({
   kalk,
   vorgaben,
   wohnflaeche,
@@ -685,19 +690,24 @@ function Katalog({
   alleZeigen,
   setAlleZeigen,
   setze,
+  gewerke = AUFWERTUNGSKATALOG,
+  preisVon,
+  titel = "Aufwertungskatalog",
 }: {
-  kalk: EtwKalkulation;
+  kalk: Pick<EtwKalkulation, "katalog" | "preise">;
   vorgaben: EtwVorgaben;
   wohnflaeche: number;
-  summen: ReturnType<typeof katalogSumme>;
+  summen: { jeGewerk: Record<string, number>; gesamt: number };
   alleZeigen: boolean;
   setAlleZeigen: (v: boolean) => void;
-  setze: (teil: Partial<EtwKalkulation>) => void;
+  setze: (teil: Pick<EtwKalkulation, "katalog" | "preise">) => void;
+  gewerke?: Gewerk[];
+  preisVon?: (id: string, standard: number) => number;
+  titel?: string;
 }) {
   // Nur Gewerke mit Werten stehen offen — sonst sind es 102 Zeilen.
   const [offen, setOffen] = useState<Set<string>>(
-    () =>
-      new Set(AUFWERTUNGSKATALOG.filter((g) => (summen.jeGewerk[g.id] ?? 0) > 0).map((g) => g.id)),
+    () => new Set(gewerke.filter((g) => (summen.jeGewerk[g.id] ?? 0) > 0).map((g) => g.id)),
   );
 
   function menge(id: string, v: number) {
@@ -721,7 +731,7 @@ function Katalog({
     <section className="overflow-hidden rounded-[18px] border border-linie bg-flaeche">
       <div className="flex flex-wrap items-center justify-between gap-2.5 px-2.5 pt-3 pb-1">
         <div className="text-[0.6rem] font-semibold tracking-[0.18em] uppercase text-grau">
-          Aufwertungskatalog · {f.eur(summen.gesamt)}
+          {titel} · {f.eur(summen.gesamt)}
         </div>
         <button
           type="button"
@@ -751,7 +761,7 @@ function Katalog({
             <div className="px-2.5 text-right">€ je Einheit</div>
             <div className="px-2.5 text-right">Summe</div>
           </div>
-          {AUFWERTUNGSKATALOG.map((g) => {
+          {gewerke.map((g) => {
             const summe = summen.jeGewerk[g.id] ?? 0;
             const aktiv = g.positionen.filter((p) => (kalk.katalog?.[p.id] ?? 0) > 0).length;
             const istOffen = alleZeigen || offen.has(g.id);
@@ -786,7 +796,9 @@ function Katalog({
                 {istOffen &&
                   g.positionen.map((p) => {
                     const m = kalk.katalog?.[p.id] ?? 0;
-                    const pr = katalogPreis(p.id, vorgaben, kalk);
+                    const pr = preisVon
+                      ? preisVon(p.id, p.preis)
+                      : katalogPreis(p.id, vorgaben, kalk);
                     const betrag = positionsBetrag(p, m, pr, wohnflaeche);
                     return (
                       <div key={p.id} className={raster}>
@@ -834,7 +846,7 @@ function Katalog({
                             label={`Preis ${p.titel}`}
                             art="betrag"
                             wert={kalk.preise?.[p.id] ?? null}
-                            vorgabe={vorgaben.preise[p.id] ?? KATALOG_PREISE[p.id]}
+                            vorgabe={vorgaben.preise[p.id] ?? KATALOG_PREISE[p.id] ?? p.preis}
                             setWert={(v) => preis(p.id, v)}
                             breite="w-full max-w-[6rem]"
                           />

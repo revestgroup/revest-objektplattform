@@ -30,6 +30,12 @@ export interface StadtteilSammlung {
 
 export const STADTTEILE = rohdaten as unknown as StadtteilSammlung;
 
+/** Stadtkern als Notlösung, wenn die Adresssuche nichts findet. */
+export const STADTKERN: Record<string, [number, number]> = {
+  Ulm: [9.9916, 48.3984],
+  "Neu-Ulm": [10.0047, 48.3922],
+};
+
 export const STADTTEIL_NAMEN = STADTTEILE.features.map((s) => s.properties);
 
 /** Nachschlagen über "Stadt:Stadtteil". */

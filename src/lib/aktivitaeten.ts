@@ -9,6 +9,7 @@
  */
 import { anforderungsMail } from "./pruefung";
 import type { Objekt, Verlaufseintrag } from "./objekte";
+import { anzeigename, briefanrede, type Kontaktdatensatz } from "./kontakte";
 
 export type Aktivitaetsfilter = "alle" | "mail" | "telefonat" | "notiz" | "system";
 
@@ -166,4 +167,72 @@ export function terminText(t: {
 }): string {
   const tag = t.datum.split("-").reverse().join(".");
   return `${t.art} am ${tag}${t.uhrzeit ? ` um ${t.uhrzeit}` : ""}${t.ort ? ` · ${t.ort}` : ""}`;
+}
+
+/* ------------------------------------------------------------------ */
+/* Mail & Aktivitäten am Kontakt (V5)                                   */
+/* ------------------------------------------------------------------ */
+
+export interface Kontakteintrag extends Verlaufseintrag {
+  /** Objekt, in dessen Verlauf der Eintrag steht — null bei Einträgen nur am Kontakt. */
+  objektId: string | null;
+}
+
+const klein = (t: string | null | undefined) => (t ?? "").trim().toLowerCase();
+
+/**
+ * Gehört ein Eintrag zu diesem Kontakt? Neue Einträge tragen `kontaktIds`.
+ * Ältere ohne Liste: über die E-Mail-Adresse (Mail von/an) oder den Namen
+ * (Telefonat „mit“). Lieber ein Eintrag zu wenig als ein falscher.
+ */
+export function gehoertZuKontakt(e: Verlaufseintrag, k: Kontaktdatensatz): boolean {
+  if (e.kontaktIds && e.kontaktIds.length > 0) return e.kontaktIds.includes(k.id);
+  const mail = klein(k.email);
+  if (e.mail && mail && (klein(e.mail.von).includes(mail) || klein(e.mail.an).includes(mail)))
+    return true;
+  if (e.telefonat) {
+    const mit = klein(e.telefonat.mit);
+    return !!mit && [k.name, anzeigename(k)].some((n) => klein(n) === mit);
+  }
+  return false;
+}
+
+/**
+ * Die Zeitleiste am Kontakt: Einträge aller Objekte, die ihn betreffen (mit
+ * Objekt), seine eigenen Einträge ohne Objekt und seine Notizen.
+ */
+export function eintraegeFuerKontakt(k: Kontaktdatensatz, objekte: Objekt[]): Kontakteintrag[] {
+  const ausObjekten = objekte.flatMap((o) =>
+    o.verlauf.filter((e) => gehoertZuKontakt(e, k)).map((e) => ({ ...e, objektId: o.id })),
+  );
+  const eigene = (k.aktivitaeten ?? []).map((e) => ({ ...e, objektId: null }));
+  const notizen: Kontakteintrag[] = k.notizen.map((n) => ({
+    id: n.id,
+    zeitpunkt: n.zeitpunkt,
+    text: n.text,
+    art: "notiz",
+    vonHand: true,
+    verfasser: n.verfasser ?? null,
+    objektId: null,
+  }));
+  return [...ausObjekten, ...eigene, ...notizen].sort((a, b) =>
+    b.zeitpunkt.localeCompare(a.zeitpunkt),
+  );
+}
+
+/**
+ * Anrede für die Mail: steht der Empfänger im Register und sind die
+ * Namensteile gepflegt, die Briefanrede („Sehr geehrter Herr Dr. Albrecht,“ /
+ * „Hallo Max,“), sonst wie bisher aus dem Namen.
+ */
+export function anredeFuerEmpfaenger(
+  email: string | null | undefined,
+  register: Kontaktdatensatz[],
+  name?: string | null,
+): string {
+  const e = klein(email);
+  const k = e ? register.find((r) => klein(r.email) === e) : undefined;
+  if (k && (k.nachname?.trim() || k.typ === "firma" || (k.duSie === "du" && k.vorname?.trim())))
+    return `${briefanrede(k)},`;
+  return anredeFuer(name ?? k?.name);
 }

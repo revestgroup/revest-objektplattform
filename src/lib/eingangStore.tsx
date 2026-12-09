@@ -24,10 +24,10 @@ interface StoreWert {
   bereit: boolean;
   erfassen: (e: Angebotseingang) => void;
   aendern: (id: string, teil: Partial<Angebotseingang>) => void;
-  /** Gesichtet: interessant (mit dem Objekt, das daraus wurde) oder aussortiert. */
+  /** Gesichtet: interessant (mit dem Objekt, das daraus wurde) oder kein Interesse (N17). */
   sichten: (
     id: string,
-    status: "interessant" | "aussortiert",
+    status: "interessant" | "gesichtet_kein_interesse",
     teil?: Partial<Angebotseingang>,
   ) => void;
   /** Zurück in den Eingang — falls ein Tastendruck danebenging. */
