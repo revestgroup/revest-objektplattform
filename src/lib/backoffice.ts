@@ -342,16 +342,26 @@ export function haengtFest(k: Backofficekarte, jetzt = new Date()): boolean {
 
 export interface Archivfilter {
   suche?: string;
-  ziel?: Weiterleitung | "erledigt" | "";
+  ziel?: Weiterleitung | "archiviert" | "";
   gesellschaft?: string;
   objektId?: string;
   von?: string;
   bis?: string;
 }
 
-/** Ziel im Archiv: das der Übergabe, sonst „Erledigt“. */
-export function archivZiel(k: Backofficekarte): Weiterleitung | "erledigt" {
-  return k.uebergabe?.ziel ?? "erledigt";
+/** Gewähltes Dokumentziel → Weiterleitung (Rechnung geht an Qonto). */
+const ZIEL_WEITER: Record<Dokumentziel, Weiterleitung> = {
+  rechnung: "qonto",
+  ablage: "ablage",
+  projekt: "projekt",
+};
+
+/**
+ * Ziel im Archiv: das der Übergabe, sonst das gewählte Ziel (abgelegt ohne Übergabe),
+ * sonst „archiviert“ (ohne Ziel ins Archiv, z. B. Fehleintrag oder Doppelt).
+ */
+export function archivZiel(k: Backofficekarte): Weiterleitung | "archiviert" {
+  return k.uebergabe?.ziel ?? (k.ziel ? ZIEL_WEITER[k.ziel] : "archiviert");
 }
 
 export function archivFiltern(karten: Backofficekarte[], f: Archivfilter): Backofficekarte[] {

@@ -292,6 +292,10 @@ Mahnung im Dateinamen oder Kopf/Betreff 3, im Text 2, Zahlungshinweise zahlbar/Z
 speichert `ablage_regeln` mit `merkmal_art = 'rechnung'` (Migration `20261211100026`, Leserecht `service_role` in `…27`);
 gilt beim nächsten Brief des Absenders, außer das PDF ist eindeutig Vertrag oder Bescheid (`gelerntGilt`). Die Karte zeigt
 „Vorschlag aus PDF / gelernt / nach Objekt“ neben „Wohin?“. `drive-abholen` setzt Absender (Briefkasten + Titel) und Art.
+- Verbleib synchron: `archivieren`/`zurueckholen` im Backoffice-Speicher ziehen den Briefkasten selbst nach
+  (`verbleibArchiviert`, `verbleibZurueckgeholt`; Regeln `verbleibBeimArchivieren`/`…Zurueckholen` in `lib/briefkasten.ts`):
+  nur ein offener Eintrag wird „archiviert“, Zurückholen stellt den Verbleib davor her. Kein Weg setzt den Verbleib selbst.
+  Archiv-Spalte „Ziel“ über `archivZiel` (Übergabe → gewähltes Ziel → „archiviert“). Nachtrag Altbestand: Migration `…28`.
 
 ## Nachtrag N18 und Befunde 09.12.2026
 

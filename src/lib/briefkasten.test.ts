@@ -6,6 +6,8 @@ import {
   ereignisPruefen,
   fundstelle,
   stand,
+  verbleibBeimArchivieren,
+  verbleibBeimZurueckholen,
   type Briefkasteneintrag,
   type Briefkastenereignis,
 } from "./briefkasten";
@@ -113,5 +115,41 @@ describe("Briefkasten (N3)", () => {
       fundstelle("Sehr geehrte Damen und Herren, anbei die Rechnung Nr. 117.", "rechnung", 20),
     ).toBe("… anbei die Rechnung Nr. 117.");
     expect(fundstelle(null, "x")).toBeNull();
+  });
+});
+
+describe("Verbleib beim Archivieren und Zurückholen", () => {
+  const v = (n: number, verbleib: Briefkastenereignis["verbleib"], link: string | null = null) =>
+    ({
+      id: `v${n}`,
+      briefkastenId: "a",
+      art: "verbleib",
+      wert: null,
+      verbleib,
+      link,
+      am: `2026-12-1${n}T10:00:00Z`,
+      von: null,
+    }) satisfies Briefkastenereignis;
+  const e = eintrag("a", "2026-12-08T09:00:00Z");
+
+  test("nur ein offener Eintrag wird archiviert, ein echtes Ziel bleibt", () => {
+    expect(verbleibBeimArchivieren(stand(e, []))).toBe("archiviert");
+    expect(verbleibBeimArchivieren(stand(e, [v(1, "ablage")]))).toBeNull();
+  });
+
+  test("Zurückholen nimmt den Verbleib vor dem Archivieren", () => {
+    expect(verbleibBeimZurueckholen(stand(e, [v(1, "archiviert")]), false)).toEqual({
+      verbleib: "offen",
+      link: null,
+    });
+    expect(
+      verbleibBeimZurueckholen(stand(e, [v(1, "qonto", "Q-1"), v(2, "archiviert")]), false),
+    ).toEqual({ verbleib: "qonto", link: "Q-1" });
+  });
+
+  test("endende Übergabe → offen, sonst nichts", () => {
+    expect(verbleibBeimZurueckholen(stand(e, [v(1, "qonto")]), true)?.verbleib).toBe("offen");
+    expect(verbleibBeimZurueckholen(stand(e, [v(1, "ablage")]), false)).toBeNull();
+    expect(verbleibBeimZurueckholen(stand(e, []), true)).toBeNull();
   });
 });

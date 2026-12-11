@@ -105,8 +105,7 @@ function useArchivierenMitRueckgaengig() {
         .map((s) => [s.eintrag.karteId!, s]),
     );
     for (const k of vorher) {
-      archivieren(k.id, nutzer?.name);
-      verbleibFuerKarte(k.id, "archiviert", "Karte archiviert", null);
+      archivieren(k.id, nutzer?.name); // setzt auch den Verbleib „archiviert“
     }
     zeigeRueckgaengig(
       vorher.length === 1

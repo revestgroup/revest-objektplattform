@@ -17,6 +17,8 @@ import {
   type Briefkastenstand,
   type Ereignisart,
   type Verbleib,
+  verbleibBeimArchivieren,
+  verbleibBeimZurueckholen,
 } from "./briefkasten";
 import { dateiAblegen } from "./dateispeicher";
 import { briefkastenLaden, ereignisEinfuegen, eintragEinfuegen } from "./db/briefkasten";
@@ -75,6 +77,9 @@ interface StoreWert {
     details: string | null,
     link: string | null,
   ) => void;
+  /** Karte archiviert / zurückgeholt: Verbleib nachziehen (alle Wege laufen hier durch). */
+  verbleibArchiviert: (karteId: string) => void;
+  verbleibZurueckgeholt: (karteId: string, uebergabeEndet: boolean) => void;
   /** Einträge, die anderswo entstanden sind (drive-abholen), dazuholen. */
   nachladen: () => Promise<void>;
 }
@@ -218,6 +223,38 @@ export function BriefkastenProvider({ children }: { children: ReactNode }) {
         } catch (e) {
           return e instanceof Briefkastenfehler ? e.message : fehlertext(e);
         }
+      },
+
+      verbleibArchiviert: (karteId) => {
+        const s = staende.find((x) => x.eintrag.karteId === karteId);
+        const v = s && verbleibBeimArchivieren(s);
+        if (!s || !v) return;
+        ereignisSpeichern({
+          id: neueId(),
+          briefkastenId: s.eintrag.id,
+          art: "verbleib",
+          wert: "Karte archiviert",
+          verbleib: v,
+          link: null,
+        }).catch((e: unknown) =>
+          meldung(`Briefkasten: Verbleib nicht vermerkt — ${fehlertext(e)}`),
+        );
+      },
+
+      verbleibZurueckgeholt: (karteId, uebergabeEndet) => {
+        const s = staende.find((x) => x.eintrag.karteId === karteId);
+        const v = s && verbleibBeimZurueckholen(s, uebergabeEndet);
+        if (!s || !v) return;
+        ereignisSpeichern({
+          id: neueId(),
+          briefkastenId: s.eintrag.id,
+          art: "verbleib",
+          wert: "Karte zurückgeholt",
+          verbleib: v.verbleib,
+          link: v.link,
+        }).catch((e: unknown) =>
+          meldung(`Briefkasten: Verbleib nicht vermerkt — ${fehlertext(e)}`),
+        );
       },
 
       verbleibFuerKarte: (karteId, verbleib, details, link) => {

@@ -71,6 +71,35 @@ export function ortsdatum(iso: string): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/**
+ * Verbleib beim Archivieren der Karte: nur ein offener Eintrag wird „archiviert“ —
+ * ein echtes Ziel (Qonto/Ablage/Projekt) bleibt stehen. Sonst null (nichts eintragen).
+ */
+export function verbleibBeimArchivieren(s: Briefkastenstand): Verbleib | null {
+  return s.verbleib === "offen" ? "archiviert" : null;
+}
+
+/**
+ * Verbleib beim Zurückholen der Karte: war sie „archiviert“, gilt wieder der Verbleib
+ * davor (sonst „offen“); endet eine laufende Übergabe, „offen“. Sonst null.
+ */
+export function verbleibBeimZurueckholen(
+  s: Briefkastenstand,
+  uebergabeEndet: boolean,
+): { verbleib: Verbleib; link: string | null } | null {
+  if (s.verbleib === "archiviert") {
+    const verbleibe = s.ereignisse.filter((x) => x.art === "verbleib");
+    const letztesArchiv = verbleibe.map((x) => x.verbleib).lastIndexOf("archiviert");
+    const davor = verbleibe
+      .slice(0, letztesArchiv)
+      .filter((x) => x.verbleib !== "archiviert")
+      .at(-1);
+    return { verbleib: davor?.verbleib ?? "offen", link: davor?.link ?? null };
+  }
+  if (uebergabeEndet && s.verbleib !== "offen") return { verbleib: "offen", link: null };
+  return null;
+}
+
 export function stand(e: Briefkasteneintrag, alle: Briefkastenereignis[]): Briefkastenstand {
   const eigene = alle
     .filter((x) => x.briefkastenId === e.id)
