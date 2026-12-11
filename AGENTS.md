@@ -282,6 +282,17 @@ Migrationen `20261210100022_drive.sql` (`gesellschaften.archiv_ordner_id`, `brie
   bei keinem oder mehreren Treffern fragt sie nach. Angelegt wird er nie (in 02 Fix & Flip heißt er „02_Projekte“).
 - revest-test ist nur mit der Ablage „99 Test Plattform“ verknüpft (nie mit echten Ordnern), Zeitjob dort aus.
 
+## Vorschläge bei Scans (Regeln, ohne KI)
+
+Gemeinsam für Karte (Browser) und `drive-abholen` in `supabase/functions/_shared/`: `absender.ts` (Fensterzeile über der
+Empfängeradresse → Rechtsform-Zeile → Briefkopf mit Absenderwort; eigene Gesellschaften nie) und `vorschlag.ts`
+(`rechnungErkennen` gewichtet: Rechnungswort inkl. Kosten-/Gebühren-/Abschlags-/Schlussrechnung, Honorar, Gutschrift,
+Mahnung im Dateinamen oder Kopf/Betreff 3, im Text 2, Zahlungshinweise zahlbar/Zahlungsziel/Bitte überweisen/Betrag €/IBAN je 1,
+„Bescheid“ im Kopf −2, ab 3 = Rechnung). Ziel: Rechnung → Projekt (Kürzel/Adresse) → Ablage (`zielVon`). Gelernt: „An Qonto“
+speichert `ablage_regeln` mit `merkmal_art = 'rechnung'` (Migration `20261211100026`, Leserecht `service_role` in `…27`);
+gilt beim nächsten Brief des Absenders, außer das PDF ist eindeutig Vertrag oder Bescheid (`gelerntGilt`). Die Karte zeigt
+„Vorschlag aus PDF / gelernt / nach Objekt“ neben „Wohin?“. `drive-abholen` setzt Absender (Briefkasten + Titel) und Art.
+
 ## Nachtrag N18 und Befunde 09.12.2026
 
 - Kontakte am Objekt nur aus dem Register (N18): `components/KontaktWahl.tsx` — `KontaktSuche` (Register-Suche,

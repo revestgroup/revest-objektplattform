@@ -11,6 +11,25 @@
  * Aufruf durch den Zeitjob (x-zeitjob) oder „Jetzt abholen“ (GF/Backoffice).
  */
 import { absenderErkennen } from "../_shared/absender.ts";
+import { artErkennen, gelerntGilt } from "../_shared/vorschlag.ts";
+
+/** Kartenart → Spalte aufgaben.art (wie db/aufgabenAbbildung.ts). */
+const ART_ZU_DB: Record<string, string> = {
+  rechnung: "beleg",
+  brief: "brief",
+  vertrag: "vertrag",
+  behoerde: "behoerde",
+  sonstiges: "sonst",
+};
+
+const einfach = (t: string) =>
+  t
+    .toLowerCase()
+    .replace(/ä/g, "ae")
+    .replace(/ö/g, "oe")
+    .replace(/ü/g, "ue")
+    .replace(/ß/g, "ss")
+    .trim();
 import { archivName, archivPfad, istScanDatei, titelAusName } from "../_shared/drivelogik.ts";
 import {
   auflisten,
@@ -49,6 +68,7 @@ async function einenUebernehmen(
   f: DriveDatei,
   kenntBeleg: boolean,
   eigeneNamen: string[],
+  rechnungsAbsender: string[],
 ) {
   const db = datenbank();
   const erstellt = f.createdTime ?? new Date().toISOString();
@@ -70,6 +90,13 @@ async function einenUebernehmen(
 
   // Absender als Vorschlag (dieselbe Regel wie beim Upload): Briefkasten und Kartentitel.
   const absender = volltext ? absenderErkennen(volltext, eigeneNamen) : null;
+  // Art: gewichtete Erkennung aus Text und Dateiname; gelernt „Absender → Rechnung“ geht vor.
+  const erkannt = artErkennen(volltext ?? "", f.name);
+  const gelernt =
+    !!absender &&
+    gelerntGilt(erkannt) &&
+    rechnungsAbsender.some((m) => einfach(absender).includes(einfach(m)));
+  const art = gelernt ? "rechnung" : (erkannt ?? "sonstiges");
 
   // 2. Karte (wie eine Upload-Karte, Quelle Scan).
   let karteId: string;
@@ -86,13 +113,13 @@ async function einenUebernehmen(
     const a = await db.from("aufgaben").insert({
       id: karteId,
       titel: absender ?? titelAusName(f.name),
-      art: "sonst",
+      art: ART_ZU_DB[art],
       dringlichkeit: "normal",
       erstellt_am: erstellt,
       zustaendig: "backoffice",
       status: "offen",
       quelle_art: "scan",
-      quelle_id: "karte:sonstiges",
+      quelle_id: `karte:${art}`,
       gesellschaft_id: g.id,
       checkliste: [],
       verlauf: [{ zeitpunkt: jetzt, text: `Aus dem Scan-Eingang übernommen (${g.name})` }],
@@ -158,6 +185,12 @@ async function abholen(ausgeloest: "zeitjob" | "hand") {
   // Alle Gesellschaften (auch inaktive) sind Empfänger, nie Absender.
   const { data: alle } = await db.from("gesellschaften").select("name");
   const eigeneNamen = ((alle ?? []) as { name: string }[]).map((x) => x.name);
+  const { data: regeln } = await db
+    .from("ablage_regeln")
+    .select("merkmal")
+    .eq("merkmal_art", "rechnung")
+    .is("archiviert_am", null);
+  const rechnungsAbsender = ((regeln ?? []) as { merkmal: string }[]).map((x) => x.merkmal);
   const details: { gesellschaft: string; neu: number; fehler?: string }[] = [];
   let neu = 0;
   try {
@@ -182,7 +215,7 @@ async function abholen(ausgeloest: "zeitjob" | "hand") {
           .filter((f) => !imBriefkasten.has(f.id))
           .sort((x, y) => (x.createdTime ?? "").localeCompare(y.createdTime ?? ""));
         for (const f of offen) {
-          await einenUebernehmen(g, f, alsKarte.has(f.id), eigeneNamen);
+          await einenUebernehmen(g, f, alsKarte.has(f.id), eigeneNamen, rechnungsAbsender);
           d.neu++;
           neu++;
         }

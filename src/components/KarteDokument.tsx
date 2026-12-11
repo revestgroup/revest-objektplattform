@@ -32,6 +32,7 @@ import {
   erwaehntTimo,
   fehltFuer,
   projektordnerVorauswahl,
+  rechnungGelernt,
   regelLernen,
   zielDateiname,
   zielVon,
@@ -50,6 +51,7 @@ import { DOKUMENT_ORDNER, UNSORTIERT, driveOrdnerName, f, type Objekt } from "..
 import { useObjekte } from "../lib/objekteStore";
 import { ablageBaum } from "../lib/scan";
 import { cn } from "../lib/utils";
+import { gelerntGilt } from "../../supabase/functions/_shared/vorschlag";
 
 export const objektTitel = (o: Objekt) =>
   `${o.kuerzel ? `${o.kuerzel} · ` : ""}${o.bezeichnung?.trim() || o.strasse}`;
@@ -156,6 +158,19 @@ export function useZuordnen() {
             }
           : {}),
       });
+      // Lernen: dieser Absender ist eine Rechnung — nächstes Mal gleich vorschlagen.
+      ablageRegelnSetzen((alt) =>
+        regelLernen(
+          alt,
+          {
+            gesellschaftId: z.gesellschaft ?? STANDARD_GESELLSCHAFT_ID,
+            merkmalArt: "rechnung",
+            merkmal: angaben.absender,
+            ordnerPfad: "_Qonto",
+          },
+          neueId,
+        ),
+      );
       weiterleiten(
         k.id,
         "qonto",
@@ -334,10 +349,26 @@ export function KarteDokument({
   const [kurzanlage, setKurzanlage] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
 
-  const vorschlagZiel = zielVon(k, erkannt);
+  const absender = absenderDerKarte(k, erkannt);
+  // Gelernt: dieser Absender ging schon einmal als Rechnung raus → wieder Rechnung vorschlagen.
+  const gelernt = rechnungGelernt(absender, ablageRegeln) && gelerntGilt(erkannt.art);
+  const vorschlagZiel = zielVon(k, gelernt ? { ...erkannt, art: "rechnung" } : erkannt);
+  const zielQuelle =
+    gewaehlt || !vorschlagZiel.vorschlag
+      ? ""
+      : vorschlagZiel.ziel === "rechnung"
+        ? gelernt && erkannt.art !== "rechnung"
+          ? "gelernt"
+          : erkannt.art === "rechnung"
+            ? "aus PDF"
+            : "nach Art"
+        : vorschlagZiel.ziel === "projekt"
+          ? k.objektId
+            ? "nach Objekt"
+            : "aus PDF"
+          : "";
   const ziel = gewaehlt ?? vorschlagZiel.ziel;
   const z = DOKUMENTZIELE[ziel];
-  const absender = absenderDerKarte(k, erkannt);
   const titel = anzeigeTitel(k, absender);
   const erledigt = !!k.uebergabe || (k.spalte === "erledigt" && !!k.ziel) || !!k.archiviertAm;
   const bestaetigt = !!k.ziel; // gespeichert = keine Vorschläge mehr
@@ -555,8 +586,13 @@ export function KarteDokument({
           </div>
 
           <div className="flex flex-col gap-2">
-            <span className="text-[0.6rem] font-semibold tracking-[0.18em] uppercase text-grau-stark">
-              Wohin?
+            <span className="flex justify-between text-[0.6rem] font-semibold tracking-[0.18em] uppercase text-grau-stark">
+              <span>Wohin?</span>
+              {zielQuelle && !erledigt && (
+                <span className="font-normal tracking-normal normal-case text-grau">
+                  Vorschlag {zielQuelle}
+                </span>
+              )}
             </span>
             <div className="grid grid-cols-3 gap-2">
               {DOKUMENTZIEL_REIHENFOLGE.map((id) => {
