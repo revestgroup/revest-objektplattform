@@ -21,6 +21,7 @@ import {
   verbleibBeimZurueckholen,
 } from "./briefkasten";
 import { dateiAblegen } from "./dateispeicher";
+import { md5Datei } from "./md5";
 import { briefkastenLaden, ereignisEinfuegen, eintragEinfuegen } from "./db/briefkasten";
 import { DATENQUELLE } from "./db/client";
 import { fehlertext, meldung } from "./db/meldungen";
@@ -188,6 +189,7 @@ export function BriefkastenProvider({ children }: { children: ReactNode }) {
           herkunft: "scan",
           driveDateiId: null,
           karteId,
+          pruefsumme: await md5Datei(datei),
         };
         const abgelegt = await dateiAblegen(`briefkasten:${id}`, datei);
         if (!abgelegt) {

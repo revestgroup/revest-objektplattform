@@ -25,6 +25,7 @@ export function eintragAusZeile(z: Tables<"briefkasten">): Briefkasteneintrag {
     volltext: z.volltext,
     herkunft: z.herkunft === "drive" ? "drive" : "scan",
     driveDateiId: z.drive_datei_id,
+    pruefsumme: z.pruefsumme,
     karteId: z.karte_id,
     erstelltVon: z.erstellt_von,
   };
@@ -75,6 +76,7 @@ export async function eintragEinfuegen(
       volltext: e.volltext,
       herkunft: e.herkunft,
       drive_datei_id: e.driveDateiId,
+      pruefsumme: e.pruefsumme ?? null,
       karte_id: e.karteId,
     })
     .select()

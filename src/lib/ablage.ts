@@ -29,7 +29,10 @@ function endung(name: string): string {
   return m ? `.${m[1].toLowerCase()}` : "";
 }
 
-export function ablageplan(o: Objekt): { driveOrdner: string; schritte: Ablageschritt[] } {
+export function ablageplan(
+  o: Objekt,
+  kuerzel?: string | null,
+): { driveOrdner: string; schritte: Ablageschritt[] } {
   const verknuepft = verknuepfungen(o);
   const gb = grundbuchstand(o).datum;
   const schritte = o.dokumente.map((d) => {
@@ -56,7 +59,7 @@ export function ablageplan(o: Objekt): { driveOrdner: string; schritte: Ablagesc
     const ordner = d.ordner === UNSORTIERT ? ordnerVorschlag(d.name) : d.ordner;
     return { dokument: d, unterlage: null, ordner, neuerName: d.name };
   });
-  return { driveOrdner: driveOrdnerName(o), schritte };
+  return { driveOrdner: driveOrdnerName(o, kuerzel), schritte };
 }
 
 /** Plan anwenden: Ordner setzen, Zielname merken. Gibt das Objekt unverändert zurück, wenn nichts zu tun ist. */

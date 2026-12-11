@@ -296,6 +296,11 @@ gilt beim nächsten Brief des Absenders, außer das PDF ist eindeutig Vertrag od
   (`verbleibArchiviert`, `verbleibZurueckgeholt`; Regeln `verbleibBeimArchivieren`/`…Zurueckholen` in `lib/briefkasten.ts`):
   nur ein offener Eintrag wird „archiviert“, Zurückholen stellt den Verbleib davor her. Kein Weg setzt den Verbleib selbst.
   Archiv-Spalte „Ziel“ über `archivZiel` (Übergabe → gewähltes Ziel → „archiviert“). Nachtrag Altbestand: Migration `…28`.
+- Dublettenwarnung (Migration `20261211100029`): `briefkasten.pruefsumme` = MD5 (Drive `md5Checksum` beim Abholen, `lib/md5.ts`
+  beim Upload). `dubletteVon` (`lib/briefkasten.ts`): frühester Eintrag gleicher Prüfsumme bis 30 Tage davor; die Karte zeigt
+  „Gleiches Dokument schon am … unter … eingegangen“ mit „Ersten Eingang öffnen“ / „Als Dublette archivieren“. Nichts automatisch.
+- Gemeinsame Ordner: Zwei Gesellschaften dürfen dieselbe Firmen-Ablage und denselben Projekte-Ordner haben (RP und SAN in
+  „02 Fix & Flip“/`02_Projekte`). Projektordner heißen deshalb `JJJJ-MM_Ort_Straße Nr (Kürzel)` (`driveOrdnerName(o, kuerzel)`).
 
 ## Nachtrag N18 und Befunde 09.12.2026
 
