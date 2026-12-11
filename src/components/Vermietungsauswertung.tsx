@@ -105,7 +105,10 @@ export function Vermietungsauswertung() {
                       </div>
                     </div>
                     <div className="shrink-0 text-right">
-                      <div className="zahl text-[0.84rem] font-semibold" style={{ color: st.tief }}>
+                      <div
+                        className="zahl text-[0.84rem] font-semibold"
+                        style={{ color: st.tief }}
+                      >
                         {monat(k.ende.toISOString())}
                       </div>
                       <div className="mt-0.5 text-[0.66rem] text-grau">

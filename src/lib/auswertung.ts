@@ -67,12 +67,7 @@ const ALTE_NAMEN: Record<string, Ankaufsstufe> = {
 };
 
 const normal = (t: string) =>
-  t
-    .toLowerCase()
-    .replace(/ä/g, "ae")
-    .replace(/ö/g, "oe")
-    .replace(/ü/g, "ue")
-    .replace(/\u200b/g, "");
+  t.toLowerCase().replace(/ä/g, "ae").replace(/ö/g, "oe").replace(/ü/g, "ue").replace(/\u200b/g, "");
 
 function stufeAusText(text: string): Ankaufsstufe | null {
   const n = normal(text);
