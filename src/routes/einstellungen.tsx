@@ -32,6 +32,8 @@ import { useObjekte } from "../lib/objekteStore";
 import { STADTTEIL_NAMEN } from "../lib/stadtteile";
 import { RoutinenPflegen } from "../components/RoutinenPflegen";
 import { GesellschaftenPflegen } from "../components/GesellschaftenPflegen";
+import { PostfachVerbinden } from "../components/PostfachVerbinden";
+import { POSTFACH_MOEGLICH } from "../lib/db/postfach";
 import { VorlagePflegen } from "../components/Uebergabe";
 import { KalkulationsVorgabenMfh } from "../components/KalkulationMfh";
 import { cn } from "../lib/utils";
@@ -152,6 +154,16 @@ function EinstellungenSeite() {
               <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
                 <h2 className="mini-label">Bereiche freigeben</h2>
                 <BereicheFreigeben />
+              </section>
+            )}
+          </Teil>
+
+          {/* ----- Postfach info@ (Q0, nur GF) ----- */}
+          <Teil r="allgemein">
+            {nutzer?.profilRolle === "gf" && POSTFACH_MOEGLICH && (
+              <section className="px-4 py-7 sm:px-6 md:px-10 md:py-10">
+                <h2 className="mini-label">Postfach</h2>
+                <PostfachVerbinden />
               </section>
             )}
           </Teil>

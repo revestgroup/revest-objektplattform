@@ -70,6 +70,7 @@ import { useObjekte } from "../lib/objekteStore";
 import { GMAIL_ANGEBUNDEN } from "../lib/posteingang";
 import { ablageBaum } from "../lib/scan";
 import { cn } from "../lib/utils";
+import { DRIVE_MOEGLICH } from "../lib/db/drive";
 
 export const Route = createFileRoute("/backoffice")({
   validateSearch: (such: Record<string, unknown>): { karte?: string; ziel?: Dokumentziel } => ({
@@ -239,7 +240,9 @@ function BackofficeSeite() {
     }
     const baum = ablageBaum(k.gesellschaft, sperren, rolle === "gf");
     const z = festeZuordnung(k, ziel, ablageRegeln, baum);
-    if (fehltFuer(ziel, z).length === 0)
+    // Q1: Senden an Qonto nur per Klick in der Karte — Ziehen öffnet sie mit Ziel Rechnung.
+    if (ziel === "rechnung" && DRIVE_MOEGLICH) oeffnen(id, ziel);
+    else if (fehltFuer(ziel, z).length === 0)
       void zuordnen(k, ziel, z, { absender: absenderDerKarte(k) });
     else oeffnen(id, ziel);
   }

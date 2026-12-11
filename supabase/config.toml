@@ -432,3 +432,9 @@ verify_jwt = false
 
 [functions.drive]
 verify_jwt = false
+
+[functions.google-oauth]
+verify_jwt = false
+
+[functions.beleg-senden]
+verify_jwt = false

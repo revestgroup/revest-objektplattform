@@ -24,6 +24,7 @@ export function gesellschaftAusZeile(z: Tables<"gesellschaften">): Gesellschaft 
     posteingangOrdnerId: z.posteingang_ordner_id,
     archivOrdnerId: z.archiv_ordner_id,
     projekteOrdnerId: z.projekte_ordner_id,
+    belegordnerId: z.belegordner_id,
     aktiv: z.aktiv ?? true,
     reihenfolge: z.reihenfolge ?? 0,
   };
@@ -40,6 +41,7 @@ export function gesellschaftZuZeile(g: Gesellschaft): TablesInsert<"gesellschaft
     posteingang_ordner_id: g.posteingangOrdnerId,
     archiv_ordner_id: g.archivOrdnerId,
     projekte_ordner_id: g.projekteOrdnerId,
+    belegordner_id: g.belegordnerId ?? null,
     aktiv: g.aktiv,
     reihenfolge: g.reihenfolge,
   };

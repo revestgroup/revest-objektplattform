@@ -97,6 +97,8 @@ interface StoreWert {
   ) => string | null;
   archivieren: (id: string, wer?: string | null) => void;
   zurueckholen: (id: string) => void;
+  /** Q1: Beleg ist per Mail an Qonto gegangen — Übergabe gleich bestätigt, Verbleib „→ Qonto (gesendet …)“. */
+  anQontoGesendet: (id: string, details: string, nachweis: string, wer?: string | null) => void;
 }
 
 const Kontext = createContext<StoreWert | null>(null);
@@ -455,6 +457,19 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
         mutieren(id, (k) =>
           vermerk({ ...k, spalte: "in_arbeit", archiviertAm: null }, "Wieder geöffnet"),
         ),
+      anQontoGesendet: (id, details, nachweis, wer) => {
+        mutieren(id, (k) =>
+          uebergabeSetzenRein(
+            weiterleitenRein(k, "qonto", details),
+            "bestaetigt",
+            { link: nachweis },
+            new Date(),
+            wer,
+          ),
+        );
+        verbleibFuerKarte(id, "qonto", details, nachweis);
+      },
+
       // Jeder Weg ins Archiv (Icon, Karte, Mehrfachauswahl, „Alle ins Archiv“) läuft hier durch.
       archivieren: (id, wer) => {
         mutieren(id, (k) => archivierenRein(k, new Date(), wer));
