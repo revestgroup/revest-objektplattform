@@ -732,7 +732,7 @@ export function istEinzelobjekt(o: Objekt): boolean {
 export function einzelEinheit(o: Objekt, soll: number | null): Einheit {
   return {
     id: `${o.id}-einheit`,
-    bezeichnung: o.objektart === "efh" ? "Haus" : (o.bezeichnung?.trim() || "Wohnung"),
+    bezeichnung: o.objektart === "efh" ? "Haus" : o.bezeichnung?.trim() || "Wohnung",
     geschoss: o.etage ?? "",
     wohnflaeche: o.wohnflaeche ?? 0,
     zimmer: o.zimmer ?? 0,

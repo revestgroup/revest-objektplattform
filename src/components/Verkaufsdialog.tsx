@@ -72,9 +72,7 @@ export function Verkaufsdialog({
   const [laufzeitWahl, setLaufzeitWahl] = useState(String(LAUFZEIT_STANDARD));
   const [laufzeitFrei, setLaufzeitFrei] = useState(String(LAUFZEIT_STANDARD));
   const [miete, setMiete] = useState(einheit.kaltmiete ? String(einheit.kaltmiete) : "");
-  const [zimmerAnzahl, setZimmerAnzahl] = useState(
-    String(objekt.wgZimmer ?? einheit.zimmer ?? 4),
-  );
+  const [zimmerAnzahl, setZimmerAnzahl] = useState(String(objekt.wgZimmer ?? einheit.zimmer ?? 4));
 
   // Zwei Garantien auf dieselbe Einheit sind ein Fehler, kein Sonderfall.
   const schonVergeben = garantien.some((g) => g.einheitId === einheit.id);
@@ -197,8 +195,8 @@ export function Verkaufsdialog({
           // Keine Sperre des Verkaufs, nur der Garantie: der Datensatz existiert
           // schon, ein zweiter wäre eine doppelte Verpflichtung.
           <p className="mt-3.5 rounded-xl bg-flaeche-hoch px-3.5 py-2.5 text-[0.72rem] leading-relaxed text-grau-stark">
-            Für diese Einheit läuft bereits eine Garantie. Sie wird in der
-            Mietverwaltung geändert, nicht hier.
+            Für diese Einheit läuft bereits eine Garantie. Sie wird in der Mietverwaltung geändert,
+            nicht hier.
           </p>
         ) : (
           <>
@@ -377,8 +375,8 @@ export function Ruecknahmedialog({
           </dl>
 
           <p className="mt-3.5 text-[0.72rem] leading-relaxed text-grau">
-            Käufer, Kontakt und Verkaufsdatum werden gelöscht. Der Preis bleibt als
-            geführter Wunschpreis stehen.
+            Käufer, Kontakt und Verkaufsdatum werden gelöscht. Der Preis bleibt als geführter
+            Wunschpreis stehen.
           </p>
 
           <div className="mt-7 border-t border-linie pt-6">

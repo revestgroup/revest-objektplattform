@@ -230,7 +230,11 @@ function MieterKachel({
             className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.58rem] font-semibold tracking-[0.12em] uppercase"
             style={{ background: st.weich, color: st.tief }}
           >
-            <span aria-hidden className="size-[6px] rounded-full" style={{ background: st.farbe }} />
+            <span
+              aria-hidden
+              className="size-[6px] rounded-full"
+              style={{ background: st.farbe }}
+            />
             {st.titel}
           </span>
           <span className="text-[0.62rem] text-grau">{MIETERQUELLEN[m.quelle]}</span>
@@ -282,7 +286,9 @@ function MieterKachel({
             <dt className="mini-label text-[0.55rem]">Mietbelastung</dt>
             <dd
               className="zahl mt-1 text-[0.82rem] font-semibold"
-              style={{ color: quote === null ? undefined : BELASTUNGSFARBEN[belastungsurteil(quote)] }}
+              style={{
+                color: quote === null ? undefined : BELASTUNGSFARBEN[belastungsurteil(quote)],
+              }}
             >
               {quote === null ? "—" : f.prozent(quote)}
             </dd>
@@ -320,8 +326,14 @@ function platzTitel(g: Mietgarantie, zimmerId: string | null): string {
 /* ------------------------------------------------------------------ */
 
 function Mieterblatt({ mieter: m, onGeloescht }: { mieter: Mieter; onGeloescht: () => void }) {
-  const { garantien, mieter: alle, mieterAendern, mieterLoeschen, zuordnen, freigeben } =
-    useVermietung();
+  const {
+    garantien,
+    mieter: alle,
+    mieterAendern,
+    mieterLoeschen,
+    zuordnen,
+    freigeben,
+  } = useVermietung();
   const st = MIETERSTATUS[m.status];
   const quote = mietbelastung(m);
   const u = unterlagenstand(m);
@@ -336,7 +348,11 @@ function Mieterblatt({ mieter: m, onGeloescht }: { mieter: Mieter; onGeloescht: 
             className="flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.6rem] font-semibold tracking-[0.12em] uppercase"
             style={{ background: st.weich, color: st.tief }}
           >
-            <span aria-hidden className="size-[6px] rounded-full" style={{ background: st.farbe }} />
+            <span
+              aria-hidden
+              className="size-[6px] rounded-full"
+              style={{ background: st.farbe }}
+            />
             {st.titel}
           </span>
           <span className="rounded-full border border-linie-stark px-2.5 py-1 text-[0.6rem] font-semibold tracking-[0.12em] uppercase text-grau-stark">
@@ -648,7 +664,9 @@ function Mieterblatt({ mieter: m, onGeloescht }: { mieter: Mieter; onGeloescht: 
                 aria-pressed={an}
                 className={cn(
                   "druckbar flex items-center gap-2 rounded-full border px-3.5 py-2 text-[0.7rem] font-medium",
-                  an ? "border-tinte bg-tinte text-grund" : "border-linie bg-flaeche text-grau-stark",
+                  an
+                    ? "border-tinte bg-tinte text-grund"
+                    : "border-linie bg-flaeche text-grau-stark",
                 )}
               >
                 {an ? (
@@ -744,11 +762,7 @@ function Unterlagenblock({
   }
 
   return (
-    <section
-      className={cn(
-        eingerueckt ? "mt-6" : "border-t border-linie px-5 py-6 md:px-7",
-      )}
-    >
+    <section className={cn(eingerueckt ? "mt-6" : "border-t border-linie px-5 py-6 md:px-7")}>
       <h2
         className={cn(
           "font-semibold tracking-[0.18em] uppercase",
@@ -879,7 +893,11 @@ function Vertragsblock({ mieter: m }: { mieter: Mieter }) {
                 className="flex items-center gap-1.5 text-[0.8rem] font-semibold"
                 style={{ color: vs.farbe }}
               >
-                <span aria-hidden className="size-2 rounded-full" style={{ background: vs.farbe }} />
+                <span
+                  aria-hidden
+                  className="size-2 rounded-full"
+                  style={{ background: vs.farbe }}
+                />
                 {vs.titel}
               </span>
               <span className="text-[0.7rem] text-grau">über {VERTRAGSKANAELE[v.kanal]}</span>

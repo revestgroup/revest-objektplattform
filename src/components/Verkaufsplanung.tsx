@@ -243,7 +243,11 @@ export function Verkaufsplanung({ objekt }: { objekt: Objekt }) {
           <Gross
             titel="Rohgewinn"
             wert={rechnung.rohgewinn === null ? "—" : f.eurKurz(rechnung.rohgewinn)}
-            unter={rechnung.margeProzent === null ? undefined : `${f.prozent(rechnung.margeProzent)} Marge`}
+            unter={
+              rechnung.margeProzent === null
+                ? undefined
+                : `${f.prozent(rechnung.margeProzent)} Marge`
+            }
             ton={
               rechnung.rohgewinn === null ? undefined : rechnung.rohgewinn >= 0 ? "gut" : "warnung"
             }
@@ -264,7 +268,10 @@ export function Verkaufsplanung({ objekt }: { objekt: Objekt }) {
           <Klein titel="Posten" wert={String(rechnung.anzahl)} />
           <Klein titel="Fläche geplant" wert={f.qm(rechnung.flaeche)} />
           <Klein titel="Miete im Jahr" wert={f.eurKurz(rechnung.jahresmiete)} />
-          <Klein titel="Miete je m²" wert={rechnung.mieteJeQm === null ? "—" : f.eurGenau(rechnung.mieteJeQm)} />
+          <Klein
+            titel="Miete je m²"
+            wert={rechnung.mieteJeQm === null ? "—" : f.eurGenau(rechnung.mieteJeQm)}
+          />
           <Klein titel="Gesamtkosten" wert={f.eurKurz(rechnung.gesamtkosten)} />
         </dl>
 
@@ -338,7 +345,10 @@ export function Verkaufsplanung({ objekt }: { objekt: Objekt }) {
               </div>
 
               <div className="mt-3 flex items-center justify-between gap-3 lg:mt-0 lg:justify-end">
-                <WgSchalter an={p.alsWg} umschalten={() => setzePosten(p.id, { alsWg: !p.alsWg })} />
+                <WgSchalter
+                  an={p.alsWg}
+                  umschalten={() => setzePosten(p.id, { alsWg: !p.alsWg })}
+                />
                 <button
                   type="button"
                   onClick={() => entfernen(p.id)}
@@ -478,9 +488,7 @@ function Leerstand({
           onClick={onPosten}
           className={cn(
             "druckbar flex items-center gap-2 rounded-full px-4 py-3 text-[0.66rem] font-medium tracking-[0.14em] uppercase",
-            haupt
-              ? "text-grau hover:text-tinte"
-              : "border border-linie-stark text-tinte",
+            haupt ? "text-grau hover:text-tinte" : "border border-linie-stark text-tinte",
           )}
         >
           <Plus size={13} strokeWidth={2} />

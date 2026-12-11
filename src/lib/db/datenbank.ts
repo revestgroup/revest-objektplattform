@@ -1360,6 +1360,7 @@ export type Database = {
           kuerzel: string
           name: string
           posteingang_ordner_id: string | null
+          projekte_ordner_id: string | null
           qonto_beleg_email: string | null
           reihenfolge: number
         }
@@ -1378,6 +1379,7 @@ export type Database = {
           kuerzel: string
           name: string
           posteingang_ordner_id?: string | null
+          projekte_ordner_id?: string | null
           qonto_beleg_email?: string | null
           reihenfolge?: number
         }
@@ -1395,6 +1397,7 @@ export type Database = {
           kuerzel?: string
           name?: string
           posteingang_ordner_id?: string | null
+          projekte_ordner_id?: string | null
           qonto_beleg_email?: string | null
           reihenfolge?: number
         }

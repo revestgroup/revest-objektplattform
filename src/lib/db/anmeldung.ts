@@ -44,7 +44,9 @@ export async function anmeldelinkSenden(email: string): Promise<{ ok: boolean; f
   if (!error) return { ok: true };
   if (/rate|too many|seconds/i.test(error.message))
     return { ok: false, fehler: "Zu viele Versuche — bitte kurz warten und erneut senden." };
-  if (/signups? not allowed|user not found|otp_disabled/i.test(`${error.message} ${error.code ?? ""}`))
+  if (
+    /signups? not allowed|user not found|otp_disabled/i.test(`${error.message} ${error.code ?? ""}`)
+  )
     return {
       ok: false,
       fehler: "Für diese Adresse gibt es noch kein Konto. Bitte von Timo einladen lassen.",

@@ -88,7 +88,7 @@ export function useZuordnen() {
     } catch (e) {
       if (e instanceof DriveAntwortFehler && e.code === "projektordner_fehlt" && objekt) {
         const name = driveOrdnerName(objekt);
-        if (!window.confirm(`Projektordner jetzt anlegen?\n\n01_Projekte/${name}`)) return false;
+        if (!window.confirm(`Projektordner jetzt anlegen?\n\n${name}`)) return false;
         try {
           const o = await driveProjektordner({
             objektId: objekt.id,

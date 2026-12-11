@@ -21,7 +21,6 @@ const BASISKARTE = "https://basemaps.cartocdn.com/gl/positron-gl-style/style.jso
 /** Startblick zwischen Ulm und Neu-Ulm, wenn noch kein Punkt existiert. */
 const START: [number, number] = [9.995, 48.398];
 
-
 export function PunktWaehler({
   laenge,
   breite,
@@ -57,9 +56,7 @@ export function PunktWaehler({
 
   /* Automatik: vollständige Adresse → Punkt. Kurz entprellt, damit nicht
      jeder Tastendruck eine Anfrage auslöst. */
-  const adresseSchluessel = adresse
-    ? `${adresse.strasse}|${adresse.plz}|${adresse.stadt}`
-    : null;
+  const adresseSchluessel = adresse ? `${adresse.strasse}|${adresse.plz}|${adresse.stadt}` : null;
   useEffect(() => {
     if (!adresseSchluessel || manuellRef.current) return;
     const [strasse, plz, stadt] = adresseSchluessel.split("|");
@@ -94,8 +91,7 @@ export function PunktWaehler({
   useEffect(() => {
     if (!offen || !behaelterRef.current || karteRef.current) return;
 
-    const start: [number, number] =
-      laenge !== null && breite !== null ? [laenge, breite] : START;
+    const start: [number, number] = laenge !== null && breite !== null ? [laenge, breite] : START;
 
     const karte = new maplibregl.Map({
       container: behaelterRef.current,
