@@ -302,6 +302,19 @@ gilt beim nächsten Brief des Absenders, außer das PDF ist eindeutig Vertrag od
 - Gemeinsame Ordner: Zwei Gesellschaften dürfen dieselbe Firmen-Ablage und denselben Projekte-Ordner haben (RP und SAN in
   „02 Fix & Flip“/`02_Projekte`). Projektordner heißen deshalb `JJJJ-MM_Ort_Straße Nr (Kürzel)` (`driveOrdnerName(o, kuerzel)`).
 
+## Qonto Stufe 1 (Auftrag Qonto, Q0/Q1)
+
+- Postfach info@ (Q0, Migration `20261211100030_postfach.sql`): Edge Function `google-oauth` (OAuth-Client „Webanwendung“, Secrets
+  `GOOGLE_OAUTH_CLIENT_ID`/`GOOGLE_OAUTH_CLIENT_SECRET`), Scope nur `gmail.send`, nur `info@revest-projekt.de` wird angenommen.
+  Refresh-Token nur im Vault (`postfach_refresh_token`), Zugriff über `postfach_token_setzen/lesen/loeschen` (nur service_role).
+  Anzeige `postfach_verbindung`, Einstellungen → Allgemein → Postfach (`PostfachVerbinden`, nur GF). Senden: `_shared/gmail.ts`.
+- „An Qonto senden“ (Q1): Edge Function `beleg-senden` mailt das PDF von info@ an `gesellschaften.qonto_beleg_email`
+  (Betreff `<Kürzel bzw. Gesellschaft> · <Absender> · <Datum>`), danach Drive nach `_Qonto`, Übergabe gleich bestätigt
+  (`anQontoGesendet`, Nachweis „Gmail <ID>“), Verbleib „→ Qonto (gesendet TT.MM. HH:MM an …)“. Nur per Klick; Ziehen aufs
+  Qonto-Feld öffnet die Karte. Ohne Qonto: `gesellschaften.belegordner_id` (Migration `…31`) → „In Belegordner“, Datei direkt
+  dort, `bezahlt` nie anfassen. Weder noch: Hinweis + „Datei laden“. Regel `belegWeg` (Qonto vor Belegordner).
+- revest-test: Qonto-Adresse von Revest Projekt = info@ (Testadresse, nie die echte Qonto-Adresse), Belegordner in „99 Test Plattform“.
+
 ## Nachtrag N18 und Befunde 09.12.2026
 
 - Kontakte am Objekt nur aus dem Register (N18): `components/KontaktWahl.tsx` — `KontaktSuche` (Register-Suche,

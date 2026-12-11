@@ -32,7 +32,10 @@ export class DriveAntwortFehler extends Error {
 /** Drive gibt es nur im Modus supabase. */
 export const DRIVE_MOEGLICH = DATENQUELLE === "supabase";
 
-async function aufruf(funktion: "drive" | "drive-abholen", eingabe: object): Promise<Response> {
+export async function aufruf(
+  funktion: "drive" | "drive-abholen" | "google-oauth" | "beleg-senden",
+  eingabe: object,
+): Promise<Response> {
   const konfig = supabaseKonfiguration();
   if (!DRIVE_MOEGLICH || !konfig)
     throw new DriveAntwortFehler("Drive gibt es nur mit Supabase.", 0, null);

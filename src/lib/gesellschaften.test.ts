@@ -65,3 +65,13 @@ describe("ordnerSichtbar", () => {
     expect(ordnerSichtbar("01_Projekte", "auvero", STANDARD_SPERREN, false)).toBe(true);
   });
 });
+
+describe("Beleg-Weg (Q1)", () => {
+  test("Qonto vor Belegordner, sonst keiner", async () => {
+    const { belegWeg } = await import("./gesellschaften");
+    expect(belegWeg({ qontoBelegEmail: "belege@example.test", belegordnerId: "x" })).toBe("qonto");
+    expect(belegWeg({ qontoBelegEmail: " ", belegordnerId: "x" })).toBe("belegordner");
+    expect(belegWeg({ qontoBelegEmail: null, belegordnerId: null })).toBe("keiner");
+    expect(belegWeg(null)).toBe("keiner");
+  });
+});

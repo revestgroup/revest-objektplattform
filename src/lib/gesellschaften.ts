@@ -22,6 +22,8 @@ export interface Gesellschaft {
   archivOrdnerId: string | null;
   /** Ordner, unter dem neue Projektordner entstehen (z. B. „02_Projekte“). */
   projekteOrdnerId: string | null;
+  /** Belegordner ohne Qonto (Drive-Ordner-ID), z. B. „00_Belegeingang“. Qonto geht vor. */
+  belegordnerId?: string | null;
   aktiv: boolean;
   reihenfolge: number;
 }
@@ -34,6 +36,7 @@ const leer = {
   posteingangOrdnerId: null,
   archivOrdnerId: null,
   projekteOrdnerId: null,
+  belegordnerId: null,
   aktiv: true,
 };
 
@@ -241,4 +244,16 @@ export interface Ablageregel {
   ordnerId: string | null;
   ordnerPfad: string;
   treffer: number;
+}
+
+/**
+ * Wohin eine Rechnung geht: Qonto-Belegadresse vor Belegordner (Timo 11.12.: GT ohne Qonto,
+ * Expozed bis Januar). „keiner“ = weder noch → nur „Datei laden“.
+ */
+export function belegWeg(
+  g: Pick<Gesellschaft, "qontoBelegEmail" | "belegordnerId"> | null | undefined,
+): "qonto" | "belegordner" | "keiner" {
+  if (g?.qontoBelegEmail?.trim()) return "qonto";
+  if (g?.belegordnerId) return "belegordner";
+  return "keiner";
 }

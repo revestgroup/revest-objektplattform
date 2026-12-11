@@ -50,6 +50,7 @@ export function GesellschaftenPflegen() {
       posteingangOrdnerId: null,
       archivOrdnerId: null,
       projekteOrdnerId: null,
+      belegordnerId: null,
       aktiv: true,
       reihenfolge: max + 1,
     });
@@ -179,6 +180,13 @@ function Zeile({ g }: { g: Gesellschaft }) {
             wert={g.archivOrdnerId}
             setzen={(id) => setze({ archivOrdnerId: id })}
             gesellschaftId={g.id}
+          />
+          <DriveOrdnerFeld
+            titel="Belegordner (ohne Qonto)"
+            wert={g.belegordnerId ?? null}
+            setzen={(id) => setze({ belegordnerId: id })}
+            gesellschaftId={g.id}
+            unter={g.driveOrdnerId}
           />
         </div>
       )}

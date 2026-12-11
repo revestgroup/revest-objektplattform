@@ -1353,6 +1353,7 @@ export type Database = {
           aktiv: boolean
           archiv_ordner_id: string | null
           archiviert_am: string | null
+          belegordner_id: string | null
           drive_ordner_id: string | null
           erstellt_am: string
           erstellt_von: string | null
@@ -1372,6 +1373,7 @@ export type Database = {
           aktiv?: boolean
           archiv_ordner_id?: string | null
           archiviert_am?: string | null
+          belegordner_id?: string | null
           drive_ordner_id?: string | null
           erstellt_am?: string
           erstellt_von?: string | null
@@ -1390,6 +1392,7 @@ export type Database = {
           aktiv?: boolean
           archiv_ordner_id?: string | null
           archiviert_am?: string | null
+          belegordner_id?: string | null
           drive_ordner_id?: string | null
           erstellt_am?: string
           erstellt_von?: string | null
@@ -2957,6 +2960,64 @@ export type Database = {
           },
         ]
       }
+      postfach_verbindung: {
+        Row: {
+          adresse: string
+          archiviert_am: string | null
+          erstellt_am: string
+          erstellt_von: string | null
+          geaendert_am: string
+          geaendert_von: string | null
+          getrennt_am: string | null
+          id: string
+          scope: string
+          verbunden_am: string | null
+          verbunden_von: string | null
+        }
+        ComputedFields: never
+        Insert: {
+          adresse: string
+          archiviert_am?: string | null
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          getrennt_am?: string | null
+          id?: string
+          scope?: string
+          verbunden_am?: string | null
+          verbunden_von?: string | null
+        }
+        Update: {
+          adresse?: string
+          archiviert_am?: string | null
+          erstellt_am?: string
+          erstellt_von?: string | null
+          geaendert_am?: string
+          geaendert_von?: string | null
+          getrennt_am?: string | null
+          id?: string
+          scope?: string
+          verbunden_am?: string | null
+          verbunden_von?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "postfach_verbindung_erstellt_von_fkey"
+            columns: ["erstellt_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "postfach_verbindung_geaendert_von_fkey"
+            columns: ["geaendert_von"]
+            isOneToOne: false
+            referencedRelation: "profile"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       private_ziele: {
         Row: {
           archiviert_am: string | null
@@ -3932,7 +3993,15 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      postfach_token_lesen: {
+        Args: Record<PropertyKey, never>
+        Returns: string
+      }
+      postfach_token_loeschen: {
+        Args: Record<PropertyKey, never>
+        Returns: undefined
+      }
+      postfach_token_setzen: { Args: { p_token: string }; Returns: undefined }
     }
     Enums: {
       [_ in never]: never

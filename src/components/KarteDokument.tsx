@@ -23,7 +23,8 @@ import { useBackoffice } from "../lib/backofficeStore";
 import { useCockpit } from "../lib/cockpitStore";
 import { dateiLesen } from "../lib/dateispeicher";
 import { useEinstellungen } from "../lib/einstellungenStore";
-import { STANDARD_GESELLSCHAFT_ID } from "../lib/gesellschaften";
+import { STANDARD_GESELLSCHAFT_ID, belegWeg } from "../lib/gesellschaften";
+import { belegSenden, gesendetText, type Gesendet } from "../lib/db/beleg";
 import {
   DOKUMENTZIELE,
   DOKUMENTZIEL_REIHENFOLGE,
@@ -72,7 +73,7 @@ const ordnerTitel = (schluessel: string) => {
  * Projekt → gespeichert und erledigt, mit Lernen „Absender → Ordner“.
  */
 export function useZuordnen() {
-  const { aendern, weiterleiten, ablegen } = useBackoffice();
+  const { aendern, weiterleiten, ablegen, anQontoGesendet } = useBackoffice();
   const { objekte, dokumenteAnhaengen, aendern: objektAendern } = useObjekte();
   const { gesellschaftName, gesellschaften, ablageRegelnSetzen } = useEinstellungen();
   const { nutzer } = useAuth();
@@ -139,6 +140,105 @@ export function useZuordnen() {
     const neueId = () => `ar-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
     const kuerzel = objekt?.kuerzel ?? ges?.kuerzel ?? null;
     const zielname = zielDateiname(kArt, kuerzel, angaben.absender);
+
+    // Q1 (nur mit Supabase): Qonto-Adresse → Mail von info@; sonst Belegordner; sonst nichts.
+    const weg = DRIVE_MOEGLICH && ziel === "rechnung" ? belegWeg(ges) : null;
+    const lernenRechnung = () =>
+      ablageRegelnSetzen((alt) =>
+        regelLernen(
+          alt,
+          {
+            gesellschaftId: z.gesellschaft ?? STANDARD_GESELLSCHAFT_ID,
+            merkmalArt: "rechnung",
+            merkmal: angaben.absender,
+            ordnerPfad: "_Qonto",
+          },
+          neueId,
+        ),
+      );
+    if (weg === "keiner") {
+      meldung(
+        `${ges?.name ?? "Gesellschaft"}: Weder Qonto-Adresse noch Belegordner hinterlegt — Datei laden und selbst weitergeben.`,
+      );
+      return false;
+    }
+    if (weg === "belegordner") {
+      if (!k.driveDateiId) {
+        meldung(
+          "In den Belegordner gehen nur Scans aus Drive — bitte Datei laden und selbst ablegen.",
+        );
+        return false;
+      }
+      const d = await inDrive(k, {
+        karteId: k.id,
+        ziel: "ablage",
+        gesellschaftId: z.gesellschaft,
+        ordnerId: ges!.belegordnerId!,
+        pfad: "",
+        name: zielname,
+      });
+      if (!d) return false;
+      if (art) aendern(k.id, { art });
+      lernenRechnung();
+      ablegen(
+        k.id,
+        "ablage",
+        {
+          gesellschaft: z.gesellschaft,
+          objektId: z.objektId,
+          ordner: d.pfad,
+          zielname: d.name,
+          details: `Belegordner ${d.pfad}/${d.name}`,
+          titel,
+          link: d.link,
+        },
+        nutzer?.name,
+      );
+      return true;
+    }
+    if (weg === "qonto") {
+      let s: Gesendet;
+      try {
+        s = await belegSenden({
+          karteId: k.id,
+          gesellschaftId: z.gesellschaft,
+          objektKuerzel: objekt?.kuerzel ?? null,
+          absender: angaben.absender,
+          dateiname: zielname,
+        });
+      } catch (e) {
+        meldung(`An Qonto: ${fehlertext(e)} — die Karte bleibt offen.`);
+        return false;
+      }
+      // Gesendet ist gesendet: Drive-Ablage nach „_Qonto“ ist nur noch Ordnung (Fehler → Meldung).
+      const d = await inDrive(k, {
+        karteId: k.id,
+        ziel: "qonto",
+        gesellschaftId: z.gesellschaft,
+        name: zielname,
+      });
+      const jetzt = new Date().toISOString();
+      aendern(k.id, {
+        ziel: "rechnung",
+        gesellschaft: z.gesellschaft,
+        objektId: z.objektId,
+        ...(art ? { art } : {}),
+        ...(titel ? { titel } : {}),
+        verlauf: [
+          ...k.verlauf,
+          { zeitpunkt: jetzt, text: `Beleg an Qonto ${gesendetText(s)}` },
+          ...(d ? [{ zeitpunkt: jetzt, text: `In Drive: ${d.pfad}/${d.name}` }] : []),
+        ],
+      });
+      lernenRechnung();
+      anQontoGesendet(
+        k.id,
+        `→ Qonto (${gesendetText(s)})${objekt?.kuerzel ? ` · Kostenstelle ${objekt.kuerzel}` : ""}`,
+        `Gmail ${s.nachricht}`,
+        nutzer?.name,
+      );
+      return true;
+    }
 
     if (ziel === "rechnung") {
       const d = await inDrive(k, {
@@ -446,6 +546,13 @@ export function KarteDokument({
     absender,
   );
   const gesQonto = gesellschaften.find((g) => g.id === (k.gesellschaft ?? gesWert));
+  // Q1: Knopf je nach Gesellschaft — An Qonto senden · In Belegordner · (weder noch) nur Datei laden.
+  const weg =
+    DRIVE_MOEGLICH && ziel === "rechnung"
+      ? belegWeg(gesellschaften.find((g) => g.id === gesWert))
+      : null;
+  const knopf =
+    weg === "qonto" ? "An Qonto senden" : weg === "belegordner" ? "In Belegordner" : z.knopf;
 
   async function ausfuehren() {
     if (fehlt.length || laeuft) return;
@@ -853,7 +960,20 @@ export function KarteDokument({
           <div className="min-w-0 flex-1">
             <FrageAnTimo bezug={{ art: "karte", id: k.id, titel: k.titel }} objektId={k.objektId} />
           </div>
-          {!erledigt && (
+          {!erledigt && weg === "keiner" && gesWert && (
+            <span className="flex items-center gap-2 text-[0.7rem] text-grau-stark">
+              Weder Qonto-Adresse noch Belegordner hinterlegt.
+              <button
+                type="button"
+                onClick={() => void dateiLaden()}
+                className="druckbar flex items-center gap-1.5 rounded-full border border-linie-stark px-3 py-1.5 font-semibold text-tinte"
+              >
+                <Download size={12} />
+                Datei laden
+              </button>
+            </span>
+          )}
+          {!erledigt && !(weg === "keiner" && gesWert) && (
             <button
               type="button"
               onClick={() => void ausfuehren()}
@@ -865,7 +985,7 @@ export function KarteDokument({
               }
               className="druckbar h-11 shrink-0 rounded-full bg-tinte px-5 text-[0.8rem] font-semibold text-grund disabled:opacity-30"
             >
-              {z.knopf} ↵
+              {laeuft && weg === "qonto" ? "Sendet …" : knopf} ↵
             </button>
           )}
         </div>
