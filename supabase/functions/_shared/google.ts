@@ -44,6 +44,8 @@ export class DriveFehler extends Error {
   constructor(
     message: string,
     public status = 502,
+    /** Status, den Google selbst geantwortet hat (403 = keine Berechtigung). */
+    public googleStatus?: number,
   ) {
     super(message);
   }
@@ -115,7 +117,11 @@ async function drive<T>(pfad: string, init: RequestInit = {}, basis = API): Prom
   if (!antwort.ok) {
     const text = await antwort.text().catch(() => "");
     const grund = text.match(/"message":\s*"([^"]+)"/)?.[1] ?? antwort.statusText;
-    throw new DriveFehler(`Drive ${antwort.status}: ${grund}`, antwort.status === 404 ? 404 : 502);
+    throw new DriveFehler(
+      `Drive ${antwort.status}: ${grund}`,
+      antwort.status === 404 ? 404 : 502,
+      antwort.status,
+    );
   }
   return (await antwort.json()) as T;
 }
@@ -230,6 +236,33 @@ export async function verschieben(id: string, zielId: string, name?: string): Pr
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(name ? { name } : {}),
   });
+}
+
+/**
+ * Ablegen: verschieben, und wo Drive das zwischen zwei geteilten Ablagen nicht
+ * erlaubt (Mitbearbeiter im Ziel), unter neuem Namen ins Ziel kopieren und die
+ * Arbeitsdatei in den Papierkorb legen (30 Tage wiederherstellbar; das Original
+ * liegt ohnehin im Originalarchiv).
+ */
+export async function ablegenInOrdner(
+  id: string,
+  zielId: string,
+  name: string,
+): Promise<DriveDatei & { kopiert: boolean }> {
+  try {
+    return { ...(await verschieben(id, zielId, name)), kopiert: false };
+  } catch (e) {
+    if (!(e instanceof DriveFehler) || e.googleStatus !== 403) throw e;
+    const neu = (await dateiMitNamen(zielId, name))
+      ? await dateiInfo((await dateiMitNamen(zielId, name))!)
+      : await kopieren(id, zielId, name);
+    await drive(`/files/${encodeURIComponent(id)}?fields=id`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ trashed: true }),
+    });
+    return { ...neu, kopiert: true };
+  }
 }
 
 export const _intern = { UPLOAD };

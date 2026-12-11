@@ -27,7 +27,7 @@ import {
   herunterladen,
   ordnerFinden,
   ordnerSichern,
-  verschieben,
+  ablegenInOrdner,
 } from "../_shared/google.ts";
 import {
   aufruferPruefen,
@@ -227,8 +227,13 @@ async function aktion(wer: Aufrufer, a: Record<string, unknown>): Promise<Respon
       } else {
         throw new DriveFehler("Unbekanntes Ziel.", 400);
       }
-      const neu = await verschieben(beleg.drive_datei_id, zielId, name);
-      await db.from("scan_belege").update({ zielordner_id: zielId }).eq("aufgabe_id", karteId);
+      const neu = await ablegenInOrdner(beleg.drive_datei_id, zielId, name);
+      // Bei Kopie hat die Datei eine neue ID — die Karte zeigt ab jetzt auf sie.
+      // (Der Briefkasten behält die ID des Scans, daran hängt das Abholen.)
+      await db
+        .from("scan_belege")
+        .update({ zielordner_id: zielId, drive_datei_id: neu.id })
+        .eq("aufgabe_id", karteId);
       return json({
         link: neu.webViewLink ?? `https://drive.google.com/file/d/${neu.id}/view`,
         ordnerLink: ordnerLink(zielId),
