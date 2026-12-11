@@ -33,7 +33,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1, viewport-fit=cover" },
-      { title: "REVEST Objektplattform" },
+      { title: "REVEST Plattform" },
+      // Name beim Ablegen auf dem Startbildschirm (kein Web-Manifest vorhanden).
+      { name: "application-name", content: "REVEST Plattform" },
+      { name: "apple-mobile-web-app-title", content: "REVEST Plattform" },
       {
         name: "description",
         content: "Interne Ankaufs- und Projektverwaltung der Revest Projekt GmbH",

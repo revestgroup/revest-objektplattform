@@ -114,7 +114,7 @@ export async function deckblattPdf(p: Bankpaket, imBrowser: Set<string>): Promis
     }
   }
   y = 48;
-  zeile(`Erstellt am ${new Date().toLocaleDateString("de-DE")} mit der REVEST Objektplattform`, {
+  zeile(`Erstellt am ${new Date().toLocaleDateString("de-DE")} mit der REVEST Plattform`, {
     groesse: 8,
     farbe: grau,
   });
