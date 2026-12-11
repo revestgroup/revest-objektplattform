@@ -232,8 +232,11 @@ export function ordnerSichtbar(
 export interface Ablageregel {
   id: string;
   gesellschaftId: string;
-  /** absender/stichwort: Firmenordner; projekt: Absender → Ordner im Projekt (Ordnerschlüssel). */
-  merkmalArt: "absender" | "stichwort" | "projekt";
+  /**
+   * absender/stichwort: Firmenordner; projekt: Absender → Ordner im Projekt (Ordnerschlüssel);
+   * rechnung: Absender → Ziel Rechnung (ordnerPfad „_Qonto“).
+   */
+  merkmalArt: "absender" | "stichwort" | "projekt" | "rechnung";
   merkmal: string;
   ordnerId: string | null;
   ordnerPfad: string;

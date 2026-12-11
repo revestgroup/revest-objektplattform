@@ -127,6 +127,13 @@ const einfach = (t: string) =>
     .replace(/ß/g, "ss")
     .trim();
 
+/** Gelernt: Dieser Absender wurde schon einmal als Rechnung zugeordnet (gleich welche Gesellschaft). */
+export function rechnungGelernt(absender: string | null, regeln: Ablageregel[]): boolean {
+  if (!absender) return false;
+  const a = einfach(absender);
+  return regeln.some((r) => r.merkmalArt === "rechnung" && a.includes(einfach(r.merkmal)));
+}
+
 /** Ordner im Projekt: gelernt (Absender → Ordner), sonst nach Dateiname. */
 export function projektordnerVorauswahl(
   absender: string | null,

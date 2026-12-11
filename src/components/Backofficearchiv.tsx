@@ -17,7 +17,7 @@ import { GesellschaftName, GesellschaftOptionen } from "./GesellschaftFeld";
 
 const ZIELTITEL: Record<string, string> = {
   ...Object.fromEntries(WEITERLEITUNGEN.map((w) => [w.id, w.titel.replace("→ ", "")])),
-  erledigt: "Erledigt",
+  archiviert: "archiviert",
 };
 
 export function Backofficearchiv({ oeffnen }: { oeffnen: (id: string) => void }) {

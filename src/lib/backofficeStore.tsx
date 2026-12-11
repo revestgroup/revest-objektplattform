@@ -118,7 +118,8 @@ const SPEICHER_UEBERNAHME = "revest.backoffice.uebernahme.v1";
  */
 export function BackofficeProvider({ children }: { children: ReactNode }) {
   const { alleAufgaben, alleSetzen, bereit: aufgabenBereit } = useAufgaben();
-  const { scanAufnehmen, verbleibFuerKarte } = useBriefkasten();
+  const { scanAufnehmen, verbleibFuerKarte, verbleibArchiviert, verbleibZurueckgeholt } =
+    useBriefkasten();
   const [uebernommen, setUebernommen] = useState(false);
 
   useEffect(() => {
@@ -454,15 +455,28 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
         mutieren(id, (k) =>
           vermerk({ ...k, spalte: "in_arbeit", archiviertAm: null }, "Wieder geöffnet"),
         ),
-      archivieren: (id, wer) => mutieren(id, (k) => archivierenRein(k, new Date(), wer)),
+      // Jeder Weg ins Archiv (Icon, Karte, Mehrfachauswahl, „Alle ins Archiv“) läuft hier durch.
+      archivieren: (id, wer) => {
+        mutieren(id, (k) => archivierenRein(k, new Date(), wer));
+        verbleibArchiviert(id);
+      },
 
       zurueckholen: (id) => {
         const k = karten.find((x) => x.id === id);
         mutieren(id, (x) => zurueckholenRein(x));
-        if (k?.uebergabe) verbleibFuerKarte(id, "offen", "Zurückgeholt in den Posteingang", null);
+        verbleibZurueckgeholt(id, !!k?.uebergabe);
       },
     }),
-    [karten, bereit, mutieren, setKarten, scanAufnehmen, verbleibFuerKarte],
+    [
+      karten,
+      bereit,
+      mutieren,
+      setKarten,
+      scanAufnehmen,
+      verbleibFuerKarte,
+      verbleibArchiviert,
+      verbleibZurueckgeholt,
+    ],
   );
 
   return <Kontext.Provider value={wert}>{children}</Kontext.Provider>;

@@ -116,7 +116,7 @@ describe("Backoffice: Übergabe und Archiv", () => {
     expect(archivFiltern(liste, {}).map((k) => k.id)).toEqual(["b", "a"]);
     expect(archivFiltern(liste, { ziel: "qonto" }).map((k) => k.id)).toEqual(["a"]);
     expect(
-      archivFiltern(liste, { ziel: "erledigt", gesellschaft: "Sanero" }).map((k) => k.id),
+      archivFiltern(liste, { ziel: "archiviert", gesellschaft: "Sanero" }).map((k) => k.id),
     ).toEqual(["b"]);
     expect(archivFiltern(liste, { suche: "kessler" }).map((k) => k.id)).toEqual(["a"]);
     expect(archivFiltern(liste, { bis: "2026-11-10" }).map((k) => k.id)).toEqual(["a"]);

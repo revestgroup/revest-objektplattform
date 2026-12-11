@@ -12,6 +12,7 @@ import type { Gesellschaft } from "./gesellschaften";
 import type { Objekt } from "./objekte";
 import { dateinameVorschlag, endungVon } from "./scan";
 import { absenderErkennen } from "../../supabase/functions/_shared/absender";
+import { artErkennen } from "../../supabase/functions/_shared/vorschlag";
 
 export interface Kartenvorschlag {
   gesellschaft?: string;
@@ -66,15 +67,12 @@ export function objektImText(text: string, objekte: Objekt[]): string | null {
   return perAdresse.length === 1 ? perAdresse[0].id : null;
 }
 
-/** Art aus Stichworten; „Sonstiges“ ist kein Vorschlag. */
-export function artImText(text: string): Kartenart | null {
-  const t = einfach(text);
-  if (/(rechnung|invoice|gutschrift)/.test(t)) return "rechnung";
-  if (/(bescheid|finanzamt|landratsamt|buergeramt|stadtverwaltung|grundsteuer)/.test(t))
-    return "behoerde";
-  if (/(vertrag|vereinbarung|versicherungsschein|\bpolice\b|kuendigung)/.test(t)) return "vertrag";
-  if (/(mahnung|zahlungserinnerung|sehr geehrte)/.test(t)) return "brief";
-  return null;
+/**
+ * Art aus PDF-Text und Dateiname (gewichtete Rechnungs-Erkennung, siehe
+ * `supabase/functions/_shared/vorschlag.ts`); „Sonstiges“ ist kein Vorschlag.
+ */
+export function artImText(text: string, dateiname?: string | null): Kartenart | null {
+  return artErkennen(text, dateiname);
 }
 
 const MONATE: Record<string, number> = {
@@ -144,7 +142,7 @@ export function kartenvorschlag(
   const v: Kartenvorschlag = {};
   const gesellschaft = gesellschaftImText(text, angaben.gesellschaften);
   const objektId = objektImText(text, angaben.objekte);
-  const art = artImText(text);
+  const art = artImText(text, angaben.dateiname);
   const faelligAm = faelligImText(text);
   const absender = absenderImText(text, angaben.gesellschaften);
   if (gesellschaft) v.gesellschaft = gesellschaft;
