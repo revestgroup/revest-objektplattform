@@ -9,13 +9,14 @@
  */
 import type { Weiterleitung } from "./backoffice";
 
-export type Verbleib = Weiterleitung | "offen";
+export type Verbleib = Weiterleitung | "offen" | "archiviert";
 
 export const VERBLEIB: Record<Verbleib, { titel: string; weich: string; tief: string }> = {
   offen: { titel: "offen", weich: "#FBEBD1", tief: "#8A5A08" },
   qonto: { titel: "Qonto", weich: "#E4EAF2", tief: "#38506E" },
   projekt: { titel: "Projekt", weich: "#E2EFE9", tief: "#2D5646" },
   ablage: { titel: "Ablage", weich: "#EFEBE4", tief: "#5A5240" },
+  archiviert: { titel: "archiviert", weich: "#ECEDEF", tief: "#5B6270" },
 };
 
 export interface Briefkasteneintrag {

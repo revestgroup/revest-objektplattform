@@ -20,7 +20,7 @@ import {
   Plus,
   Upload,
 } from "lucide-react";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
 
 import { Fenster, Seitenkopf } from "../components/AppLayout";
 import { ArchivierenDialog, useRueckgaengig } from "../components/Archiv";
@@ -85,6 +85,51 @@ export const Route = createFileRoute("/backoffice")({
 /* Seite                                                                */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Archivieren ohne Rückfrage (Board: Icon, langes Drücken, Mehrfachauswahl) und
+ * nach der Rückfrage in der Karte: Karte ins Archiv, Briefkasten-Verbleib
+ * „archiviert“, 10 s „Rückgängig“. Gelöscht wird nichts.
+ */
+function useArchivierenMitRueckgaengig() {
+  const { archivieren, aendern } = useBackoffice();
+  const { verbleibFuerKarte, eintraege } = useBriefkasten();
+  const zeigeRueckgaengig = useRueckgaengig();
+  const { nutzer } = useAuth();
+  return (liste: Backofficekarte[]) => {
+    if (!liste.length) return;
+    const vorher = liste.map((k) => ({ ...k }));
+    // Verbleib vorher je Karte — „Rückgängig“ stellt ihn wieder her (nicht pauschal „offen“).
+    const verbleibVorher = new Map(
+      eintraege
+        .filter((s) => s.eintrag.karteId && vorher.some((k) => k.id === s.eintrag.karteId))
+        .map((s) => [s.eintrag.karteId!, s]),
+    );
+    for (const k of vorher) {
+      archivieren(k.id, nutzer?.name);
+      verbleibFuerKarte(k.id, "archiviert", "Karte archiviert", null);
+    }
+    zeigeRueckgaengig(
+      vorher.length === 1
+        ? `„${anzeigeTitel(vorher[0])}“ archiviert`
+        : `${vorher.length} Karten archiviert`,
+      () => {
+        for (const k of vorher) {
+          aendern(k.id, {
+            spalte: k.spalte,
+            archiviertAm: null,
+            verlauf: [
+              ...k.verlauf,
+              { zeitpunkt: new Date().toISOString(), text: "Archivieren rückgängig gemacht" },
+            ],
+          });
+          const s = verbleibVorher.get(k.id);
+          if (s) verbleibFuerKarte(k.id, s.verbleib, s.verbleibDetails, s.link);
+        }
+      },
+    );
+  };
+}
+
 function BackofficeSeite() {
   const { karte: offenId, ziel: startZiel } = Route.useSearch();
   const navigate = useNavigate();
@@ -92,8 +137,23 @@ function BackofficeSeite() {
     useBackoffice();
   const zuordnen = useZuordnen();
   const { rolle } = useCockpit();
-  const zeigeRueckgaengig = useRueckgaengig();
+  const archivierenMitRueckgaengig = useArchivierenMitRueckgaengig();
   const [archivFrage, setArchivFrage] = useState(false);
+  // Mehrfachauswahl per Shift-Klick auf dem Board.
+  const [auswahl, setAuswahl] = useState<Set<string>>(new Set());
+  useEffect(() => {
+    if (!auswahl.size) return;
+    const taste = (e: KeyboardEvent) => e.key === "Escape" && setAuswahl(new Set());
+    window.addEventListener("keydown", taste);
+    return () => window.removeEventListener("keydown", taste);
+  }, [auswahl.size]);
+  const auswahlUmschalten = (id: string) =>
+    setAuswahl((alt) => {
+      const neu = new Set(alt);
+      if (neu.has(id)) neu.delete(id);
+      else neu.add(id);
+      return neu;
+    });
   const { objekte } = useObjekte();
   const { nutzer } = useAuth();
 
@@ -215,7 +275,7 @@ function BackofficeSeite() {
 
   if (!bereit) return <div className="h-96" />;
 
-  const auswahl =
+  const filterFeld =
     "h-8 rounded-full border border-linie bg-flaeche px-3 text-[0.72rem] text-grau-stark focus:border-linie-stark focus:outline-none";
 
   return (
@@ -330,7 +390,7 @@ function BackofficeSeite() {
               aria-label="Kartentyp"
               value={filter.typ}
               onChange={(e) => setFilter({ ...filter, typ: e.target.value as "" | Kartentyp })}
-              className={auswahl}
+              className={filterFeld}
             >
               <option value="">Dokumente · Aufgaben</option>
               <option value="dokument">Dokumente</option>
@@ -340,7 +400,7 @@ function BackofficeSeite() {
               aria-label="Gesellschaft"
               value={filter.gesellschaft}
               onChange={(e) => setFilter({ ...filter, gesellschaft: e.target.value })}
-              className={auswahl}
+              className={filterFeld}
             >
               <option value="">Alle Gesellschaften</option>
               <GesellschaftOptionen />
@@ -349,7 +409,7 @@ function BackofficeSeite() {
               aria-label="Objekt"
               value={filter.objekt}
               onChange={(e) => setFilter({ ...filter, objekt: e.target.value })}
-              className={auswahl}
+              className={filterFeld}
             >
               <option value="">Alle Objekte</option>
               {objekte.map((o) => (
@@ -400,6 +460,34 @@ function BackofficeSeite() {
       ) : (
         /* ----- Board ----- */
         <div className="relative">
+          {auswahl.size > 0 && (
+            <div className="sticky top-0 z-20 mx-4 mt-4 flex flex-wrap items-center gap-2 rounded-2xl border border-linie bg-flaeche px-4 py-2.5 shadow-karte md:mx-6">
+              <span className="zahl text-[0.76rem] font-semibold text-tinte">
+                {auswahl.size} ausgewählt
+              </span>
+              <span className="text-[0.66rem] text-grau">Shift-Klick wählt weitere</span>
+              <span className="ml-auto flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    archivierenMitRueckgaengig(karten.filter((k) => auswahl.has(k.id)));
+                    setAuswahl(new Set());
+                  }}
+                  className="druckbar flex items-center gap-1.5 rounded-full bg-tinte px-3.5 py-1.5 text-[0.68rem] font-semibold text-grund"
+                >
+                  <Archive size={12} />
+                  Archivieren
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setAuswahl(new Set())}
+                  className="druckbar rounded-full border border-linie-stark px-3.5 py-1.5 text-[0.68rem] font-semibold text-tinte"
+                >
+                  Abbrechen
+                </button>
+              </span>
+            </div>
+          )}
           {seitlich.pfeile}
           <div
             {...seitlich.leisteProps}
@@ -467,7 +555,12 @@ function BackofficeSeite() {
                         karte={k}
                         objekt={objekte.find((o) => o.id === k.objektId)}
                         haengt={zieht === k.id}
-                        beiKlick={() => oeffnen(k.id)}
+                        ausgewaehlt={auswahl.has(k.id)}
+                        beiKlick={(e) => {
+                          if (e.shiftKey || auswahl.size > 0) auswahlUmschalten(k.id);
+                          else oeffnen(k.id);
+                        }}
+                        beiArchivieren={() => archivierenMitRueckgaengig([k])}
                         beiAnfassen={() => setZieht(k.id)}
                         beiLoslassen={() => {
                           setZieht(null);
@@ -596,19 +689,8 @@ function BackofficeSeite() {
           name={offen.titel}
           hinweis="Für Fehleinträge und Doppelte. Die Karte verschwindet vom Board und lässt sich im Archiv jederzeit zurückholen. Gelöscht wird nichts — auch der Scan im Briefkasten bleibt."
           bestaetigen={() => {
-            const vorher = offen;
-            archivieren(offen.id, nutzer?.name);
+            archivierenMitRueckgaengig([offen]);
             oeffnen(undefined);
-            zeigeRueckgaengig(`„${vorher.titel}“ archiviert`, () =>
-              aendern(vorher.id, {
-                spalte: vorher.spalte,
-                archiviertAm: null,
-                verlauf: [
-                  ...vorher.verlauf,
-                  { zeitpunkt: new Date().toISOString(), text: "Archivieren rückgängig gemacht" },
-                ],
-              }),
-            );
           }}
           schliessen={() => setArchivFrage(false)}
         />
@@ -637,17 +719,29 @@ function Kartenkachel({
   karte: k,
   objekt,
   haengt,
+  ausgewaehlt,
   beiKlick,
+  beiArchivieren,
   beiAnfassen,
   beiLoslassen,
 }: {
   karte: Backofficekarte;
   objekt: Objekt | undefined;
   haengt: boolean;
-  beiKlick: () => void;
+  ausgewaehlt: boolean;
+  beiKlick: (e: MouseEvent) => void;
+  beiArchivieren: () => void;
   beiAnfassen: () => void;
   beiLoslassen: () => void;
 }) {
+  // Mobil: langes Drücken öffnet ein kleines Menü (statt Hover-Icon).
+  const [menue, setMenue] = useState(false);
+  const druck = useRef<{ zeit: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null);
+  const langGedrueckt = useRef(false);
+  const druckEnde = () => {
+    if (druck.current) clearTimeout(druck.current.zeit);
+    druck.current = null;
+  };
   const bild = k.datei?.vorschau && k.datei.typ.startsWith("image/");
   const erledigt = k.checkliste.filter((c) => c.erledigt).length;
   const etikett = etikettVon(k);
@@ -656,14 +750,75 @@ function Kartenkachel({
       draggable
       onDragStart={beiAnfassen}
       onDragEnd={beiLoslassen}
+      onPointerDown={(e) => {
+        if (e.pointerType !== "touch") return;
+        langGedrueckt.current = false;
+        druck.current = {
+          x: e.clientX,
+          y: e.clientY,
+          zeit: setTimeout(() => {
+            langGedrueckt.current = true;
+            setMenue(true);
+          }, 500),
+        };
+      }}
+      onPointerMove={(e) => {
+        const d = druck.current;
+        if (d && Math.hypot(e.clientX - d.x, e.clientY - d.y) > 8) druckEnde();
+      }}
+      onPointerUp={druckEnde}
+      onPointerCancel={druckEnde}
+      onContextMenu={(e) => langGedrueckt.current && e.preventDefault()}
       className={cn(
-        "eintritt overflow-hidden rounded-xl border border-linie bg-flaeche shadow-karte",
+        "eintritt group relative overflow-hidden rounded-xl border border-linie bg-flaeche shadow-karte",
         haengt && "opacity-40",
+        ausgewaehlt && "ring-2 ring-tinte ring-offset-1",
       )}
     >
       <button
         type="button"
-        onClick={beiKlick}
+        onClick={beiArchivieren}
+        title="Archivieren"
+        aria-label={`„${anzeigeTitel(k)}“ archivieren`}
+        className="absolute top-1.5 right-1.5 z-10 hidden size-7 items-center justify-center rounded-full bg-flaeche/90 text-grau opacity-0 shadow-karte transition-opacity duration-150 group-hover:opacity-100 hover:text-tinte focus-visible:opacity-100 md:flex"
+      >
+        <Archive size={13} />
+      </button>
+      {menue && (
+        <div
+          className="absolute inset-0 z-20 flex items-center justify-center gap-2 bg-flaeche/95"
+          onClick={() => setMenue(false)}
+        >
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              setMenue(false);
+              beiArchivieren();
+            }}
+            className="druckbar flex items-center gap-1.5 rounded-full bg-tinte px-4 py-2 text-[0.72rem] font-semibold text-grund"
+          >
+            <Archive size={13} />
+            Archivieren
+          </button>
+          <button
+            type="button"
+            onClick={() => setMenue(false)}
+            className="druckbar rounded-full border border-linie-stark px-4 py-2 text-[0.72rem] font-semibold text-tinte"
+          >
+            Abbrechen
+          </button>
+        </div>
+      )}
+      <button
+        type="button"
+        onClick={(e) => {
+          if (langGedrueckt.current) {
+            langGedrueckt.current = false;
+            return;
+          }
+          beiKlick(e);
+        }}
         className="block w-full cursor-grab text-left active:cursor-grabbing"
       >
         {bild ? (
