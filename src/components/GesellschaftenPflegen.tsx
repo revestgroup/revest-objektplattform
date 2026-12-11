@@ -1,6 +1,6 @@
 /**
  * Einstellungen · Gesellschaften: Liste, Farbe, Kürzel, Qonto-Belegadresse,
- * Drive-Ordner (Phase 2), aktiv. Darunter Firmenunterlagen fürs Bankpaket
+ * Drive-Ordner (Firmen-Ablage, Scan-Ordner, Archiv-Ordner), aktiv. Darunter Firmenunterlagen fürs Bankpaket
  * (nur GF) und die Sperrliste der Ordner.
  *
  * Entfernt wird eine Gesellschaft nie — sie hängt an Objekten und Belegen.
@@ -19,7 +19,9 @@ import {
   type Gesellschaft,
   type Unterlagenart,
 } from "../lib/gesellschaften";
+import { DRIVE_MOEGLICH } from "../lib/db/drive";
 import { cn } from "../lib/utils";
+import { DriveOrdnerFeld } from "./DriveOrdnerWahl";
 import { dateiAblegen, unterlagenSchluessel } from "../lib/dateispeicher";
 
 const feld =
@@ -45,6 +47,7 @@ export function GesellschaftenPflegen() {
       qontoBelegEmail: null,
       driveOrdnerId: null,
       posteingangOrdnerId: null,
+      archivOrdnerId: null,
       aktiv: true,
       reihenfolge: max + 1,
     });
@@ -105,7 +108,7 @@ function Zeile({ g }: { g: Gesellschaft }) {
         !g.aktiv && "opacity-60",
       )}
     >
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[2.25rem_minmax(0,2fr)_5rem_minmax(0,2fr)_minmax(0,1.2fr)_minmax(0,1.2fr)_auto]">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-[2.25rem_minmax(0,2fr)_5rem_minmax(0,2fr)_auto]">
         <input
           type="color"
           defaultValue={g.farbe}
@@ -133,22 +136,6 @@ function Zeile({ g }: { g: Gesellschaft }) {
           aria-label={`Qonto-Belegadresse ${g.name}`}
           className={`${feld} col-span-2 sm:col-span-1`}
         />
-        <input
-          defaultValue={g.driveOrdnerId ?? ""}
-          onBlur={(e) => setze({ driveOrdnerId: e.target.value.trim() || null })}
-          placeholder="Drive-Ordner-ID"
-          title="Wurzelordner im Drive — wirkt mit der Drive-Anbindung"
-          aria-label={`Drive-Ordner ${g.name}`}
-          className={feld}
-        />
-        <input
-          defaultValue={g.posteingangOrdnerId ?? ""}
-          onBlur={(e) => setze({ posteingangOrdnerId: e.target.value.trim() || null })}
-          placeholder="000 Posteingang-ID"
-          title="Ordner, den der Scanner füllt — wirkt mit der Drive-Anbindung"
-          aria-label={`Posteingang-Ordner ${g.name}`}
-          className={feld}
-        />
         <label className="flex items-center gap-1.5 justify-self-end text-[0.7rem] text-grau-stark">
           <input
             type="checkbox"
@@ -161,6 +148,29 @@ function Zeile({ g }: { g: Gesellschaft }) {
       </div>
       {fehler.length > 0 && (
         <p className="mt-1 text-[0.66rem] text-[#9A2727]">{fehler.join(" · ")}</p>
+      )}
+      {/* Drive (Auftrag Drive, D1): über das Dienstkonto, gespeichert wird die Ordner-ID. */}
+      {DRIVE_MOEGLICH && (
+        <div className="mt-2 mb-3 grid gap-2 sm:ml-[2.75rem] sm:grid-cols-3">
+          <DriveOrdnerFeld
+            titel="Firmen-Ablage"
+            wert={g.driveOrdnerId}
+            setzen={(id) => setze({ driveOrdnerId: id })}
+            gesellschaftId={g.id}
+          />
+          <DriveOrdnerFeld
+            titel="Scan-Ordner"
+            wert={g.posteingangOrdnerId}
+            setzen={(id) => setze({ posteingangOrdnerId: id })}
+            gesellschaftId={g.id}
+          />
+          <DriveOrdnerFeld
+            titel="Archiv-Ordner"
+            wert={g.archivOrdnerId}
+            setzen={(id) => setze({ archivOrdnerId: id })}
+            gesellschaftId={g.id}
+          />
+        </div>
       )}
     </div>
   );

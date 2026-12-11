@@ -260,6 +260,7 @@ export function zeilenZuKarte(
     zielordner: b?.zielordner_pfad ?? null,
     zielname: b?.dateiname_vorschlag ?? null,
     bezug: a.bezug_aufgabe_id ? { id: a.bezug_aufgabe_id, titel: a.bezug_titel ?? "" } : null,
+    driveDateiId: b?.drive_datei_id ?? null,
   };
 }
 

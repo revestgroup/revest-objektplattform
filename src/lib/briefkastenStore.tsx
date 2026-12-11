@@ -75,6 +75,8 @@ interface StoreWert {
     details: string | null,
     link: string | null,
   ) => void;
+  /** Einträge, die anderswo entstanden sind (drive-abholen), dazuholen. */
+  nachladen: () => Promise<void>;
 }
 
 const Kontext = createContext<StoreWert | null>(null);
@@ -154,6 +156,17 @@ export function BriefkastenProvider({ children }: { children: ReactNode }) {
     () => ({
       eintraege: staende,
       bereit,
+
+      nachladen: async () => {
+        if (!DB) return;
+        const d = await briefkastenLaden();
+        const vereinen = <T extends { id: string }>(alt: T[], neu: T[]) => {
+          const da = new Set(alt.map((x) => x.id));
+          return [...alt, ...neu.filter((x) => !da.has(x.id))];
+        };
+        setEintraege((alt) => vereinen(alt, d.eintraege));
+        setEreignisse((alt) => vereinen(alt, d.ereignisse));
+      },
 
       scanAufnehmen: async (datei, { gesellschaftId, karteId }) => {
         const id = neueId();

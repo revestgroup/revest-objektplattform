@@ -255,6 +255,30 @@ Migration `20261210100021_backoffice_karte.sql` (nur revest-test, live nach Frei
   sonst öffnet die Karte mit `?ziel=`. Filter „Dokumente · Aufgaben“, Upload-Auswahl „Gesellschaft“ (ohne Auswahl
   „Gesellschaft fehlt“). Ein späterer monday-Import gleicht Projekte über das Kürzel ab (noch nicht gebaut).
 
+## Drive (Auftrag Drive, Variante B ohne n8n)
+
+Migrationen `20261210100022_drive.sql` (`gesellschaften.archiv_ordner_id`, `briefkasten.archiv_datei_id`, Tabelle
+`drive_laeufe`, pg_cron-Job `drive-abholen` alle 3 Min. → `intern.drive_zeitjob()`) und `20261211100023_drive_dienstrechte.sql`
+(Grants für `service_role`, sonst scheitert jeder Zugriff der Funktionen). Beide nur revest-test, live nach Freigabe.
+- Edge Functions `supabase/functions/drive-abholen` (Zeitjob/„Jetzt abholen“) und `drive` (Ordnerbaum, Vorschau,
+  Ablegen, Projektordner); gemeinsamer Code in `_shared/` (`drivelogik.ts` rein und mit bun getestet, `google.ts`
+  Dienstkonto-JWT + Drive v3, `zugang.ts` Aufrufer-Prüfung). `verify_jwt = false`, die Funktionen prüfen selbst:
+  angemeldete Revest-Nutzer (gf/backoffice, aktiv) oder Header `x-zeitjob`.
+- Secrets (nur Namen): Funktionen `GOOGLE_SA_KEY`, `DRIVE_ZEITJOB_TOKEN`; Vault `drive_abholen_url`,
+  `drive_zeitjob_token`. Fehlt eins im Vault, tut der Zeitjob nichts. Der Schlüssel kommt nie ins Frontend.
+- Abholen: je aktiver Gesellschaft mit Scan-Ordner (`posteingang_ordner_id`) und Archiv-Ordner. Kopie nach
+  `<Archiv>/JJJJ/MM/JJJJ-MM-TT_HH-MM-SS_<Name>`, Briefkasten (`herkunft = drive`, `speicherpfad = drive:<archivId>`),
+  Dokument-Karte. Doppelt verhindert über `drive_datei_id` (eindeutig) und Archivname. Frontend: `db/drive.ts`,
+  `components/DriveAbholen.tsx` (lädt neue Karten über `nachladen`/`Spiegel.dazu`), Vorschau über `dateispeicher.ts`.
+- Ablegen (`useZuordnen`, nur Karten mit `driveDateiId`): Rechnung → `<Scan-Ordner>/_Qonto`, Ablage → Ordner im echten
+  Baum (`DriveOrdnerPicker`, gelernt mit `ordnerId`), Projekt → `<Projektordner>/<Unterordner>`. Drive zuerst; scheitert
+  es, Meldung und die Karte bleibt offen. Zwischen zwei geteilten Ablagen darf ein Mitbearbeiter nicht verschieben:
+  dann Kopie unter neuem Namen + Arbeitsdatei in den Papierkorb (`ablegenInOrdner`). Das Archiv-Original bleibt immer.
+- Projektordner `01_Projekte/JJJJ-MM_Ort_Straße Nr` mit Struktur aus `08_Vorlagen/*Projekt*` oder `DOKUMENT_ORDNER`:
+  bei „Gekauft“ (`Deal.tsx`) automatisch, sonst im Reiter Drive „Drive-Ordner anlegen“ / „Vorhandenen wählen“.
+- Einstellungen → Gesellschaften (GF): Firmen-Ablage, Scan-Ordner, Archiv-Ordner per Link oder Baum (`DriveOrdnerFeld`).
+- revest-test ist mit eigenen Ordnern `_Probelauf Plattform` verknüpft, nie mit den echten Scan-Ordnern.
+
 ## Nachtrag N18 und Befunde 09.12.2026
 
 - Kontakte am Objekt nur aus dem Register (N18): `components/KontaktWahl.tsx` — `KontaktSuche` (Register-Suche,

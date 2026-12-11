@@ -171,6 +171,8 @@ export function regelLernen(
     merkmalArt: Ablageregel["merkmalArt"];
     merkmal: string | null;
     ordnerPfad: string;
+    /** Drive-ID des Ordners, wenn er im Baum gewählt wurde. */
+    ordnerId?: string | null;
   },
   neueId: () => string,
 ): Ablageregel[] {
@@ -184,7 +186,14 @@ export function regelLernen(
   );
   if (i >= 0)
     return regeln.map((x, j) =>
-      j === i ? { ...x, ordnerPfad: r.ordnerPfad, treffer: x.treffer + 1 } : x,
+      j === i
+        ? {
+            ...x,
+            ordnerPfad: r.ordnerPfad,
+            ordnerId: r.ordnerId ?? (x.ordnerPfad === r.ordnerPfad ? x.ordnerId : null),
+            treffer: x.treffer + 1,
+          }
+        : x,
     );
   return [
     ...regeln,
@@ -193,7 +202,7 @@ export function regelLernen(
       gesellschaftId: r.gesellschaftId,
       merkmalArt: r.merkmalArt,
       merkmal,
-      ordnerId: null,
+      ordnerId: r.ordnerId ?? null,
       ordnerPfad: r.ordnerPfad,
       treffer: 1,
     },

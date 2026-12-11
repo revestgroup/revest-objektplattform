@@ -12,6 +12,7 @@ import { Download, ListPlus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { FrageAnTimo } from "./FrageAnTimo";
+import { DriveOrdnerPicker } from "./DriveOrdnerWahl";
 import { GesellschaftOptionen } from "./GesellschaftFeld";
 import { AlsNachberechnung, Uebergabefeld, useKartenvorschlag, useVorschau } from "./KartenTeile";
 import { PdfAnsicht } from "./PdfAnsicht";
@@ -37,7 +38,15 @@ import {
   type Zuordnung,
   anzeigeTitel,
 } from "../lib/karte";
-import { DOKUMENT_ORDNER, UNSORTIERT, f, type Objekt } from "../lib/objekte";
+import {
+  DRIVE_MOEGLICH,
+  DriveAntwortFehler,
+  driveAblegen,
+  driveProjektordner,
+  type Abgelegt,
+} from "../lib/db/drive";
+import { fehlertext, meldung } from "../lib/db/meldungen";
+import { DOKUMENT_ORDNER, UNSORTIERT, driveOrdnerName, f, type Objekt } from "../lib/objekte";
 import { useObjekte } from "../lib/objekteStore";
 import { ablageBaum } from "../lib/scan";
 import { cn } from "../lib/utils";
@@ -60,32 +69,92 @@ const ordnerTitel = (schluessel: string) => {
  */
 export function useZuordnen() {
   const { aendern, weiterleiten, ablegen } = useBackoffice();
-  const { objekte, dokumenteAnhaengen } = useObjekte();
+  const { objekte, dokumenteAnhaengen, aendern: objektAendern } = useObjekte();
   const { gesellschaftName, gesellschaften, ablageRegelnSetzen } = useEinstellungen();
   const { nutzer } = useAuth();
 
+  /**
+   * Arbeitsdatei in Drive verschieben (nur Scans aus dem Scan-Eingang). Gibt den
+   * Link zurück, `null` ohne Drive-Datei, `false` bei Fehler (Meldung erscheint).
+   */
+  async function inDrive(
+    k: Backofficekarte,
+    eingabe: Parameters<typeof driveAblegen>[0],
+    objekt?: Objekt,
+  ): Promise<Abgelegt | null | false> {
+    if (!DRIVE_MOEGLICH || !k.driveDateiId) return null;
+    try {
+      return await driveAblegen(eingabe);
+    } catch (e) {
+      if (e instanceof DriveAntwortFehler && e.code === "projektordner_fehlt" && objekt) {
+        const name = driveOrdnerName(objekt);
+        if (!window.confirm(`Projektordner jetzt anlegen?\n\n01_Projekte/${name}`)) return false;
+        try {
+          const o = await driveProjektordner({
+            objektId: objekt.id,
+            name,
+            struktur: DOKUMENT_ORDNER.map((x) => x.schluessel),
+          });
+          objektAendern(
+            objekt.id,
+            { driveOrdnerUrl: o.url },
+            `Drive-Projektordner angelegt: ${name}`,
+          );
+          return await driveAblegen(eingabe);
+        } catch (e2) {
+          meldung(`Drive: ${fehlertext(e2)}`);
+          return false;
+        }
+      }
+      meldung(`Drive: ${fehlertext(e)}`);
+      return false;
+    }
+  }
+
+  /** Gibt `false` zurück, wenn nichts geschah (Drive-Fehler, abgebrochen). */
   return async function zuordnen(
     k: Backofficekarte,
     ziel: Dokumentziel,
     z: Zuordnung,
-    angaben: { absender: string | null; titel?: string; art?: Backofficekarte["art"] },
-  ) {
-    // Im PDF erkannte Art (Rechnung, Bescheid …) gilt fürs Etikett und den Dateinamen.
-    if (angaben.art && angaben.art !== k.art) {
-      aendern(k.id, { art: angaben.art });
-      k = { ...k, art: angaben.art };
-    }
+    angaben: {
+      absender: string | null;
+      titel?: string;
+      art?: Backofficekarte["art"];
+      /** Im Drive-Baum gewählter Ablage-Ordner. */
+      driveOrdnerId?: string | null;
+    },
+  ): Promise<boolean> {
     const objekt = objekte.find((o) => o.id === z.objektId);
     const ges = gesellschaften.find((g) => g.id === z.gesellschaft);
     const titel = angaben.titel?.trim() || undefined;
+    const art = angaben.art && angaben.art !== k.art ? angaben.art : null;
+    const kArt = art ? { ...k, art } : k;
     const neueId = () => `ar-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`;
+    const kuerzel = objekt?.kuerzel ?? ges?.kuerzel ?? null;
+    const zielname = zielDateiname(kArt, kuerzel, angaben.absender);
 
     if (ziel === "rechnung") {
+      const d = await inDrive(k, {
+        karteId: k.id,
+        ziel: "qonto",
+        gesellschaftId: z.gesellschaft,
+        name: zielname,
+      });
+      if (d === false) return false;
       aendern(k.id, {
         ziel: "rechnung",
         gesellschaft: z.gesellschaft,
         objektId: z.objektId,
+        ...(art ? { art } : {}),
         ...(titel ? { titel } : {}),
+        ...(d
+          ? {
+              verlauf: [
+                ...k.verlauf,
+                { zeitpunkt: new Date().toISOString(), text: `In Drive: ${d.pfad}/${d.name}` },
+              ],
+            }
+          : {}),
       });
       weiterleiten(
         k.id,
@@ -97,14 +166,21 @@ export function useZuordnen() {
           .filter(Boolean)
           .join(" · "),
       );
-      return;
+      return true;
     }
-
-    const kuerzel = objekt?.kuerzel ?? ges?.kuerzel ?? null;
-    const zielname = zielDateiname(k, kuerzel, angaben.absender);
 
     if (ziel === "ablage") {
       const g = z.gesellschaft ?? STANDARD_GESELLSCHAFT_ID;
+      const d = await inDrive(k, {
+        karteId: k.id,
+        ziel: "ablage",
+        gesellschaftId: g,
+        ordnerId: angaben.driveOrdnerId ?? null,
+        pfad: z.ordner!,
+        name: zielname,
+      });
+      if (d === false) return false;
+      if (art) aendern(k.id, { art });
       ablegen(
         k.id,
         "ablage",
@@ -115,6 +191,7 @@ export function useZuordnen() {
           zielname,
           details: `${gesellschaftName(g)} / ${z.ordner} / ${zielname}`,
           titel,
+          link: d ? d.link : null,
         },
         nutzer?.name,
       );
@@ -126,16 +203,28 @@ export function useZuordnen() {
             merkmalArt: "absender",
             merkmal: angaben.absender,
             ordnerPfad: z.ordner!,
+            ordnerId: angaben.driveOrdnerId ?? null,
           },
           neueId,
         ),
       );
-      return;
+      return true;
     }
 
-    if (!objekt) return;
+    if (!objekt) return false;
     // Im Projekt in den Ordner, im Ankauf unsortiert in die Dateien — die Datei kommt als Kopie mit.
-    const ordner = objekt.stufe === "angekauft" ? z.ordner! : UNSORTIERT;
+    const imProjekt = objekt.stufe === "angekauft";
+    const ordner = imProjekt ? z.ordner! : UNSORTIERT;
+    // Drive: nur ins Projekt (im Ankauf gibt es keinen Projektordner, die Datei bleibt im Scan-Eingang).
+    const d = imProjekt
+      ? await inDrive(
+          k,
+          { karteId: k.id, ziel: "projekt", objektId: objekt.id, pfad: ordner, name: zielname },
+          objekt,
+        )
+      : null;
+    if (d === false) return false;
+    if (art) aendern(k.id, { art });
     const inhalt = k.datei ? await dateiLesen(`karte:${k.id}`) : null;
     dokumenteAnhaengen(objekt.id, [
       {
@@ -155,6 +244,7 @@ export function useZuordnen() {
         zielname,
         details: `Projekt ${objekt.kuerzel ?? objekt.strasse} / ${ordnerTitel(ordner)} / ${zielname}`,
         titel,
+        link: d ? d.link : null,
       },
       nutzer?.name,
     );
@@ -170,6 +260,7 @@ export function useZuordnen() {
         neueId,
       ),
     );
+    return true;
   };
 }
 
@@ -236,6 +327,9 @@ export function KarteDokument({
   const [ges, setGes] = useState<string | null>(null);
   const [obj, setObj] = useState<string | null>(null);
   const [ord, setOrd] = useState<string | null>(null);
+  // Drive: im Baum gewählter Ablage-Ordner (ID) und ob der Baum offen ist.
+  const [ordId, setOrdId] = useState<string | null>(null);
+  const [baumOffen, setBaumOffen] = useState(false);
   const [kommentar, setKommentar] = useState("");
   const [kurzanlage, setKurzanlage] = useState(false);
   const [laeuft, setLaeuft] = useState(false);
@@ -285,6 +379,14 @@ export function KarteDokument({
           : "nach Art";
 
   const zuordnung: Zuordnung = { gesellschaft: gesWert, objektId: objWert, ordner: ordWert };
+  // Drive-Ablage: Scan aus dem Scan-Eingang und Firmen-Ablage verknüpft → echter Baum.
+  const firma = gesellschaften.find((g) => g.id === gesWert);
+  const driveBaum = DRIVE_MOEGLICH && !!k.driveDateiId && !!firma?.driveOrdnerId;
+  const driveOrdnerId =
+    ordId ??
+    (ord === null && vor.regel?.ordnerId && vor.regel.ordnerPfad === ordWert
+      ? vor.regel.ordnerId
+      : null);
   const fehlt = fehltFuer(ziel, zuordnung);
   const zielname = zielDateiname(
     { ...k, art: erkannt.art ?? k.art },
@@ -299,9 +401,14 @@ export function KarteDokument({
     if (fehlt.length || laeuft) return;
     setLaeuft(true);
     if (kommentar.trim()) kommentieren(k, kommentar);
-    await zuordnen(k, ziel, zuordnung, { absender, titel, art: erkannt.art });
+    const ok = await zuordnen(k, ziel, zuordnung, {
+      absender,
+      titel,
+      art: erkannt.art,
+      driveOrdnerId: ziel === "ablage" ? driveOrdnerId : null,
+    });
     setLaeuft(false);
-    weiter();
+    if (ok) weiter();
   }
 
   function aufgabeDaraus() {
@@ -354,29 +461,69 @@ export function KarteDokument({
     </Feld>
   );
 
-  const ordnerFeld = (
-    <Feld label={ziel === "projekt" ? "Ordner im Projekt" : "Ordner"} quelle={ordQuelle}>
-      <select
-        value={ordWert ?? ""}
-        onChange={(e) => setOrd(e.target.value || null)}
-        disabled={erledigt || (ziel === "projekt" && objekt?.stufe !== "angekauft")}
-        className={feldKlasse(!!ordQuelle)}
-      >
-        {ziel === "projekt"
-          ? DOKUMENT_ORDNER.map((o) => (
-              <option key={o.schluessel} value={o.schluessel}>
-                {" ".repeat(o.tiefe)}
-                {o.nummer} · {o.titel}
-              </option>
-            ))
-          : baum.map((o) => (
-              <option key={o} value={o}>
-                {o}
-              </option>
-            ))}
-      </select>
-    </Feld>
-  );
+  const ordnerFeld =
+    ziel === "ablage" && driveBaum ? (
+      <Feld label="Ordner in der Firmen-Ablage" quelle={ordId ? "" : ordQuelle}>
+        <span className="flex gap-1.5">
+          <span
+            className={cn(feldKlasse(!ordId && !!ordQuelle), "flex min-w-0 items-center truncate")}
+            title={
+              driveOrdnerId
+                ? "Ordner aus Drive (ID)"
+                : "Wird in der Firmen-Ablage nach Namen gesucht"
+            }
+          >
+            {ordWert ?? "Ordner wählen"}
+          </span>
+          <button
+            type="button"
+            disabled={erledigt}
+            onClick={() => setBaumOffen(true)}
+            className="druckbar h-10 shrink-0 rounded-[10px] border border-linie bg-flaeche px-3 text-[0.72rem] font-semibold text-tinte"
+          >
+            Wählen
+          </button>
+        </span>
+        {baumOffen && firma?.driveOrdnerId && (
+          <DriveOrdnerPicker
+            titel={`Ablage · ${firma.name}`}
+            start={{ id: firma.driveOrdnerId, name: firma.name }}
+            gesellschaftId={firma.id}
+            schliessen={() => setBaumOffen(false)}
+            waehlen={(o) => {
+              setOrd(o.pfad || o.name);
+              setOrdId(o.id);
+              setBaumOffen(false);
+            }}
+          />
+        )}
+      </Feld>
+    ) : (
+      <Feld label={ziel === "projekt" ? "Ordner im Projekt" : "Ordner"} quelle={ordQuelle}>
+        <select
+          value={ordWert ?? ""}
+          onChange={(e) => {
+            setOrd(e.target.value || null);
+            setOrdId(null);
+          }}
+          disabled={erledigt || (ziel === "projekt" && objekt?.stufe !== "angekauft")}
+          className={feldKlasse(!!ordQuelle)}
+        >
+          {ziel === "projekt"
+            ? DOKUMENT_ORDNER.map((o) => (
+                <option key={o.schluessel} value={o.schluessel}>
+                  {" ".repeat(o.tiefe)}
+                  {o.nummer} · {o.titel}
+                </option>
+              ))
+            : baum.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+        </select>
+      </Feld>
+    );
 
   return (
     <div className="grid min-h-[70vh] lg:h-full lg:min-h-0 lg:grid-cols-[minmax(0,1fr)_28rem] lg:grid-rows-[minmax(0,1fr)]">
@@ -424,6 +571,7 @@ export function KarteDokument({
                       // Ein neues Ziel bringt seinen eigenen Ordner mit.
                       setGewaehlt(id);
                       setOrd(null);
+                      setOrdId(null);
                     }}
                     aria-pressed={an}
                     className={cn(

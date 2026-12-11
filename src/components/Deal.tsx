@@ -13,6 +13,7 @@ import { Handshake, X } from "lucide-react";
 import { useState } from "react";
 
 import {
+  DOKUMENT_ORDNER,
   KUERZEL_MUSTER,
   NODEAL_WAHL,
   STUFEN,
@@ -33,6 +34,9 @@ import {
   type NoDealWahl,
   type Objekt,
 } from "../lib/objekte";
+import { DRIVE_MOEGLICH, driveProjektordner } from "../lib/db/drive";
+import { fehlertext, meldung } from "../lib/db/meldungen";
+import { useEinstellungen } from "../lib/einstellungenStore";
 import { useObjekte } from "../lib/objekteStore";
 import { cn } from "../lib/utils";
 import { GesellschaftFeld } from "./GesellschaftFeld";
@@ -57,7 +61,8 @@ function zahl(s: string): number | null {
 /* ------------------------------------------------------------------ */
 
 export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen: () => void }) {
-  const { objekte, dealAbschliessen } = useObjekte();
+  const { objekte, dealAbschliessen, aendern } = useObjekte();
+  const { gesellschaften } = useEinstellungen();
   const wohnung = istEinzelwohnung(objekt);
   const vergeben = andereKuerzel(objekte, objekt.id);
   const pruefwarnung = warnungFuer(objekt, "angekauft");
@@ -109,6 +114,25 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
       gesellschaft,
       besitzuebergangAm: besitz || null,
     });
+    // Auftrag Drive (D4): Hat die Gesellschaft eine Firmen-Ablage, entsteht der Projektordner gleich mit.
+    const firma = gesellschaften.find((g) => g.id === gesellschaft);
+    if (DRIVE_MOEGLICH && firma?.driveOrdnerId && !objekt.driveOrdnerUrl) {
+      const name = `${datum.slice(0, 7)}_${objekt.stadt}_${objekt.strasse}`;
+      void driveProjektordner({
+        objektId: objekt.id,
+        gesellschaftId: gesellschaft,
+        name,
+        struktur: DOKUMENT_ORDNER.map((o) => o.schluessel),
+      })
+        .then((o) =>
+          aendern(objekt.id, { driveOrdnerUrl: o.url }, `Drive-Projektordner angelegt: ${name}`),
+        )
+        .catch((e: unknown) =>
+          meldung(
+            `Drive-Projektordner nicht angelegt — ${fehlertext(e)} (im Reiter Drive nachholen)`,
+          ),
+        );
+    }
     schliessen();
   }
 

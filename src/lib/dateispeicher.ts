@@ -1,5 +1,6 @@
 import { DATENQUELLE } from "./db/client";
 import { speicherAblegen, speicherLesen, speicherVorhanden } from "./db/dateien";
+import { driveDatei } from "./db/drive";
 import { fehlertext, meldung } from "./db/meldungen";
 
 /** Modus supabase: Inhalte in Supabase Storage statt im Browser (S4a). */
@@ -53,7 +54,12 @@ export async function dateiAblegen(schluessel: string, datei: Blob): Promise<boo
 }
 
 export async function dateiLesen(schluessel: string): Promise<Blob | null> {
-  if (IN_SUPABASE) return speicherLesen(schluessel);
+  if (IN_SUPABASE) {
+    // Scans aus Drive liegen nicht im Speicher: Arbeitsdatei bzw. Archivkopie über die Edge Function.
+    const b = await speicherLesen(schluessel);
+    if (b || !/^(karte|briefkasten):/.test(schluessel)) return b;
+    return driveDatei(schluessel);
+  }
   const db = await oeffnen();
   if (!db) return null;
   return new Promise((fertig) => {

@@ -68,6 +68,8 @@ interface StoreWert {
       zielname: string;
       details: string;
       titel?: string;
+      /** In Drive verschoben: Link zur Datei (sonst verschiebt später die Drive-Anbindung). */
+      link?: string | null;
     },
     wer?: string | null,
   ) => void;
@@ -375,13 +377,13 @@ export function BackofficeProvider({ children }: { children: ReactNode }) {
               uebergabe: null,
               spalte: "erledigt",
             },
-            `${DOKUMENTZIELE[ziel].knopf}: ${a.details} — verschoben wird mit der Drive-Anbindung${wer ? ` · ${wer}` : ""}`,
+            `${DOKUMENTZIELE[ziel].knopf}: ${a.details} — ${a.link ? "in Drive verschoben" : "verschoben wird mit der Drive-Anbindung"}${wer ? ` · ${wer}` : ""}`,
           ),
         );
         // Verbleib im Briefkasten — an der Karte selbst und am Dokument, aus dem sie entstand.
         const k = karten.find((x) => x.id === id);
         for (const kid of [id, k?.bezug?.id].filter(Boolean) as string[])
-          verbleibFuerKarte(kid, ziel, a.details, null);
+          verbleibFuerKarte(kid, ziel, a.details, a.link ?? null);
       },
       aufgabeAusDokument: (id, kommentar, wer, vorschlag = {}) => {
         const doc = karten.find((x) => x.id === id)!;

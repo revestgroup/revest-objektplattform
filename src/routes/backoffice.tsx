@@ -27,6 +27,7 @@ import { ArchivierenDialog, useRueckgaengig } from "../components/Archiv";
 import { Backofficearchiv } from "../components/Backofficearchiv";
 import { BriefkastenAnsicht } from "../components/BriefkastenAnsicht";
 import { BackofficeTag, Mailpostfach } from "../components/CockpitBackoffice";
+import { DriveAbholen } from "../components/DriveAbholen";
 import { GesellschaftName, GesellschaftOptionen } from "../components/GesellschaftFeld";
 import { KarteAufgabe } from "../components/KarteAufgabe";
 import { KarteDokument, objektTitel, useZuordnen } from "../components/KarteDokument";
@@ -372,6 +373,9 @@ function BackofficeSeite() {
             </button>
           </>
         )}
+        <span className="ml-auto">
+          <DriveAbholen />
+        </span>
       </div>
 
       {ansicht === "briefkasten" ? (

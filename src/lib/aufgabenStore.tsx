@@ -44,6 +44,11 @@ interface StoreWert {
   alleAufgaben: Aufgabe[];
   /** Rohzugriff für das Backoffice-Board (V6) — es führt Karten als Aufgaben. */
   alleSetzen: (bauen: (alle: Aufgabe[]) => Aufgabe[]) => void;
+  /**
+   * Neu in der Datenbank, was nicht hier angelegt wurde (Scans aus Drive):
+   * fehlende Einträge holen, vorhandene bleiben wie sie sind. Gibt die Zahl der neuen zurück.
+   */
+  nachladen: () => Promise<number>;
   /** Sicht für Sprint und „Frage an Timo“ — beides sind Aufgaben. */
   sprintpunkte: Sprintpunkt[];
   fragen: Frage[];
@@ -133,6 +138,19 @@ export function AufgabenProvider({ children }: { children: ReactNode }) {
       aufgaben: aufgaben.filter(istListenaufgabe),
       alleAufgaben: aufgaben,
       alleSetzen: (bauen) => setAufgaben(bauen),
+      nachladen: async () => {
+        if (!DB || !bereit) return 0;
+        const liste = await aufgabenLaden();
+        const da = new Set(aufgaben.map((a) => a.id));
+        const neu = liste.filter((a) => !da.has(a.id));
+        if (!neu.length) return 0;
+        spiegel.dazu(neu);
+        setAufgaben((alt) => {
+          const jetzt = new Set(alt.map((a) => a.id));
+          return [...neu.filter((a) => !jetzt.has(a.id)), ...alt];
+        });
+        return neu.length;
+      },
       sprintpunkte: aufgaben.filter(istSprintpunkt).map(aufgabeAlsSprintpunkt),
       fragen: aufgaben.filter(istFrage).map(aufgabeAlsFrage),
       bereit,
@@ -227,6 +245,7 @@ export function AufgabenProvider({ children }: { children: ReactNode }) {
         if (!DB) setAufgaben(MOCK_AUFGABEN);
       },
     }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- spiegel ist stabil genug (Refs)
     [aufgaben, bereit, mutieren],
   );
 
