@@ -31,6 +31,7 @@ export function rueckkehrErlaubt(url: string): boolean {
     .map((x) => x.trim())
     .filter(Boolean);
   return (
+    u.hostname === "app.revest-projekt.de" ||
     u.hostname === "revest-plattform.pages.dev" ||
     u.hostname.endsWith(".revest-plattform.pages.dev") ||
     extra.includes(u.origin)
