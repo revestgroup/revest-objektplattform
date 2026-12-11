@@ -11,6 +11,7 @@ import { KARTENARTEN, type Kartenart } from "./backoffice";
 import type { Gesellschaft } from "./gesellschaften";
 import type { Objekt } from "./objekte";
 import { dateinameVorschlag, endungVon } from "./scan";
+import { absenderErkennen } from "../../supabase/functions/_shared/absender";
 
 export interface Kartenvorschlag {
   gesellschaft?: string;
@@ -119,20 +120,15 @@ export function faelligImText(text: string): string | null {
 }
 
 /**
- * Absender: die erste Zeile mit Rechtsform, die keine eigene Gesellschaft ist
- * (Briefkopf steht oben). Sonst nichts.
+ * Absender: Absenderzeile im Fenster, sonst Zeile mit Rechtsform, sonst Briefkopf
+ * mit typischem Absenderwort — dieselbe Regel wie beim Abholen aus Drive
+ * (`supabase/functions/_shared/absender.ts`). Eigene Gesellschaften nie.
  */
 export function absenderImText(text: string, gesellschaften: Gesellschaft[]): string | null {
-  const eigene = gesellschaften.map((g) => einfach(g.name.replace(RECHTSFORM, "")).trim());
-  for (const zeile of text.split(/\n/).slice(0, 40)) {
-    const z = zeile.trim();
-    if (z.length < 4 || z.length > 80 || !RECHTSFORM.test(z)) continue;
-    const e = einfach(z);
-    if (eigene.some((n) => n && e.includes(n))) continue;
-    // Absenderzeile im Fenster („Muster GmbH · Weg 1 · 89073 Ulm“): nur der Name.
-    return z.split(/\s[·|•,–-]\s|\s{2,}/)[0].trim();
-  }
-  return null;
+  return absenderErkennen(
+    text,
+    gesellschaften.map((g) => g.name),
+  );
 }
 
 export function kartenvorschlag(

@@ -10,6 +10,7 @@
  * briefkasten steht; die Archivkopie wird über ihren Namen wiedergefunden.
  * Aufruf durch den Zeitjob (x-zeitjob) oder „Jetzt abholen“ (GF/Backoffice).
  */
+import { absenderErkennen } from "../_shared/absender.ts";
 import { archivName, archivPfad, istScanDatei, titelAusName } from "../_shared/drivelogik.ts";
 import {
   auflisten,
@@ -43,7 +44,12 @@ async function pdfLesen(
   }
 }
 
-async function einenUebernehmen(g: Gesellschaft, f: DriveDatei, kenntBeleg: boolean) {
+async function einenUebernehmen(
+  g: Gesellschaft,
+  f: DriveDatei,
+  kenntBeleg: boolean,
+  eigeneNamen: string[],
+) {
   const db = datenbank();
   const erstellt = f.createdTime ?? new Date().toISOString();
 
@@ -62,6 +68,9 @@ async function einenUebernehmen(g: Gesellschaft, f: DriveDatei, kenntBeleg: bool
     ({ seiten, text: volltext } = await pdfLesen(bytes));
   }
 
+  // Absender als Vorschlag (dieselbe Regel wie beim Upload): Briefkasten und Kartentitel.
+  const absender = volltext ? absenderErkennen(volltext, eigeneNamen) : null;
+
   // 2. Karte (wie eine Upload-Karte, Quelle Scan).
   let karteId: string;
   if (kenntBeleg) {
@@ -76,7 +85,7 @@ async function einenUebernehmen(g: Gesellschaft, f: DriveDatei, kenntBeleg: bool
     const jetzt = new Date().toISOString();
     const a = await db.from("aufgaben").insert({
       id: karteId,
-      titel: titelAusName(f.name),
+      titel: absender ?? titelAusName(f.name),
       art: "sonst",
       dringlichkeit: "normal",
       erstellt_am: erstellt,
@@ -111,6 +120,7 @@ async function einenUebernehmen(g: Gesellschaft, f: DriveDatei, kenntBeleg: bool
     groesse_kb: Math.max(1, Math.round(Number(f.size ?? 1024) / 1024)),
     speicherpfad: `drive:${archivId}`,
     volltext,
+    absender,
     herkunft: "drive",
     drive_datei_id: f.id,
     archiv_datei_id: archivId,
@@ -145,6 +155,9 @@ async function abholen(ausgeloest: "zeitjob" | "hand") {
     .eq("aktiv", true)
     .is("archiviert_am", null)
     .not("posteingang_ordner_id", "is", null);
+  // Alle Gesellschaften (auch inaktive) sind Empfänger, nie Absender.
+  const { data: alle } = await db.from("gesellschaften").select("name");
+  const eigeneNamen = ((alle ?? []) as { name: string }[]).map((x) => x.name);
   const details: { gesellschaft: string; neu: number; fehler?: string }[] = [];
   let neu = 0;
   try {
@@ -169,7 +182,7 @@ async function abholen(ausgeloest: "zeitjob" | "hand") {
           .filter((f) => !imBriefkasten.has(f.id))
           .sort((x, y) => (x.createdTime ?? "").localeCompare(y.createdTime ?? ""));
         for (const f of offen) {
-          await einenUebernehmen(g, f, alsKarte.has(f.id));
+          await einenUebernehmen(g, f, alsKarte.has(f.id), eigeneNamen);
           d.neu++;
           neu++;
         }
