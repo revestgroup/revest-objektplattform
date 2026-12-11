@@ -170,13 +170,34 @@ export function DriveOrdnerFeld({
   wert,
   setzen,
   gesellschaftId,
+  unter,
+  vorschlag,
 }: {
   titel: string;
   wert: string | null;
   setzen: (id: string | null) => void;
   gesellschaftId: string | null;
+  /** Startordner für den Baum und Ort für den Vorschlag (z. B. die Firmen-Ablage). */
+  unter?: string | null;
+  /** Vorschlag: genau ein Unterordner von `unter`, dessen Name hierzu passt. */
+  vorschlag?: (name: string) => boolean;
 }) {
   const name = useOrdnerName(wert);
+  const startName = useOrdnerName(unter ?? null);
+  const [kandidat, setKandidat] = useState<DriveOrdner | null>(null);
+  useEffect(() => {
+    if (wert || !unter || !vorschlag) return;
+    let lebt = true;
+    driveOrdner(unter, gesellschaftId)
+      .then((r) => {
+        const t = r.unterordner.filter((o) => vorschlag(o.name));
+        if (lebt) setKandidat(t.length === 1 ? t[0] : null);
+      })
+      .catch(() => lebt && setKandidat(null));
+    return () => {
+      lebt = false;
+    };
+  }, [wert, unter, vorschlag, gesellschaftId]);
   const [picker, setPicker] = useState(false);
   const [link, setLink] = useState("");
   const [fehler, setFehler] = useState<string | null>(null);
@@ -246,10 +267,23 @@ export function DriveOrdnerFeld({
           </button>
         </span>
       )}
+      {!wert && kandidat && (
+        <button
+          type="button"
+          onClick={() => {
+            NAMEN.set(kandidat.id, Promise.resolve(kandidat.name));
+            setzen(kandidat.id);
+          }}
+          className="w-fit text-left text-[0.64rem] text-grau-stark underline-offset-2 hover:text-tinte hover:underline"
+        >
+          Vorschlag: {kandidat.name} übernehmen
+        </button>
+      )}
       {fehler && <span className="text-[0.64rem] text-[#9A2727]">{fehler}</span>}
       {picker && (
         <DriveOrdnerPicker
           titel={titel}
+          start={unter ? { id: unter, name: startName ?? "Firmen-Ablage" } : null}
           gesellschaftId={gesellschaftId}
           schliessen={() => setPicker(false)}
           waehlen={(o) => {

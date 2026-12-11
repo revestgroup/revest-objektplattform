@@ -6,6 +6,7 @@ import {
   istScanDatei,
   ordnerErlaubt,
   ordnerIdAus,
+  projekteOrdnerName,
   pfadTeile,
   qWert,
   sichererName,
@@ -67,5 +68,14 @@ describe("Drive · Ablegen", () => {
     expect(sichererName("a/b.pdf", "scan.pdf")).toBe("a-b.pdf");
     expect(sichererName("  ", "scan.pdf")).toBe("scan.pdf");
     expect(qWert("O'Brien\\")).toBe("O\\'Brien\\\\");
+  });
+});
+
+describe("Projekte-Ordner", () => {
+  test("Vorschlag über den Namen", () => {
+    expect(projekteOrdnerName("02_Projekte")).toBe(true);
+    expect(projekteOrdnerName("01 PROJEKTE")).toBe(true);
+    expect(projekteOrdnerName("03_Verträge")).toBe(false);
+    expect(projekteOrdnerName(null)).toBe(false);
   });
 });

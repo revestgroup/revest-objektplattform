@@ -67,7 +67,7 @@ import { useAufgaben } from "../lib/aufgabenStore";
 import { useEinstellungen } from "../lib/einstellungenStore";
 import { DRIVE_MOEGLICH, driveProjektordner } from "../lib/db/drive";
 import { fehlertext, meldung } from "../lib/db/meldungen";
-import { DriveOrdnerPicker } from "./DriveOrdnerWahl";
+import { DriveOrdnerPicker, useOrdnerName } from "./DriveOrdnerWahl";
 import { SZENARIEN, SZENARIO_TITEL, berechneEtw, etwEingabe } from "../lib/kalkulationEtw";
 import { pruefstand, verknuepfungen } from "../lib/pruefung";
 import { useObjekte } from "../lib/objekteStore";
@@ -1522,6 +1522,7 @@ function DriveOrdner({ objekt }: { objekt: Objekt }) {
   // Auftrag Drive (D4): mit Firmen-Ablage legt die Plattform den Ordner selbst an bzw. verknüpft ihn.
   const firma = gesellschaften.find((g) => g.id === objekt.gesellschaft);
   const ueberDrive = DRIVE_MOEGLICH && !!firma?.driveOrdnerId;
+  const projekteName = useOrdnerName(ueberDrive ? (firma?.projekteOrdnerId ?? null) : null);
 
   async function ueberFunktion(
     eingabe: { name: string; struktur: string[] } | { link: string },
@@ -1549,7 +1550,10 @@ function DriveOrdner({ objekt }: { objekt: Objekt }) {
           {ueberDrive
             ? `Neu anlegen in der Firmen-Ablage von ${firma!.name} (mit Ordnerstruktur nach Vorlage) oder einen vorhandenen Ordner wählen.`
             : "Link zum Objektordner im Google Drive einfügen — danach erscheint der Ordner hier direkt."}{" "}
-          Name: <span className="zahl text-grau-stark">01_Projekte/{driveOrdnerName(objekt)}</span>
+          Name:{" "}
+          <span className="zahl text-grau-stark">
+            {projekteName ?? "Projekte-Ordner"}/{driveOrdnerName(objekt)}
+          </span>
         </p>
         {ueberDrive && (
           <div className="mt-3 flex flex-wrap gap-2">
@@ -1629,7 +1633,7 @@ function DriveOrdner({ objekt }: { objekt: Objekt }) {
       <div className="mb-2.5 flex flex-wrap items-center gap-2">
         <DriveZeichen gross />
         <span className="zahl min-w-0 flex-1 truncate text-[0.78rem] text-grau-stark">
-          01_Projekte/{driveOrdnerName(objekt)}
+          {driveOrdnerName(objekt)}
         </span>
         <a
           href={objekt.driveOrdnerUrl ?? `https://drive.google.com/drive/folders/${id}`}
@@ -1678,7 +1682,7 @@ function Dokumente({ objekt, projekt }: { objekt: Objekt; projekt: boolean }) {
         <div className="mb-4 rounded-2xl border border-linie bg-flaeche px-4 py-3 text-[0.74rem] leading-relaxed text-grau-stark">
           Dateien liegen in der Plattform. Der Drive-Ordner{" "}
           <span className="zahl font-medium text-tinte">{kuenftigerDriveOrdner(objekt)}</span> wird
-          bei „Gekauft“ in der Ablage der Gesellschaft unter 01_Projekte angelegt.
+          bei „Gekauft“ im Projekte-Ordner der Gesellschaft angelegt.
           {archiv && (
             <span className="mt-0.5 block text-[0.64rem] text-grau">
               Liegt im Archiv — gelöscht wird nichts.

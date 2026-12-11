@@ -65,6 +65,11 @@ export function titelAusName(name: string): string {
 }
 
 /** Ordner-ID aus einem Drive-Link oder eine nackte ID. */
+/** Vorschlag für den Projekte-Ordner: Name enthält „Projekte“ (02_Projekte, Projekte …). */
+export function projekteOrdnerName(name: string | null | undefined): boolean {
+  return /projekte/i.test(name ?? "");
+}
+
 export function ordnerIdAus(text: string | null | undefined): string | null {
   if (!text) return null;
   const s = text.trim();

@@ -14,12 +14,14 @@ export interface Gesellschaft {
   farbe: string;
   /** Beleg-Weiterleitung an das Qonto-Konto der Gesellschaft. */
   qontoBelegEmail: string | null;
-  /** Stammordner der Firmen-Ablage in Drive (Ziel für Ablage und 01_Projekte). */
+  /** Stammordner der Firmen-Ablage in Drive (Ziel für die Ablage). */
   driveOrdnerId: string | null;
   /** Ordner in `00 Scan-Eingang`, den der Scanner füllt. */
   posteingangOrdnerId: string | null;
   /** Ordner in `01 Originalarchiv` (Kopie jedes Scans unter JJJJ/MM). */
   archivOrdnerId: string | null;
+  /** Ordner, unter dem neue Projektordner entstehen (z. B. „02_Projekte“). */
+  projekteOrdnerId: string | null;
   aktiv: boolean;
   reihenfolge: number;
 }
@@ -31,6 +33,7 @@ const leer = {
   driveOrdnerId: null,
   posteingangOrdnerId: null,
   archivOrdnerId: null,
+  projekteOrdnerId: null,
   aktiv: true,
 };
 

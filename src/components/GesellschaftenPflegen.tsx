@@ -22,6 +22,7 @@ import {
 import { DRIVE_MOEGLICH } from "../lib/db/drive";
 import { cn } from "../lib/utils";
 import { DriveOrdnerFeld } from "./DriveOrdnerWahl";
+import { projekteOrdnerName } from "../../supabase/functions/_shared/drivelogik";
 import { dateiAblegen, unterlagenSchluessel } from "../lib/dateispeicher";
 
 const feld =
@@ -48,6 +49,7 @@ export function GesellschaftenPflegen() {
       driveOrdnerId: null,
       posteingangOrdnerId: null,
       archivOrdnerId: null,
+      projekteOrdnerId: null,
       aktiv: true,
       reihenfolge: max + 1,
     });
@@ -151,12 +153,20 @@ function Zeile({ g }: { g: Gesellschaft }) {
       )}
       {/* Drive (Auftrag Drive, D1): über das Dienstkonto, gespeichert wird die Ordner-ID. */}
       {DRIVE_MOEGLICH && (
-        <div className="mt-2 mb-3 grid gap-2 sm:ml-[2.75rem] sm:grid-cols-3">
+        <div className="mt-2 mb-3 grid gap-2 sm:ml-[2.75rem] sm:grid-cols-2 lg:grid-cols-4">
           <DriveOrdnerFeld
             titel="Firmen-Ablage"
             wert={g.driveOrdnerId}
             setzen={(id) => setze({ driveOrdnerId: id })}
             gesellschaftId={g.id}
+          />
+          <DriveOrdnerFeld
+            titel="Projekte-Ordner"
+            wert={g.projekteOrdnerId}
+            setzen={(id) => setze({ projekteOrdnerId: id })}
+            gesellschaftId={g.id}
+            unter={g.driveOrdnerId}
+            vorschlag={projekteOrdnerName}
           />
           <DriveOrdnerFeld
             titel="Scan-Ordner"

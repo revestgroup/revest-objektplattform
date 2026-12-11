@@ -7,13 +7,14 @@
  *   ordnerInfo   Link oder ID prüfen → Name und Ablage
  *   datei        Inhalt einer Karte (Arbeitsdatei) bzw. eines Briefkasten-Eintrags (Archivkopie)
  *   ablegen      Arbeitsdatei verschieben + umbenennen: Ablage · Projekt · Qonto (_Qonto)
- *   projektordner  Projektordner unter 01_Projekte anlegen (Vorlage) oder vorhandenen verknüpfen
+ *   projektordner  Projektordner im Projekte-Ordner der Gesellschaft anlegen (Vorlage) oder vorhandenen verknüpfen
  *
  * Nur GF und Backoffice. Das Original im Archiv wird nie angefasst.
  */
 import {
   ordnerErlaubt,
   ordnerIdAus,
+  projekteOrdnerName,
   pfadTeile,
   sichererName,
   type Sperre,
@@ -51,7 +52,7 @@ async function sperrenLaden(): Promise<Sperre[]> {
 async function gesellschaft(id: string) {
   const { data, error } = await datenbank()
     .from("gesellschaften")
-    .select("id, name, drive_ordner_id, posteingang_ordner_id")
+    .select("id, name, drive_ordner_id, posteingang_ordner_id, projekte_ordner_id")
     .eq("id", id)
     .single();
   if (error || !data) throw new DriveFehler("Gesellschaft nicht gefunden.", 404);
@@ -60,6 +61,7 @@ async function gesellschaft(id: string) {
     name: string;
     drive_ordner_id: string | null;
     posteingang_ordner_id: string | null;
+    projekte_ordner_id: string | null;
   };
 }
 
@@ -278,7 +280,20 @@ async function aktion(wer: Aufrufer, a: Record<string, unknown>): Promise<Respon
         throw new DriveFehler(`Für ${g.name} ist keine Firmen-Ablage verknüpft.`, 409);
       const name = text("name");
       if (!name) throw new DriveFehler("Ordnername fehlt.", 400);
-      const projekte = await ordnerSichern(g.drive_ordner_id, "01_Projekte");
+      // Projekte-Ordner: gewählt in den Einstellungen, sonst genau ein Unterordner mit „Projekte“
+      // im Namen (z. B. „02_Projekte“). Angelegt wird er nie — lieber fragen als raten.
+      let projekte = g.projekte_ordner_id;
+      if (!projekte) {
+        const treffer = (await auflisten(g.drive_ordner_id, true)).filter((f) =>
+          projekteOrdnerName(f.name),
+        );
+        if (treffer.length !== 1)
+          throw new DriveFehler(
+            `Für ${g.name} ist kein Projekte-Ordner gewählt (Einstellungen → Gesellschaften).`,
+            409,
+          );
+        projekte = treffer[0].id;
+      }
       const id = await ordnerSichern(projekte, sichererName(name, ""));
       const struktur =
         (await vorlagePfade(g.drive_ordner_id)) ??

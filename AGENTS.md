@@ -274,10 +274,13 @@ Migrationen `20261210100022_drive.sql` (`gesellschaften.archiv_ordner_id`, `brie
   Baum (`DriveOrdnerPicker`, gelernt mit `ordnerId`), Projekt → `<Projektordner>/<Unterordner>`. Drive zuerst; scheitert
   es, Meldung und die Karte bleibt offen. Zwischen zwei geteilten Ablagen darf ein Mitbearbeiter nicht verschieben:
   dann Kopie unter neuem Namen + Arbeitsdatei in den Papierkorb (`ablegenInOrdner`). Das Archiv-Original bleibt immer.
-- Projektordner `01_Projekte/JJJJ-MM_Ort_Straße Nr` mit Struktur aus `08_Vorlagen/*Projekt*` oder `DOKUMENT_ORDNER`:
+- Projektordner `<Projekte-Ordner>/JJJJ-MM_Ort_Straße Nr` mit Struktur aus `08_Vorlagen/*Projekt*` oder `DOKUMENT_ORDNER`:
   bei „Gekauft“ (`Deal.tsx`) automatisch, sonst im Reiter Drive „Drive-Ordner anlegen“ / „Vorhandenen wählen“.
-- Einstellungen → Gesellschaften (GF): Firmen-Ablage, Scan-Ordner, Archiv-Ordner per Link oder Baum (`DriveOrdnerFeld`).
-- revest-test ist mit eigenen Ordnern `_Probelauf Plattform` verknüpft, nie mit den echten Scan-Ordnern.
+- Einstellungen → Gesellschaften (GF): Firmen-Ablage, Projekte-Ordner, Scan-Ordner, Archiv-Ordner per Link oder Baum
+  (`DriveOrdnerFeld`). Projekte-Ordner (`projekte_ordner_id`, Migration `20261211100024`): Vorschlag = einziger
+  Unterordner der Firmen-Ablage mit „Projekte“ im Namen (`projekteOrdnerName`); ohne Wahl sucht die Funktion genauso,
+  bei keinem oder mehreren Treffern fragt sie nach. Angelegt wird er nie (in 02 Fix & Flip heißt er „02_Projekte“).
+- revest-test ist nur mit der Ablage „99 Test Plattform“ verknüpft (nie mit echten Ordnern), Zeitjob dort aus.
 
 ## Nachtrag N18 und Befunde 09.12.2026
 
