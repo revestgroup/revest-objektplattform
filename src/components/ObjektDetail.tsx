@@ -1552,7 +1552,7 @@ function DriveOrdner({ objekt }: { objekt: Objekt }) {
             : "Link zum Objektordner im Google Drive einfügen — danach erscheint der Ordner hier direkt."}{" "}
           Name:{" "}
           <span className="zahl text-grau-stark">
-            {projekteName ?? "Projekte-Ordner"}/{driveOrdnerName(objekt)}
+            {projekteName ?? "Projekte-Ordner"}/{driveOrdnerName(objekt, firma?.kuerzel)}
           </span>
         </p>
         {ueberDrive && (
@@ -1563,10 +1563,10 @@ function DriveOrdner({ objekt }: { objekt: Objekt }) {
               onClick={() =>
                 void ueberFunktion(
                   {
-                    name: driveOrdnerName(objekt),
+                    name: driveOrdnerName(objekt, firma?.kuerzel),
                     struktur: DOKUMENT_ORDNER.map((o) => o.schluessel),
                   },
-                  `Drive-Projektordner angelegt: ${driveOrdnerName(objekt)}`,
+                  `Drive-Projektordner angelegt: ${driveOrdnerName(objekt, firma?.kuerzel)}`,
                 )
               }
               className="druckbar rounded-full bg-tinte px-4 py-2 text-[0.64rem] font-semibold tracking-[0.12em] uppercase text-grund disabled:opacity-40"
@@ -1633,7 +1633,7 @@ function DriveOrdner({ objekt }: { objekt: Objekt }) {
       <div className="mb-2.5 flex flex-wrap items-center gap-2">
         <DriveZeichen gross />
         <span className="zahl min-w-0 flex-1 truncate text-[0.78rem] text-grau-stark">
-          {driveOrdnerName(objekt)}
+          {driveOrdnerName(objekt, firma?.kuerzel)}
         </span>
         <a
           href={objekt.driveOrdnerUrl ?? `https://drive.google.com/drive/folders/${id}`}

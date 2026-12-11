@@ -33,6 +33,8 @@ export interface Briefkasteneintrag {
   herkunft: "scan" | "drive";
   /** Phase 2 (Drive, Variante B): Datei-ID im `01_Scan-Eingang`. */
   driveDateiId: string | null;
+  /** MD5 des Originals (wie Drive `md5Checksum`) — für die Dublettenwarnung. */
+  pruefsumme?: string | null;
   karteId: string | null;
   erstelltVon: string | null;
 }
@@ -98,6 +100,28 @@ export function verbleibBeimZurueckholen(
   }
   if (uebergabeEndet && s.verbleib !== "offen") return { verbleib: "offen", link: null };
   return null;
+}
+
+/**
+ * Dublette: frühester Eintrag mit derselben Prüfsumme, der bis zu `tage` Tage vor diesem
+ * eingegangen ist. Der erste Scan eines Dokuments warnt nie, nur die späteren.
+ */
+export function dubletteVon(
+  e: Briefkasteneintrag,
+  alle: Briefkasteneintrag[],
+  tage = 30,
+): Briefkasteneintrag | null {
+  if (!e.pruefsumme) return null;
+  const bis = new Date(e.eingangAm).getTime();
+  const ab = bis - tage * 86_400_000;
+  const frueher = alle
+    .filter((x) => x.id !== e.id && x.pruefsumme === e.pruefsumme)
+    .filter((x) => {
+      const t = new Date(x.eingangAm).getTime();
+      return t >= ab && (t < bis || (t === bis && x.id < e.id));
+    })
+    .sort((a, b) => a.eingangAm.localeCompare(b.eingangAm));
+  return frueher[0] ?? null;
 }
 
 export function stand(e: Briefkasteneintrag, alle: Briefkastenereignis[]): Briefkastenstand {

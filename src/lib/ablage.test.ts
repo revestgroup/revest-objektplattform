@@ -37,6 +37,9 @@ describe("Ablageplan", () => {
   test("verknüpft → Zielordner und Name, sonst Stichwort bzw. Standard", () => {
     const { driveOrdner, schritte } = ablageplan(o);
     expect(driveOrdner).toBe("2026-11_Ulm_Musterweg 3");
+    // Gemeinsamer Projekte-Ordner zweier Gesellschaften: das Kürzel unterscheidet.
+    expect(ablageplan(o, "RP").driveOrdner).toBe("2026-11_Ulm_Musterweg 3 (RP)");
+    expect(ablageplan(o, "SAN").driveOrdner).toBe("2026-11_Ulm_Musterweg 3 (SAN)");
     const nach = Object.fromEntries(schritte.map((s) => [s.dokument.id, [s.ordner, s.neuerName]]));
     expect(nach.g).toEqual([
       "01_Unterlagen/03_Notar_Grundbuchsachen",

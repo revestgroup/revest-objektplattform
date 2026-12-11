@@ -152,6 +152,8 @@ async function einenUebernehmen(
     drive_datei_id: f.id,
     archiv_datei_id: archivId,
     karte_id: karteId,
+    // Dublettenwarnung: gleiche Prüfsumme = gleiches Dokument (die Karte zeigt den Hinweis).
+    pruefsumme: f.md5Checksum ?? null,
   });
   // 23505 = schon da (paralleler Lauf) — dann ist nichts zu tun.
   if (e.error && e.error.code !== "23505") throw new Error(`Briefkasten: ${e.error.message}`);

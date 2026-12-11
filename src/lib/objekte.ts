@@ -732,7 +732,7 @@ export function istEinzelobjekt(o: Objekt): boolean {
 export function einzelEinheit(o: Objekt, soll: number | null): Einheit {
   return {
     id: `${o.id}-einheit`,
-    bezeichnung: o.objektart === "efh" ? "Haus" : (o.bezeichnung?.trim() || "Wohnung"),
+    bezeichnung: o.objektart === "efh" ? "Haus" : o.bezeichnung?.trim() || "Wohnung",
     geschoss: o.etage ?? "",
     wohnflaeche: o.wohnflaeche ?? 0,
     zimmer: o.zimmer ?? 0,
@@ -1194,13 +1194,15 @@ export function driveOrdnerId(url: string | null | undefined): string | null {
 }
 
 /**
- * Name des Objektordners nach Drive-Konvention: „JJJJ-MM_Ort_Straße Nr“.
+ * Name des Objektordners nach Drive-Konvention: „JJJJ-MM_Ort_Straße Nr (Kürzel)“.
  * Der Monat ist der Ankauf (Beurkundung oder Stufenwechsel auf „Gekauft“),
- * ersatzweise die Anlage.
+ * ersatzweise die Anlage. Das Gesellschafts-Kürzel unterscheidet Projekte, wenn sich
+ * zwei Gesellschaften einen Projekte-Ordner teilen (z. B. „02 Fix & Flip“: RP und SAN).
  */
-export function driveOrdnerName(o: Objekt): string {
-  const monat = (gekauftSeit(o) ?? o.angelegtAm).slice(0, 7);
-  return `${monat}_${o.stadt}_${o.strasse}`;
+export function driveOrdnerName(o: Objekt, kuerzel?: string | null, monat?: string): string {
+  const m = (monat ?? gekauftSeit(o) ?? o.angelegtAm).slice(0, 7);
+  const k = kuerzel?.trim();
+  return `${m}_${o.stadt}_${o.strasse}${k ? ` (${k})` : ""}`;
 }
 
 /* ------------------------------------------------------------------ */

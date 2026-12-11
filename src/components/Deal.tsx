@@ -33,6 +33,7 @@ import {
   type Gesellschaft,
   type NoDealWahl,
   type Objekt,
+  driveOrdnerName,
 } from "../lib/objekte";
 import { DRIVE_MOEGLICH, driveProjektordner } from "../lib/db/drive";
 import { fehlertext, meldung } from "../lib/db/meldungen";
@@ -117,7 +118,7 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
     // Auftrag Drive (D4): Hat die Gesellschaft eine Firmen-Ablage, entsteht der Projektordner gleich mit.
     const firma = gesellschaften.find((g) => g.id === gesellschaft);
     if (DRIVE_MOEGLICH && firma?.driveOrdnerId && !objekt.driveOrdnerUrl) {
-      const name = `${datum.slice(0, 7)}_${objekt.stadt}_${objekt.strasse}`;
+      const name = driveOrdnerName(objekt, firma.kuerzel, datum);
       void driveProjektordner({
         objektId: objekt.id,
         gesellschaftId: gesellschaft,
@@ -296,7 +297,12 @@ export function DealDialog({ objekt, schliessen }: { objekt: Objekt; schliessen:
         </div>
       )}
 
-      {objekt.dokumente.length > 0 && <Ablagevorschau objekt={{ ...objekt, kuerzel }} />}
+      {objekt.dokumente.length > 0 && (
+        <Ablagevorschau
+          objekt={{ ...objekt, kuerzel }}
+          kuerzel={gesellschaften.find((g) => g.id === gesellschaft)?.kuerzel}
+        />
+      )}
 
       <Leiste
         abbrechen={schliessen}
@@ -575,13 +581,16 @@ export function KaufRueckgaengigDialog({
  * sortiert die Dateien mit dem Deal in diese Ordner; Verschieben und
  * Umbenennen im Drive folgt mit der Drive-Anbindung.
  */
-function Ablagevorschau({ objekt }: { objekt: Objekt }) {
+function Ablagevorschau({ objekt, kuerzel }: { objekt: Objekt; kuerzel?: string | null }) {
   const [offen, setOffen] = useState(false);
-  const { driveOrdner, schritte } = ablageplan({
-    ...objekt,
-    stufe: "angekauft",
-    angekauftAm: objekt.angekauftAm ?? new Date().toISOString().slice(0, 10),
-  });
+  const { driveOrdner, schritte } = ablageplan(
+    {
+      ...objekt,
+      stufe: "angekauft",
+      angekauftAm: objekt.angekauftAm ?? new Date().toISOString().slice(0, 10),
+    },
+    kuerzel,
+  );
   const verknuepft = schritte.filter((s) => s.unterlage).length;
   return (
     <div className="mt-6 border-t border-linie pt-5">

@@ -103,9 +103,11 @@ export interface DriveDatei {
   parents?: string[];
   driveId?: string;
   webViewLink?: string;
+  /** MD5 des Inhalts (nur bei hochgeladenen Dateien, nicht bei Google-Dokumenten). */
+  md5Checksum?: string;
 }
 
-const FELDER = "id,name,mimeType,createdTime,size,parents,driveId,webViewLink";
+const FELDER = "id,name,mimeType,createdTime,size,parents,driveId,webViewLink,md5Checksum";
 
 async function drive<T>(pfad: string, init: RequestInit = {}, basis = API): Promise<T> {
   const token = await googleToken();

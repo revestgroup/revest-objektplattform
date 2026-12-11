@@ -9,7 +9,7 @@
  *    die Karte geht auf Erledigt. Drive verschiebt später nach diesen Angaben.
  */
 import { Download, ListPlus } from "lucide-react";
-import { useState, type ReactNode } from "react";
+import { useMemo, useState, type ReactNode } from "react";
 
 import { FrageAnTimo } from "./FrageAnTimo";
 import { DriveOrdnerPicker } from "./DriveOrdnerWahl";
@@ -51,6 +51,8 @@ import { DOKUMENT_ORDNER, UNSORTIERT, driveOrdnerName, f, type Objekt } from "..
 import { useObjekte } from "../lib/objekteStore";
 import { ablageBaum } from "../lib/scan";
 import { cn } from "../lib/utils";
+import { dubletteVon } from "../lib/briefkasten";
+import { useBriefkasten } from "../lib/briefkastenStore";
 import { gelerntGilt } from "../../supabase/functions/_shared/vorschlag";
 
 export const objektTitel = (o: Objekt) =>
@@ -89,7 +91,10 @@ export function useZuordnen() {
       return await driveAblegen(eingabe);
     } catch (e) {
       if (e instanceof DriveAntwortFehler && e.code === "projektordner_fehlt" && objekt) {
-        const name = driveOrdnerName(objekt);
+        const name = driveOrdnerName(
+          objekt,
+          gesellschaften.find((g) => g.id === objekt.gesellschaft)?.kuerzel,
+        );
         if (!window.confirm(`Projektordner jetzt anlegen?\n\n${name}`)) return false;
         try {
           const o = await driveProjektordner({
@@ -320,6 +325,7 @@ export function KarteDokument({
   startZiel,
   weiter,
   oeffnen,
+  alsDublette,
 }: {
   karte: Backofficekarte;
   /** Vom Ziehen aufs Ziel-Feld: dieses Ziel vorauswählen. */
@@ -327,12 +333,25 @@ export function KarteDokument({
   /** Nach dem Hauptknopf: nächste offene Karte (oder schließen). */
   weiter: () => void;
   oeffnen: (id: string) => void;
+  /** „Als Dublette archivieren“ (mit Vermerk, auf welchen Eingang sie zeigt). */
+  alsDublette?: (vermerk: string) => void;
 }) {
   const { objekte } = useObjekte();
   const { gesellschaften, gesellschaftName, sperren, ablageRegeln } = useEinstellungen();
   const { rolle } = useCockpit();
   const { nutzer } = useAuth();
   const { aufgabeAusDokument, zurueckholen } = useBackoffice();
+  // Dublettenwarnung: gleiches Original (Prüfsumme) in den letzten 30 Tagen schon eingegangen?
+  const { eintraege: briefkasten } = useBriefkasten();
+  const dublette = useMemo(() => {
+    const eigen = briefkasten.find((s) => s.eintrag.karteId === k.id)?.eintrag;
+    return eigen
+      ? dubletteVon(
+          eigen,
+          briefkasten.map((s) => s.eintrag),
+        )
+      : null;
+  }, [briefkasten, k.id]);
   const zuordnen = useZuordnen();
   const kommentieren = useKommentieren();
   const erkannt = useKartenvorschlag(k) ?? {};
@@ -574,6 +593,42 @@ export function KarteDokument({
             <h2 className="text-[1.25rem] leading-tight font-bold break-words text-tinte">
               {titel}
             </h2>
+            {dublette && !k.archiviertAm && (
+              <div className="mt-2 flex flex-col gap-2 rounded-xl border border-[#E8C77A] bg-[#FFF6E0] px-3 py-2.5 text-[0.74rem] text-[#7A5A12]">
+                <span>
+                  Gleiches Dokument schon am{" "}
+                  <b>{new Date(dublette.eingangAm).toLocaleDateString("de-DE")}</b> unter{" "}
+                  <b>{gesellschaftName(dublette.gesellschaftId ?? "") || "ohne Gesellschaft"}</b>{" "}
+                  eingegangen.
+                </span>
+                <span className="flex flex-wrap gap-2">
+                  {dublette.karteId && dublette.karteId !== k.id && (
+                    <button
+                      type="button"
+                      onClick={() => oeffnen(dublette.karteId!)}
+                      className="druckbar rounded-full border border-[#E8C77A] bg-white px-3 py-1 font-semibold"
+                    >
+                      Ersten Eingang öffnen
+                    </button>
+                  )}
+                  {alsDublette && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        alsDublette(
+                          `Als Dublette archiviert (gleiches Dokument wie Eingang vom ${new Date(
+                            dublette.eingangAm,
+                          ).toLocaleDateString("de-DE")}, ${dublette.dateiname})`,
+                        )
+                      }
+                      className="druckbar rounded-full bg-[#7A5A12] px-3 py-1 font-semibold text-white"
+                    >
+                      Als Dublette archivieren
+                    </button>
+                  )}
+                </span>
+              </div>
+            )}
             {k.bezug && (
               <button
                 type="button"

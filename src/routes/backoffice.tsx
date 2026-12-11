@@ -679,6 +679,13 @@ function BackofficeSeite() {
             startZiel={startZiel ?? null}
             weiter={() => weiterZurNaechsten(offen.id)}
             oeffnen={(id) => oeffnen(id)}
+            alsDublette={(vermerk) => {
+              aendern(offen.id, {
+                verlauf: [...offen.verlauf, { zeitpunkt: new Date().toISOString(), text: vermerk }],
+              });
+              archivierenMitRueckgaengig([offen]);
+              weiterZurNaechsten(offen.id);
+            }}
           />
         )}
       </Fenster>
@@ -907,14 +914,22 @@ function Kartenfenster({
   startZiel,
   weiter,
   oeffnen,
+  alsDublette,
 }: {
   karte: Backofficekarte;
   startZiel: Dokumentziel | null;
   weiter: () => void;
   oeffnen: (id: string) => void;
+  alsDublette: (vermerk: string) => void;
 }) {
   return kartentypVon(k) === "dokument" && k.datei ? (
-    <KarteDokument karte={k} startZiel={startZiel} weiter={weiter} oeffnen={oeffnen} />
+    <KarteDokument
+      karte={k}
+      startZiel={startZiel}
+      weiter={weiter}
+      oeffnen={oeffnen}
+      alsDublette={alsDublette}
+    />
   ) : (
     <KarteAufgabe karte={k} oeffnen={oeffnen} />
   );

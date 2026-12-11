@@ -591,6 +591,7 @@ export type Database = {
           herkunft: string
           id: string
           karte_id: string | null
+          pruefsumme: string | null
           seiten: number | null
           speicherpfad: string
           volltext: string | null
@@ -613,6 +614,7 @@ export type Database = {
           herkunft?: string
           id?: string
           karte_id?: string | null
+          pruefsumme?: string | null
           seiten?: number | null
           speicherpfad: string
           volltext?: string | null
@@ -634,6 +636,7 @@ export type Database = {
           herkunft?: string
           id?: string
           karte_id?: string | null
+          pruefsumme?: string | null
           seiten?: number | null
           speicherpfad?: string
           volltext?: string | null
